@@ -1,0 +1,27 @@
+from datetime import datetime
+from decimal import Decimal
+
+from sqlalchemy import BigInteger, DateTime, Identity, Numeric, SmallInteger, Text, text
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, CreatedMixin
+
+
+class Company(CreatedMixin, Base):
+    __tablename__ = "companies"
+
+    id: Mapped[int] = mapped_column(BigInteger, Identity(always=False), primary_key=True)
+    name: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="pending")
+    email: Mapped[str | None] = mapped_column(Text)
+    phone: Mapped[str | None] = mapped_column(Text)
+    po_box: Mapped[str | None] = mapped_column(Text)
+    address: Mapped[str | None] = mapped_column(Text)
+    logo_path: Mapped[str | None] = mapped_column(Text)
+    paybill: Mapped[str | None] = mapped_column(Text)
+    token_paybill: Mapped[str | None] = mapped_column(Text)
+    water_rate: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
+    billing_day: Mapped[int] = mapped_column(SmallInteger, server_default=text("27"))
+    due_day: Mapped[int] = mapped_column(SmallInteger, server_default=text("6"))
+    move_in_charge_mode: Mapped[str] = mapped_column(Text, server_default="prorated")
+    approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
