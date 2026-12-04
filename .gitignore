@@ -11,3 +11,4 @@ backend/storage/
 invoice*.pdf
 .ruff_cache/
 *.egg-info/
+backend/.dev-admin

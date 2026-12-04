@@ -1,6 +1,6 @@
 import { ActionIcon, useComputedColorScheme, useMantineColorScheme } from '@mantine/core'
 import { IconMoon, IconSun } from '@tabler/icons-react'
-import { Navigate, Route, Routes } from 'react-router-dom'
+import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
 import { AcceptInvitePage } from './pages/auth/AcceptInvitePage'
@@ -9,8 +9,14 @@ import { LoginPage } from './pages/auth/LoginPage'
 import { ResetPasswordPage } from './pages/auth/ResetPasswordPage'
 import { SignupPage } from './pages/auth/SignupPage'
 import { PendingApprovalPage } from './pages/PendingApprovalPage'
-import { PlatformPlaceholder } from './pages/PlatformPlaceholder'
-import { PropertiesPlaceholder } from './pages/PropertiesPlaceholder'
+import { RequirePlatformAdmin } from './auth/RequirePlatformAdmin'
+import { BackOfficeShell } from './layout/BackOfficeShell'
+import { DashboardPlaceholder } from './pages/DashboardPlaceholder'
+import { CompaniesPage } from './pages/platform/CompaniesPage'
+import { PropertiesPage } from './pages/properties/PropertiesPage'
+import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
+import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
+import { StaffPage } from './pages/settings/StaffPage'
 
 function ColorSchemeToggle() {
   const { setColorScheme } = useMantineColorScheme()
@@ -34,10 +40,14 @@ function Home() {
   return <Navigate to={me ? '/properties' : '/login'} replace />
 }
 
+const SHELL_PREFIXES = ['/dashboard', '/properties', '/settings', '/platform']
+
 export default function App() {
+  const { pathname } = useLocation()
+  const inShell = SHELL_PREFIXES.some((p) => pathname.startsWith(p))
   return (
     <>
-      <ColorSchemeToggle />
+      {!inShell && <ColorSchemeToggle />}
       <Routes>
         <Route path="/login" element={<LoginPage />} />
         <Route path="/signup" element={<SignupPage />} />
@@ -46,9 +56,19 @@ export default function App() {
         <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
         <Route path="/pending" element={<PendingApprovalPage />} />
         <Route path="/suspended" element={<PendingApprovalPage status="suspended" />} />
-        <Route path="/platform/companies" element={<PlatformPlaceholder />} />
+        <Route element={<RequirePlatformAdmin />}>
+          <Route element={<BackOfficeShell />}>
+            <Route path="/platform/companies" element={<CompaniesPage />} />
+          </Route>
+        </Route>
         <Route element={<RequireAuth />}>
-          <Route path="/properties" element={<PropertiesPlaceholder />} />
+          <Route element={<BackOfficeShell />}>
+            <Route path="/dashboard" element={<DashboardPlaceholder />} />
+            <Route path="/properties" element={<PropertiesPage />} />
+            <Route path="/properties/:id" element={<PropertyDetailPage />} />
+            <Route path="/settings/company" element={<CompanySettingsPage />} />
+            <Route path="/settings/staff" element={<StaffPage />} />
+          </Route>
         </Route>
         <Route path="*" element={<Home />} />
       </Routes>

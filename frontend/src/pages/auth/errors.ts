@@ -8,6 +8,13 @@ const MESSAGES: Record<string, string> = {
   password_too_short: 'Password must be at least 8 characters.',
   validation_error: 'Please check the details you entered.',
   invalid_token: 'This reset link is invalid or has expired.',
+  last_admin: 'A company needs at least one active admin.',
+  invalid_logo: 'Logo must be a PNG or JPEG image under 1 MB.',
+  duplicate_name: 'A property with this name already exists.',
+  duplicate_label: 'A unit with this label already exists in this property.',
+  forbidden: 'You do not have permission to do that.',
+  invalid_status: 'That company is no longer in the expected state. Refresh and try again.',
+  not_found: 'That record could not be found.',
   already_member: 'You are already a member of this company.',
 }
 
