@@ -8,7 +8,7 @@ const MESSAGES: Record<string, string> = {
   password_too_short: 'Password must be at least 8 characters.',
   validation_error: 'Please check the details you entered.',
   invalid_token: 'This reset link is invalid or has expired.',
-  token_expired: 'This reset link is invalid or has expired.',
+  already_member: 'You are already a member of this company.',
 }
 
 export function friendlyError(err: unknown): string {

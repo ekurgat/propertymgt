@@ -42,6 +42,19 @@ describe('api client', () => {
     expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh')
   })
 
+  it('shares one refresh across concurrent 401s', async () => {
+    const seen: Record<string, number> = {}
+    fetchMock.mockImplementation(async (url: string) => {
+      seen[url] = (seen[url] ?? 0) + 1
+      if (url === '/api/auth/refresh') return res(204)
+      return seen[url] === 1 ? res(401, { detail: 'not_authenticated' }) : res(200, { url })
+    })
+    const [a, b] = await Promise.all([api('/a'), api('/b')])
+    expect(a).toEqual({ url: '/api/a' })
+    expect(b).toEqual({ url: '/api/b' })
+    expect(seen['/api/auth/refresh']).toBe(1)
+  })
+
   it('throws ApiError with code, and validation_error for list details', async () => {
     fetchMock.mockResolvedValueOnce(res(409, { detail: 'email_taken' }))
     await expect(api('/x', { method: 'POST' })).rejects.toMatchObject({ status: 409, code: 'email_taken' })

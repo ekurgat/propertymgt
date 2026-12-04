@@ -18,5 +18,6 @@ export function RequireAuth() {
     return <Navigate to="/pending" replace />
   }
   if (active.status === 'pending') return <Navigate to="/pending" replace />
+  if (active.status !== 'active') return <Navigate to="/suspended" replace />
   return <Outlet />
 }

@@ -45,6 +45,7 @@ export default function App() {
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
         <Route path="/reset-password/:token" element={<ResetPasswordPage />} />
         <Route path="/pending" element={<PendingApprovalPage />} />
+        <Route path="/suspended" element={<PendingApprovalPage status="suspended" />} />
         <Route path="/platform/companies" element={<PlatformPlaceholder />} />
         <Route element={<RequireAuth />}>
           <Route path="/properties" element={<PropertiesPlaceholder />} />

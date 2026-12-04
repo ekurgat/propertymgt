@@ -48,11 +48,24 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code)
 }
 
+let inflightRefresh: Promise<boolean> | null = null
+
+function refreshOnce(): Promise<boolean> {
+  if (!inflightRefresh) {
+    inflightRefresh = send('/auth/refresh', { method: 'POST' })
+      .then((r) => r.ok)
+      .catch(() => false)
+      .finally(() => {
+        inflightRefresh = null
+      })
+  }
+  return inflightRefresh
+}
+
 export async function api<T = void>(path: string, init: ApiInit = {}): Promise<T> {
   let res = await send(path, init)
   if (res.status === 401 && !NO_REFRESH.has(path)) {
-    const refreshed = await send('/auth/refresh', { method: 'POST' })
-    if (refreshed.ok) res = await send(path, init)
+    if (await refreshOnce()) res = await send(path, init)
   }
   if (!res.ok) throw await toError(res)
   if (res.status === 204) return undefined as T
