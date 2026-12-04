@@ -9,3 +9,5 @@ backend/storage/
 .superpowers/
 *.docx
 invoice*.pdf
+.ruff_cache/
+*.egg-info/
