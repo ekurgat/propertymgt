@@ -3,7 +3,7 @@ from datetime import UTC, datetime, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Request, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from sqlalchemy import func, select, update
 from sqlalchemy.orm import Session
 
@@ -16,7 +16,7 @@ from app.auth.deps import (
     claims_from_request,
     get_current_user,
 )
-from app.auth.passwords import verify_password
+from app.auth.passwords import MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.auth.tokens import (
     ACCESS_TTL,
     REFRESH_TTL,
@@ -26,9 +26,18 @@ from app.auth.tokens import (
 )
 from app.config import get_settings
 from app.db import set_context
+from app.emailer import EmailSender, get_email_sender
 from app.errors import DomainError
-from app.models import Company, LoginAttempt, Membership, RefreshToken, User
+from app.models import (
+    Company,
+    LoginAttempt,
+    Membership,
+    PasswordResetToken,
+    RefreshToken,
+    User,
+)
 
+Sender = Annotated[EmailSender, Depends(get_email_sender)]
 UserDep = Annotated[CurrentUser, Depends(get_current_user)]
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])
@@ -131,10 +140,18 @@ def _me(user: User | CurrentUser, companies: list[CompanyOut], active: int | Non
     )
 
 
-def start_session(db: Session, response: Response, user: User) -> MeOut:
-    """Set access/refresh/CSRF cookies for `user` (first membership active) and build MeOut."""
+def start_session(
+    db: Session, response: Response, user: User, active_company_id: int | None = None
+) -> MeOut:
+    """Set access/refresh/CSRF cookies for `user` and build MeOut.
+
+    Active company is `active_company_id` if the user is a member, else the first membership.
+    """
     companies = _memberships(db, user.id)
-    active = companies[0].id if companies else None
+    if active_company_id is not None and active_company_id in {c.id for c in companies}:
+        active = active_company_id
+    else:
+        active = companies[0].id if companies else None
     _set_access(response, user.id, active)
     _issue_refresh(db, response, user.id, active)
     _set_csrf(response)
@@ -168,6 +185,57 @@ def login(body: LoginIn, request: Request, response: Response,
         raise DomainError(401, "invalid_credentials")
 
     return start_session(db, response, user)
+
+
+class ResetRequestIn(BaseModel):
+    email: str
+
+
+class ResetConfirmIn(BaseModel):
+    token: str
+    new_password: str = Field(min_length=MIN_PASSWORD_LENGTH)
+
+
+RESET_TTL = timedelta(hours=1)
+
+
+@router.post("/password-reset/request", status_code=204)
+def password_reset_request(body: ResetRequestIn, db: DbDep, sender: Sender) -> Response:
+    set_context(db, company_id=None, user_id=None)
+    user = db.scalars(select(User).where(User.email == body.email.strip().lower())).first()
+    if user is not None and user.is_active:
+        raw, hashed = new_opaque_token()
+        db.add(PasswordResetToken(user_id=user.id, token_hash=hashed,
+                                  expires_at=datetime.now(UTC) + RESET_TTL))
+        db.flush()
+        link = f"{get_settings().frontend_base_url}/reset-password/{raw}"
+        sender.send(user.email, "Reset your TenMS password",
+                    f"Use this link to reset your password (valid for 1 hour):\n{link}\n")
+    return Response(status_code=204)
+
+
+@router.post("/password-reset/confirm", status_code=204)
+def password_reset_confirm(body: ResetConfirmIn, db: DbDep) -> Response:
+    set_context(db, company_id=None, user_id=None)
+    now = datetime.now(UTC)
+    row = db.scalars(
+        select(PasswordResetToken)
+        .where(PasswordResetToken.token_hash == hash_token(body.token))
+        .with_for_update()
+    ).first()
+    if row is None or row.used_at is not None or row.expires_at <= now:
+        raise DomainError(400, "invalid_token")
+    user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise DomainError(400, "invalid_token")
+    user.password_hash = hash_password(body.new_password)
+    row.used_at = now
+    db.execute(
+        update(RefreshToken)
+        .where(RefreshToken.user_id == user.id, RefreshToken.revoked_at.is_(None))
+        .values(revoked_at=now)
+    )
+    return Response(status_code=204)
 
 
 @router.post("/refresh", response_model=MeOut)
