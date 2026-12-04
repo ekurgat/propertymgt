@@ -102,6 +102,15 @@ def invite(body: InviteIn, ctx: AdminOnly, sender: Sender) -> dict:
 @router.post("/{membership_id}/deactivate", status_code=204)
 def deactivate(membership_id: int, ctx: AdminOnly) -> Response:
     db = ctx.db
+    # Serialise all admin changes in this company: lock every active admin row (by id, so
+    # concurrent callers queue instead of deadlocking) before counting or modifying anything.
+    db.execute(
+        select(Membership.id)
+        .where(Membership.company_id == ctx.company_id, Membership.role == "company_admin",
+               Membership.is_active)
+        .order_by(Membership.id)
+        .with_for_update()
+    ).all()
     m = db.scalars(
         select(Membership)
         .where(Membership.id == membership_id, Membership.company_id == ctx.company_id)

@@ -236,3 +236,41 @@ def test_password_reset_short_password_rejected(client, sender):
     r = client.post("/api/auth/password-reset/confirm",
                     json={"token": "x", "new_password": "short"})
     assert r.status_code == 422
+
+
+def test_concurrent_admin_deactivations_keep_one_admin(client, owner_engine, sender):
+    import threading
+
+    with owner_engine.begin() as c:
+        a = make_company(c, "Acme")
+        x = make_user(c, "x@acme.co.ke")
+        y = make_user(c, "y@acme.co.ke")
+        mx = add_membership(c, a, x, "company_admin")
+        my = add_membership(c, a, y, "company_admin")
+    clients = []
+    for email in ("x@acme.co.ke", "y@acme.co.ke"):
+        cl = client.__class__(client.app)
+        cl.__enter__()
+        login(cl, email)
+        clients.append(cl)
+    barrier = threading.Barrier(2)
+    results = [None, None]
+
+    def go(i, mid):
+        barrier.wait()
+        results[i] = clients[i].post(f"/api/staff/{mid}/deactivate")
+
+    threads = [threading.Thread(target=go, args=(0, mx)), threading.Thread(target=go, args=(1, my))]
+    for t in threads:
+        t.start()
+    for t in threads:
+        t.join()
+    for cl in clients:
+        cl.__exit__(None, None, None)
+    codes = sorted(r.status_code for r in results)
+    assert codes == [204, 409]
+    loser = next(r for r in results if r.status_code == 409)
+    assert loser.json() == {"detail": "last_admin"}
+    with owner_engine.connect() as c:
+        assert c.execute(text("select count(*) from memberships where role='company_admin' "
+                              "and is_active")).scalar_one() == 1
