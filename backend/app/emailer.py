@@ -26,6 +26,12 @@ class ConsoleEmailSender:
 
     def send(self, to: str, subject: str, body: str) -> None:
         log.info("email to=%s subject=%s\n%s", to, subject, body)
+        print(  # dev-visible: uvicorn root logger hides log.info
+            "\n===== EMAIL (console backend) ====="
+            f"\nTo: {to}\nSubject: {subject}\n\n{body}\n"
+            "===================================",
+            flush=True,
+        )
         self.sent.append(SentEmail(to, subject, body))
 
 
