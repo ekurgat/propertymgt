@@ -6,7 +6,10 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
+from app.company_router import router as company_router
 from app.errors import DomainError
+from app.platform.router import router as platform_router
+from app.signup.router import router as signup_router
 
 app = FastAPI(title="TenMS")
 
@@ -38,6 +41,9 @@ async def csrf_middleware(request: Request, call_next):
 
 
 app.include_router(auth_router)
+app.include_router(signup_router)
+app.include_router(platform_router)
+app.include_router(company_router)
 
 
 @app.get("/api/health")

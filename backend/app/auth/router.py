@@ -131,6 +131,16 @@ def _me(user: User | CurrentUser, companies: list[CompanyOut], active: int | Non
     )
 
 
+def start_session(db: Session, response: Response, user: User) -> MeOut:
+    """Set access/refresh/CSRF cookies for `user` (first membership active) and build MeOut."""
+    companies = _memberships(db, user.id)
+    active = companies[0].id if companies else None
+    _set_access(response, user.id, active)
+    _issue_refresh(db, response, user.id, active)
+    _set_csrf(response)
+    return _me(user, companies, active)
+
+
 @router.post("/login", response_model=MeOut)
 def login(body: LoginIn, request: Request, response: Response,
           db: DbDep) -> MeOut:
@@ -157,12 +167,7 @@ def login(body: LoginIn, request: Request, response: Response,
         db.commit()  # persist the failed attempt; app_session rolls back on the raise
         raise DomainError(401, "invalid_credentials")
 
-    companies = _memberships(db, user.id)
-    active = companies[0].id if companies else None
-    _set_access(response, user.id, active)
-    _issue_refresh(db, response, user.id, active)
-    _set_csrf(response)
-    return _me(user, companies, active)
+    return start_session(db, response, user)
 
 
 @router.post("/refresh", response_model=MeOut)

@@ -11,11 +11,23 @@ app_engine = create_engine(_settings.database_url, pool_pre_ping=True)
 platform_engine = create_engine(_settings.platform_database_url, pool_pre_ping=True)
 
 AppSession = sessionmaker(app_engine, expire_on_commit=False)
+PlatformSession = sessionmaker(platform_engine, expire_on_commit=False)
 
 
 def app_session() -> Iterator[Session]:
     """One transaction per request: commit on success, rollback on error."""
     with AppSession() as db:
+        try:
+            yield db
+            db.commit()
+        except BaseException:
+            db.rollback()
+            raise
+
+
+def platform_session() -> Iterator[Session]:
+    """One transaction per request over the BYPASSRLS platform role."""
+    with PlatformSession() as db:
         try:
             yield db
             db.commit()
