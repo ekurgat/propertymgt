@@ -37,7 +37,9 @@ function ColorSchemeToggle() {
 function Home() {
   const { me, loading } = useAuth()
   if (loading) return null
-  return <Navigate to={me ? '/properties' : '/login'} replace />
+  if (!me) return <Navigate to="/login" replace />
+  const hasCompany = me.companies.some((c) => c.id === me.active_company_id)
+  return <Navigate to={!hasCompany && me.user.is_platform_admin ? '/platform/companies' : '/properties'} replace />
 }
 
 const SHELL_PREFIXES = ['/dashboard', '/properties', '/settings', '/platform']

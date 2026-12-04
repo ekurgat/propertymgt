@@ -87,7 +87,7 @@ export function BackOfficeShell() {
         )}
       </AppShell.Navbar>
       <AppShell.Main>
-        <Outlet />
+        <Outlet key={me.active_company_id ?? 'none'} />
       </AppShell.Main>
       <AppShell.Footer>
         <Group h="100%" px="md">

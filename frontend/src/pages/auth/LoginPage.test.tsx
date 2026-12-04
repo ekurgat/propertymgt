@@ -1,4 +1,5 @@
 import { MantineProvider } from '@mantine/core'
+import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render, screen } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { MemoryRouter } from 'react-router-dom'
@@ -18,11 +19,13 @@ describe('LoginPage', () => {
   it('shows friendly error on invalid credentials', async () => {
     render(
       <MantineProvider>
-        <MemoryRouter>
-          <AuthProvider>
-            <LoginPage />
-          </AuthProvider>
-        </MemoryRouter>
+        <QueryClientProvider client={new QueryClient()}>
+          <MemoryRouter>
+            <AuthProvider>
+              <LoginPage />
+            </AuthProvider>
+          </MemoryRouter>
+        </QueryClientProvider>
       </MantineProvider>,
     )
     await userEvent.type(await screen.findByLabelText(/email/i), 'a@b.co')

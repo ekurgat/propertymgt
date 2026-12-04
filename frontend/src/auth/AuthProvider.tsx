@@ -1,4 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useQueryClient } from '@tanstack/react-query'
 import { api } from '../api/client'
 import type { MeOut } from '../api/types'
 
@@ -15,6 +16,7 @@ interface AuthValue {
 const AuthContext = createContext<AuthValue | null>(null)
 
 export function AuthProvider({ children }: { children: ReactNode }) {
+  const queryClient = useQueryClient()
   const [me, setMe] = useState<MeOut | null>(null)
   const [loading, setLoading] = useState(true)
 
@@ -32,21 +34,25 @@ export function AuthProvider({ children }: { children: ReactNode }) {
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await api<MeOut>('/auth/login', { method: 'POST', json: { email, password } })
+    queryClient.clear()
     setMe(result)
     return result
-  }, [])
+  }, [queryClient])
 
   const logout = useCallback(async () => {
     try {
       await api('/auth/logout', { method: 'POST' })
     } finally {
+      queryClient.clear()
       setMe(null)
     }
-  }, [])
+  }, [queryClient])
 
   const switchCompany = useCallback(async (companyId: number) => {
-    setMe(await api<MeOut>('/auth/switch-company', { method: 'POST', json: { company_id: companyId } }))
-  }, [])
+    const next = await api<MeOut>('/auth/switch-company', { method: 'POST', json: { company_id: companyId } })
+    queryClient.clear()
+    setMe(next)
+  }, [queryClient])
 
   const value = useMemo(
     () => ({ me, loading, login, logout, switchCompany, refresh, setMe }),
