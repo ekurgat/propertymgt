@@ -127,12 +127,13 @@ CREATE TABLE properties (
     is_active boolean NOT NULL DEFAULT true,
     created_at timestamptz NOT NULL DEFAULT now()
 );
+ALTER TABLE properties ADD CONSTRAINT uq_properties_id_company UNIQUE (id, company_id);
 CREATE UNIQUE INDEX uq_properties_company_name ON properties (company_id, lower(name));
 
 CREATE TABLE units (
     id bigint GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     company_id bigint NOT NULL REFERENCES companies(id),
-    property_id bigint NOT NULL REFERENCES properties(id),
+    property_id bigint NOT NULL,
     label text NOT NULL,
     unit_type text NOT NULL CHECK (unit_type IN (
         'bedsitter', 'studio', 'one_bedroom', 'two_bedroom', 'three_bedroom',
@@ -140,7 +141,8 @@ CREATE TABLE units (
     default_rent numeric(12,2) NOT NULL CHECK (default_rent >= 0),
     water_meter_number text,
     is_active boolean NOT NULL DEFAULT true,
-    created_at timestamptz NOT NULL DEFAULT now()
+    created_at timestamptz NOT NULL DEFAULT now(),
+    FOREIGN KEY (property_id, company_id) REFERENCES properties (id, company_id)
 );
 CREATE UNIQUE INDEX uq_units_property_label ON units (property_id, lower(label));
 CREATE INDEX ix_units_company_id ON units (company_id);

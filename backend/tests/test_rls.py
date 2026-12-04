@@ -89,3 +89,15 @@ def test_invitation_lookup_bypasses_rls_by_token_only(app_engine_t, owner_engine
         assert db.execute(text("select * from invitation_lookup('x')")).all() == []
         # the underlying table stays hidden
         assert db.execute(text("select count(*) from invitations")).scalar() == 0
+
+
+def test_unit_cannot_reference_other_company_property(app_engine_t, seed):
+    with _db(app_engine_t, company_id=seed["A"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(
+                text(
+                    "insert into units (company_id, property_id, label, unit_type, default_rent) "
+                    "values (1, 2, 'X1', 'shop', 100)"
+                )
+            )
+        assert isinstance(ei.value.orig, psycopg.errors.ForeignKeyViolation)
