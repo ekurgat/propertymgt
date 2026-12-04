@@ -1,0 +1,61 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from './client'
+
+function res(status: number, body?: unknown): Response {
+  return new Response(body === undefined ? null : JSON.stringify(body), {
+    status,
+    headers: body === undefined ? {} : { 'Content-Type': 'application/json' },
+  })
+}
+
+describe('api client', () => {
+  const fetchMock = vi.fn()
+  beforeEach(() => {
+    fetchMock.mockReset()
+    vi.stubGlobal('fetch', fetchMock)
+    document.cookie = 'tenms_csrf=abc; path=/'
+  })
+  afterEach(() => {
+    vi.unstubAllGlobals()
+    document.cookie = 'tenms_csrf=; path=/; max-age=0'
+  })
+
+  it('adds CSRF header on POST but not GET', async () => {
+    fetchMock.mockImplementation(async () => res(200, { ok: true }))
+    await api('/things', { method: 'POST', json: { a: 1 } })
+    await api('/things')
+    const post = fetchMock.mock.calls[0][1] as RequestInit
+    const get = fetchMock.mock.calls[1][1] as RequestInit
+    expect(new Headers(post.headers).get('X-CSRF-Token')).toBe('abc')
+    expect(post.credentials).toBe('include')
+    expect(post.body).toBe('{"a":1}')
+    expect(new Headers(get.headers).get('X-CSRF-Token')).toBeNull()
+  })
+
+  it('refreshes once on 401 then retries', async () => {
+    fetchMock
+      .mockResolvedValueOnce(res(401, { detail: 'not_authenticated' }))
+      .mockResolvedValueOnce(res(204))
+      .mockResolvedValueOnce(res(200, { ok: 1 }))
+    await expect(api('/things')).resolves.toEqual({ ok: 1 })
+    expect(fetchMock).toHaveBeenCalledTimes(3)
+    expect(fetchMock.mock.calls[1][0]).toBe('/api/auth/refresh')
+  })
+
+  it('throws ApiError with code, and validation_error for list details', async () => {
+    fetchMock.mockResolvedValueOnce(res(409, { detail: 'email_taken' }))
+    await expect(api('/x', { method: 'POST' })).rejects.toMatchObject({ status: 409, code: 'email_taken' })
+    fetchMock.mockResolvedValueOnce(res(422, { detail: [{ msg: 'bad' }] }))
+    const err = await api('/x', { method: 'POST' }).catch((e) => e)
+    expect(err).toBeInstanceOf(ApiError)
+    expect(err.code).toBe('validation_error')
+  })
+
+  it('does not refresh on 401 from login', async () => {
+    fetchMock.mockResolvedValueOnce(res(401, { detail: 'invalid_credentials' }))
+    await expect(api('/auth/login', { method: 'POST', json: {} })).rejects.toMatchObject({
+      code: 'invalid_credentials',
+    })
+    expect(fetchMock).toHaveBeenCalledTimes(1)
+  })
+})
