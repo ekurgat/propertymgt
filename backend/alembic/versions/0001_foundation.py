@@ -82,6 +82,7 @@ CREATE TABLE refresh_tokens (
     expires_at timestamptz NOT NULL,
     revoked_at timestamptz,
     replaced_by_id bigint REFERENCES refresh_tokens(id),
+    active_company_id bigint,
     created_at timestamptz NOT NULL DEFAULT now()
 );
 CREATE INDEX ix_refresh_tokens_user_id ON refresh_tokens (user_id);

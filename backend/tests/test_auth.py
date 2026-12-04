@@ -115,3 +115,35 @@ def test_company_context_checks_status_every_request(client, seeded, owner_engin
         app.router.routes[:] = [
             r for r in app.router.routes if not getattr(r, "path", "").startswith("/api/_t/")
         ]
+
+
+@pytest.fixture
+def two_companies(owner_engine, seeded):
+    with owner_engine.begin() as db:
+        b = make_company(db, "Beta")
+        mid = add_membership(db, b, seeded["user"], "company_admin")
+    return {"a": seeded["company"], "b": b, "membership_b": mid}
+
+
+def test_refresh_keeps_switched_company(client, two_companies):
+    login(client, EMAIL)
+    assert client.get("/api/auth/me").json()["active_company_id"] == two_companies["a"]
+    assert client.post(
+        "/api/auth/switch-company", json={"company_id": two_companies["b"]}
+    ).status_code == 200
+    assert client.post("/api/auth/refresh").status_code == 200
+    assert client.get("/api/auth/me").json()["active_company_id"] == two_companies["b"]
+
+
+def test_refresh_falls_back_when_membership_removed(client, two_companies, owner_engine):
+    from sqlalchemy import text
+
+    login(client, EMAIL)
+    client.post("/api/auth/switch-company", json={"company_id": two_companies["b"]})
+    with owner_engine.begin() as db:
+        db.execute(
+            text("update memberships set is_active=false where id=:i"),
+            {"i": two_companies["membership_b"]},
+        )
+    assert client.post("/api/auth/refresh").status_code == 200
+    assert client.get("/api/auth/me").json()["active_company_id"] == two_companies["a"]

@@ -48,6 +48,7 @@ class RefreshToken(IdMixin, CreatedMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     revoked_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     replaced_by_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("refresh_tokens.id"))
+    active_company_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class PasswordResetToken(IdMixin, CreatedMixin, Base):

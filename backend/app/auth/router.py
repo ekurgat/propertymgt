@@ -82,10 +82,15 @@ def _set_access(response: Response, user_id: int, company_id: int | None) -> Non
                 max_age=int(ACCESS_TTL.total_seconds()), http_only=True, path="/api")
 
 
-def _issue_refresh(db: Session, response: Response, user_id: int) -> RefreshToken:
+def _issue_refresh(
+    db: Session, response: Response, user_id: int, active_company_id: int | None
+) -> RefreshToken:
     raw, hashed = new_opaque_token()
     row = RefreshToken(
-        user_id=user_id, token_hash=hashed, expires_at=datetime.now(UTC) + REFRESH_TTL
+        user_id=user_id,
+        token_hash=hashed,
+        expires_at=datetime.now(UTC) + REFRESH_TTL,
+        active_company_id=active_company_id,
     )
     db.add(row)
     db.flush()
@@ -155,7 +160,7 @@ def login(body: LoginIn, request: Request, response: Response,
     companies = _memberships(db, user.id)
     active = companies[0].id if companies else None
     _set_access(response, user.id, active)
-    _issue_refresh(db, response, user.id)
+    _issue_refresh(db, response, user.id, active)
     _set_csrf(response)
     return _me(user, companies, active)
 
@@ -186,11 +191,15 @@ def refresh(request: Request, response: Response, db: DbDep) -> MeOut:
     if user is None or not user.is_active:
         raise DomainError(401, "invalid_token")
 
-    new = _issue_refresh(db, response, user.id)
+    companies = _memberships(db, user.id)
+    ids = {c.id for c in companies}
+    if row.active_company_id in ids:
+        active = row.active_company_id
+    else:
+        active = companies[0].id if companies else None
+    new = _issue_refresh(db, response, user.id, active)
     row.revoked_at = now
     row.replaced_by_id = new.id
-    companies = _memberships(db, user.id)
-    active = companies[0].id if companies else None
     _set_access(response, user.id, active)
     return _me(user, companies, active)
 
@@ -220,11 +229,18 @@ def me(request: Request, user: UserDep,
 
 
 @router.post("/switch-company", response_model=MeOut)
-def switch_company(body: SwitchIn, response: Response,
+def switch_company(body: SwitchIn, request: Request, response: Response,
                    user: UserDep,
                    db: DbDep) -> MeOut:
     companies = _memberships(db, user.id)
     if body.company_id not in {c.id for c in companies}:
         raise DomainError(403, "not_a_member")
+    raw = request.cookies.get(REFRESH_COOKIE)
+    if raw:
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.token_hash == hash_token(raw), RefreshToken.revoked_at.is_(None))
+            .values(active_company_id=body.company_id)
+        )
     _set_access(response, user.id, body.company_id)
     return _me(user, companies, body.company_id)
