@@ -1,6 +1,6 @@
 """Idempotently create TenMS roles and databases.
 
-Usage: python scripts/bootstrap_db.py --superuser-url postgresql://postgres:PW@localhost:5433/postgres
+Usage: python scripts/bootstrap_db.py --superuser-url postgresql://postgres:PW@127.0.0.1:5433/postgres
 
 Role passwords come from TENMS_OWNER_PASSWORD / TENMS_APP_PASSWORD / TENMS_PLATFORM_PASSWORD;
 missing ones are generated, printed once, and (if backend/.env does not exist) written to it.
@@ -32,7 +32,7 @@ def main() -> int:
     args = ap.parse_args()
 
     parts = urlsplit(args.superuser_url)
-    host, port = parts.hostname or "localhost", parts.port or 5432
+    host, port = parts.hostname or "127.0.0.1", parts.port or 5432
     passwords: dict[str, str] = {}
     generated: set[str] = set()
 

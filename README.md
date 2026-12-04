@@ -20,7 +20,7 @@ backend/.venv/Scripts/python -m pip install -e "backend[dev]"
 
 # 3. Create roles + databases; writes backend/.env on first run (safe to re-run)
 backend/.venv/Scripts/python backend/scripts/bootstrap_db.py \
-  --superuser-url postgresql://postgres:<password>@localhost:5433/postgres
+  --superuser-url postgresql://postgres:<password>@127.0.0.1:5433/postgres
 
 # 4. Tests
 cd backend && .venv/Scripts/python -m pytest -v

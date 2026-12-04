@@ -7,7 +7,7 @@ name = "tenms-backend"
 version = "0.1.0"
 requires-python = ">=3.13"
 dependencies = [
-    "fastapi",
+    "fastapi>=0.165.1,<0.166",
     "uvicorn[standard]",
     "sqlalchemy>=2.0",
     "psycopg[binary]>=3.2",
@@ -17,8 +17,11 @@ dependencies = [
     "pyjwt",
     "email-validator",
     "python-multipart",
-    # fastapi 0.165 telemetry breaks with opentelemetry-api 1.46 (get_logger signature)
-    "opentelemetry-api<1.46",
+    # fastapi hard-depends on opentelemetry-api>=1.44.0. Verified: fastapi 0.165.1 + opentelemetry-api 1.46.0
+    # fails every request with "TypeError: get_logger() takes 1 positional argument but 3 positional
+    # arguments (and 1 keyword-only argument) were given" (fastapi/telemetry/_asgi.py); 1.45.3 works.
+    # TODO: drop this pin (and re-widen the fastapi bound) once upstream fixes the incompatibility.
+    "opentelemetry-api>=1.44,<1.46",
 ]
 
 [project.optional-dependencies]
