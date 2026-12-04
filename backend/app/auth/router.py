@@ -1,0 +1,230 @@
+import secrets
+from datetime import UTC, datetime, timedelta
+from typing import Annotated
+
+from fastapi import APIRouter, Depends, Request, Response
+from pydantic import BaseModel
+from sqlalchemy import func, select, update
+from sqlalchemy.orm import Session
+
+from app.auth.deps import (
+    ACCESS_COOKIE,
+    CSRF_COOKIE,
+    REFRESH_COOKIE,
+    CurrentUser,
+    DbDep,
+    claims_from_request,
+    get_current_user,
+)
+from app.auth.passwords import verify_password
+from app.auth.tokens import (
+    ACCESS_TTL,
+    REFRESH_TTL,
+    create_access_token,
+    hash_token,
+    new_opaque_token,
+)
+from app.config import get_settings
+from app.db import set_context
+from app.errors import DomainError
+from app.models import Company, LoginAttempt, Membership, RefreshToken, User
+
+UserDep = Annotated[CurrentUser, Depends(get_current_user)]
+
+router = APIRouter(prefix="/api/auth", tags=["auth"])
+
+MAX_FAILED_ATTEMPTS = 5
+ATTEMPT_WINDOW = timedelta(minutes=15)
+
+
+class LoginIn(BaseModel):
+    email: str
+    password: str
+
+
+class SwitchIn(BaseModel):
+    company_id: int
+
+
+class UserOut(BaseModel):
+    id: int
+    email: str
+    full_name: str
+    is_platform_admin: bool
+
+
+class CompanyOut(BaseModel):
+    id: int
+    name: str
+    role: str
+    status: str
+
+
+class MeOut(BaseModel):
+    user: UserOut
+    companies: list[CompanyOut]
+    active_company_id: int | None
+
+
+def _secure() -> bool:
+    return get_settings().env == "prod"
+
+
+def _set_cookie(response: Response, key: str, value: str, *, max_age: int, http_only: bool,
+                path: str) -> None:
+    response.set_cookie(
+        key, value, max_age=max_age, httponly=http_only, secure=_secure(), samesite="lax", path=path
+    )
+
+
+def _set_access(response: Response, user_id: int, company_id: int | None) -> None:
+    _set_cookie(response, ACCESS_COOKIE, create_access_token(user_id, company_id),
+                max_age=int(ACCESS_TTL.total_seconds()), http_only=True, path="/api")
+
+
+def _issue_refresh(db: Session, response: Response, user_id: int) -> RefreshToken:
+    raw, hashed = new_opaque_token()
+    row = RefreshToken(
+        user_id=user_id, token_hash=hashed, expires_at=datetime.now(UTC) + REFRESH_TTL
+    )
+    db.add(row)
+    db.flush()
+    _set_cookie(response, REFRESH_COOKIE, raw, max_age=int(REFRESH_TTL.total_seconds()),
+                http_only=True, path="/api")
+    return row
+
+
+def _set_csrf(response: Response) -> None:
+    # Must be readable by JS and visible on every page, hence not HttpOnly and path "/".
+    _set_cookie(response, CSRF_COOKIE, secrets.token_urlsafe(32),
+                max_age=int(REFRESH_TTL.total_seconds()), http_only=False, path="/")
+
+
+def _clear_cookies(response: Response) -> None:
+    for key in (ACCESS_COOKIE, REFRESH_COOKIE):
+        response.delete_cookie(key, path="/api", httponly=True, secure=_secure(), samesite="lax")
+    response.delete_cookie(CSRF_COOKIE, path="/", secure=_secure(), samesite="lax")
+
+
+def _memberships(db: Session, user_id: int) -> list[CompanyOut]:
+    set_context(db, company_id=None, user_id=user_id)
+    rows = db.execute(
+        select(Company.id, Company.name, Membership.role, Company.status)
+        .join(Membership, Membership.company_id == Company.id)
+        .where(Membership.user_id == user_id, Membership.is_active)
+        .order_by(Company.name, Company.id)
+    ).all()
+    return [CompanyOut(id=r[0], name=r[1], role=r[2], status=r[3]) for r in rows]
+
+
+def _me(user: User | CurrentUser, companies: list[CompanyOut], active: int | None) -> MeOut:
+    return MeOut(
+        user=UserOut(id=user.id, email=user.email, full_name=user.full_name,
+                     is_platform_admin=user.is_platform_admin),
+        companies=companies,
+        active_company_id=active,
+    )
+
+
+@router.post("/login", response_model=MeOut)
+def login(body: LoginIn, request: Request, response: Response,
+          db: DbDep) -> MeOut:
+    email = body.email.strip().lower()
+    since = datetime.now(UTC) - ATTEMPT_WINDOW
+    failures = db.scalar(
+        select(func.count()).select_from(LoginAttempt).where(
+            LoginAttempt.email == email,
+            ~LoginAttempt.succeeded,
+            LoginAttempt.attempted_at >= since,
+        )
+    )
+    if failures >= MAX_FAILED_ATTEMPTS:
+        raise DomainError(429, "too_many_attempts")
+
+    ip = request.client.host if request.client else None
+    user = db.scalars(select(User).where(User.email == email)).first()
+    ok = bool(
+        user and user.is_active and user.password_hash
+        and verify_password(user.password_hash, body.password)
+    )
+    db.add(LoginAttempt(email=email, ip=ip, succeeded=ok))
+    if not ok:
+        db.commit()  # persist the failed attempt; app_session rolls back on the raise
+        raise DomainError(401, "invalid_credentials")
+
+    companies = _memberships(db, user.id)
+    active = companies[0].id if companies else None
+    _set_access(response, user.id, active)
+    _issue_refresh(db, response, user.id)
+    _set_csrf(response)
+    return _me(user, companies, active)
+
+
+@router.post("/refresh", response_model=MeOut)
+def refresh(request: Request, response: Response, db: DbDep) -> MeOut:
+    raw = request.cookies.get(REFRESH_COOKIE)
+    if not raw:
+        raise DomainError(401, "invalid_token")
+    row = db.scalars(
+        select(RefreshToken).where(RefreshToken.token_hash == hash_token(raw)).with_for_update()
+    ).first()
+    if row is None:
+        raise DomainError(401, "invalid_token")
+    now = datetime.now(UTC)
+    if row.revoked_at is not None:
+        # Reuse of a rotated token: assume theft, revoke the whole family.
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.user_id == row.user_id, RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=now)
+        )
+        db.commit()
+        raise DomainError(401, "invalid_token")
+    if row.expires_at <= now:
+        raise DomainError(401, "invalid_token")
+    user = db.get(User, row.user_id)
+    if user is None or not user.is_active:
+        raise DomainError(401, "invalid_token")
+
+    new = _issue_refresh(db, response, user.id)
+    row.revoked_at = now
+    row.replaced_by_id = new.id
+    companies = _memberships(db, user.id)
+    active = companies[0].id if companies else None
+    _set_access(response, user.id, active)
+    return _me(user, companies, active)
+
+
+@router.post("/logout", status_code=204)
+def logout(request: Request, db: DbDep) -> Response:
+    raw = request.cookies.get(REFRESH_COOKIE)
+    if raw:
+        db.execute(
+            update(RefreshToken)
+            .where(RefreshToken.token_hash == hash_token(raw), RefreshToken.revoked_at.is_(None))
+            .values(revoked_at=datetime.now(UTC))
+        )
+    response = Response(status_code=204)
+    _clear_cookies(response)
+    return response
+
+
+@router.get("/me", response_model=MeOut)
+def me(request: Request, user: UserDep,
+       db: DbDep) -> MeOut:
+    companies = _memberships(db, user.id)
+    active = claims_from_request(request).company_id
+    if active not in {c.id for c in companies}:
+        active = None
+    return _me(user, companies, active)
+
+
+@router.post("/switch-company", response_model=MeOut)
+def switch_company(body: SwitchIn, response: Response,
+                   user: UserDep,
+                   db: DbDep) -> MeOut:
+    companies = _memberships(db, user.id)
+    if body.company_id not in {c.id for c in companies}:
+        raise DomainError(403, "not_a_member")
+    _set_access(response, user.id, body.company_id)
+    return _me(user, companies, body.company_id)

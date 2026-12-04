@@ -1,6 +1,43 @@
-from fastapi import FastAPI
+import secrets
+from fnmatch import fnmatch
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+
+from app.auth.deps import CSRF_COOKIE
+from app.auth.router import router as auth_router
+from app.errors import DomainError
 
 app = FastAPI(title="TenMS")
+
+CSRF_HEADER = "X-CSRF-Token"
+UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+CSRF_EXEMPT = (
+    "/api/auth/login",
+    "/api/signup",
+    "/api/auth/password-reset/*",
+    "/api/invitations/*",
+)
+
+
+@app.exception_handler(DomainError)
+async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
+    return JSONResponse(status_code=exc.status, content={"detail": exc.code})
+
+
+@app.middleware("http")
+async def csrf_middleware(request: Request, call_next):
+    if request.method in UNSAFE_METHODS and not any(
+        fnmatch(request.url.path, pat) for pat in CSRF_EXEMPT
+    ):
+        cookie = request.cookies.get(CSRF_COOKIE)
+        header = request.headers.get(CSRF_HEADER)
+        if not cookie or not header or not secrets.compare_digest(cookie, header):
+            return JSONResponse(status_code=403, content={"detail": "csrf_failed"})
+    return await call_next(request)
+
+
+app.include_router(auth_router)
 
 
 @app.get("/api/health")
