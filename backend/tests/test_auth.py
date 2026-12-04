@@ -147,3 +147,14 @@ def test_refresh_falls_back_when_membership_removed(client, two_companies, owner
         )
     assert client.post("/api/auth/refresh").status_code == 200
     assert client.get("/api/auth/me").json()["active_company_id"] == two_companies["a"]
+
+
+def test_refresh_renews_csrf_cookie_keeping_value(client, seeded):
+    client.post("/api/auth/login", json=_creds())
+    csrf = client.cookies["tenms_csrf"]
+    r = client.post("/api/auth/refresh", headers={"X-CSRF-Token": csrf})
+    assert r.status_code == 200
+    header = next(h for h in r.headers.get_list("set-cookie") if h.startswith("tenms_csrf="))
+    assert f"tenms_csrf={csrf}" in header
+    assert f"Max-Age={30 * 24 * 3600}" in header
+    assert client.cookies["tenms_csrf"] == csrf

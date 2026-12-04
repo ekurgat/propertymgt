@@ -108,9 +108,9 @@ def _issue_refresh(
     return row
 
 
-def _set_csrf(response: Response) -> None:
+def _set_csrf(response: Response, existing: str | None = None) -> None:
     # Must be readable by JS and visible on every page, hence not HttpOnly and path "/".
-    _set_cookie(response, CSRF_COOKIE, secrets.token_urlsafe(32),
+    _set_cookie(response, CSRF_COOKIE, existing or secrets.token_urlsafe(32),
                 max_age=int(REFRESH_TTL.total_seconds()), http_only=False, path="/")
 
 
@@ -274,6 +274,7 @@ def refresh(request: Request, response: Response, db: DbDep) -> MeOut:
     row.revoked_at = now
     row.replaced_by_id = new.id
     _set_access(response, user.id, active)
+    _set_csrf(response, request.cookies.get(CSRF_COOKIE))  # renew expiry, keep value
     return _me(user, companies, active)
 
 
