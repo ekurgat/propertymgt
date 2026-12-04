@@ -1,0 +1,24 @@
+# Local development database for TenMS.
+# Port 5433 avoids clashing with a locally installed PostgreSQL (5432) and NCC's dev DB (5434).
+# The superuser password comes from the git-ignored .env file next to this file.
+services:
+  db:
+    image: postgres:18
+    container_name: tenms-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: ${TENMS_PG_SUPERUSER_PASSWORD:?set TENMS_PG_SUPERUSER_PASSWORD in .env}
+      TZ: Africa/Nairobi
+    ports:
+      - "127.0.0.1:5433:5432"
+    volumes:
+      - tenms-pgdata:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+volumes:
+  tenms-pgdata:
