@@ -1,0 +1,146 @@
+from decimal import Decimal
+from pathlib import Path
+from typing import Annotated, Literal
+
+from fastapi import APIRouter, Depends, UploadFile
+from fastapi.responses import FileResponse
+from pydantic import BaseModel, Field, field_serializer, field_validator
+
+from app.audit import write_audit
+from app.auth.deps import CompanyContext, require_role
+from app.config import get_settings
+from app.errors import DomainError
+from app.models import Company
+
+router = APIRouter(prefix="/api/company", tags=["company"])
+
+AnyStaff = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
+
+MAX_LOGO_BYTES = 1024 * 1024
+LOGO_TYPES = {"png": "image/png", "jpg": "image/jpeg"}
+
+
+def _clean(v: str | None) -> str | None:
+    if v is None:
+        return None
+    v = v.strip()
+    return v or None
+
+
+class CompanySettingsIn(BaseModel):
+    name: str
+    email: str | None = None
+    phone: str | None = None
+    po_box: str | None = None
+    address: str | None = None
+    paybill: str | None = None
+    token_paybill: str | None = None
+    water_rate: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
+    billing_day: int = Field(ge=1, le=28)
+    due_day: int = Field(ge=1, le=28)
+    move_in_charge_mode: Literal["prorated", "full"]
+
+    @field_validator("name")
+    @classmethod
+    def _name(cls, v: str) -> str:
+        v = v.strip()
+        if not v:
+            raise ValueError("name required")
+        return v
+
+    @field_validator("email", "phone", "po_box", "address", "paybill", "token_paybill")
+    @classmethod
+    def _opt(cls, v: str | None) -> str | None:
+        return _clean(v)
+
+
+class CompanyOut(CompanySettingsIn):
+    id: int
+    status: str
+
+    @field_serializer("water_rate")
+    def _wr(self, v: Decimal) -> str:
+        return f"{v:.2f}"
+
+
+def _out(c: Company) -> CompanyOut:
+    return CompanyOut.model_validate(c, from_attributes=True)
+
+
+@router.get("", response_model=CompanyOut)
+def get_company(ctx: AnyStaff) -> CompanyOut:
+    return _out(ctx.db.get(Company, ctx.company_id))
+
+
+@router.put("", response_model=CompanyOut)
+def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
+    c = ctx.db.get(Company, ctx.company_id)
+    changed: dict[str, dict] = {}
+    for field, new in body.model_dump().items():
+        old = getattr(c, field)
+        if old != new:
+            changed[field] = {
+                "old": str(old) if isinstance(old, Decimal) else old,
+                "new": str(new) if isinstance(new, Decimal) else new,
+            }
+            setattr(c, field, new)
+    if changed:
+        ctx.db.flush()
+        write_audit(
+            ctx.db,
+            company_id=c.id,
+            actor_user_id=ctx.user.id,
+            action="company.settings.updated",
+            entity_type="company",
+            entity_id=c.id,
+            data={k: v["new"] for k, v in changed.items()},
+        )
+    return _out(c)
+
+
+def _logo_dir() -> Path:
+    return Path(get_settings().storage_dir) / "logos"
+
+
+def _sniff(data: bytes) -> str | None:
+    if data.startswith(b"\x89PNG\r\n\x1a\n"):
+        return "png"
+    if data.startswith(b"\xff\xd8\xff"):
+        return "jpg"
+    return None
+
+
+@router.post("/logo")
+async def upload_logo(file: UploadFile, ctx: AdminOnly) -> dict[str, str]:
+    data = await file.read(MAX_LOGO_BYTES + 1)
+    if len(data) > MAX_LOGO_BYTES:
+        raise DomainError(422, "invalid_logo")
+    ext = _sniff(data)
+    if ext is None:
+        raise DomainError(422, "invalid_logo")
+    d = _logo_dir()
+    d.mkdir(parents=True, exist_ok=True)
+    for other in LOGO_TYPES:
+        (d / f"{ctx.company_id}.{other}").unlink(missing_ok=True)
+    (d / f"{ctx.company_id}.{ext}").write_bytes(data)
+    c = ctx.db.get(Company, ctx.company_id)
+    c.logo_path = f"logos/{ctx.company_id}.{ext}"
+    write_audit(
+        ctx.db,
+        company_id=c.id,
+        actor_user_id=ctx.user.id,
+        action="company.logo.updated",
+        entity_type="company",
+        entity_id=c.id,
+    )
+    return {"logo_path": c.logo_path}
+
+
+@router.get("/logo")
+def get_logo(ctx: AnyStaff) -> FileResponse:
+    for ext, mime in LOGO_TYPES.items():
+        p = _logo_dir() / f"{ctx.company_id}.{ext}"
+        if p.exists():
+            return FileResponse(p, media_type=mime)
+    raise DomainError(404, "not_found")

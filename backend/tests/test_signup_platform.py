@@ -58,7 +58,8 @@ def test_platform_approve_then_company_usable(client, owner_engine):
         assert r.status_code == 200, r.text
     r = client.get("/api/company")
     assert r.status_code == 200
-    assert r.json() == {"id": cid, "name": "Acme Properties", "status": "active"}
+    body = r.json()
+    assert (body["id"], body["name"], body["status"]) == (cid, "Acme Properties", "active")
 
 
 def test_suspend_blocks_logged_in_staff_immediately(client, owner_engine):

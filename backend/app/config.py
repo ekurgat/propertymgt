@@ -22,6 +22,7 @@ class Settings(BaseSettings):
     smtp_user: str | None = None
     smtp_password: str | None = None
     smtp_from: str | None = None
+    storage_dir: Path = BACKEND_DIR / "storage"
 
     # Test database URLs (used by tests/conftest.py only)
     test_database_url: str | None = None

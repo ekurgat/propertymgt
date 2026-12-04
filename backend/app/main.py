@@ -6,9 +6,10 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
-from app.company_router import router as company_router
+from app.company.router import router as company_router
 from app.errors import DomainError
 from app.platform.router import router as platform_router
+from app.properties.router import router as properties_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
@@ -46,6 +47,7 @@ app.include_router(auth_router)
 app.include_router(signup_router)
 app.include_router(platform_router)
 app.include_router(company_router)
+app.include_router(properties_router)
 app.include_router(staff_router)
 app.include_router(invitations_router)
 
