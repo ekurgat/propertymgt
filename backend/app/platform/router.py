@@ -12,7 +12,7 @@ from app.db import platform_session
 from app.errors import DomainError
 from app.models import Company
 
-PlatformDb = Annotated[Session, Depends(platform_session)]
+PlatformDb = Annotated[Session, Depends(platform_session, scope="function")]
 
 
 def require_platform_admin(

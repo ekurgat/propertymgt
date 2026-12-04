@@ -31,7 +31,7 @@ class CompanyContext:
     db: Session
 
 
-DbDep = Annotated[Session, Depends(app_session)]
+DbDep = Annotated[Session, Depends(app_session, scope="function")]
 
 
 def claims_from_request(request: Request):
