@@ -16,7 +16,7 @@ from tests.factories import add_membership, login, make_company, make_user
 
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
 # {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}, {payment_id} (matched),
-# {unmatched_payment_id}, {import_id}.
+# {unmatched_payment_id}, {import_id} (statement), {portfolio_import_id}.
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -57,6 +57,9 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/payments/{unmatched_payment_id}/assign", {"tenancy_id": 999999}),
     ("GET", "/api/statements/{import_id}", None),
     ("POST", "/api/statements/{import_id}/commit", None),
+    ("GET", "/api/imports/{portfolio_import_id}", None),
+    ("POST", "/api/imports/{portfolio_import_id}/commit", None),
+    ("POST", "/api/imports/{portfolio_import_id}/rollback", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -159,11 +162,18 @@ def world(owner_engine, client):
                      "returning id"),
                 {"c": co, "r": f"SUS-{key.upper()}", "n": f"{name} Payer", "i": imp},
             ).scalar_one()
+            # a committed portfolio import that "created" the unit (rollback would delete it)
+            pimp = c.execute(
+                text("insert into imports (company_id, filename, status, created_ids) values "
+                     "(:c, 'p.csv', 'committed', jsonb_build_object('units', "
+                     "jsonb_build_array(cast(:u as bigint)))) returning id"),
+                {"c": co, "u": unit},
+            ).scalar_one()
             ids[key] = {
                 "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
                 "run": run, "invoice": invoice, "line": line, "payment": payment,
-                "unmatched": unmatched, "import": imp,
+                "unmatched": unmatched, "import": imp, "portfolio_import": pimp,
             }
     login(client, "admin@a.co.ke")
     return ids
@@ -178,7 +188,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
                       "ledger_entries", "meter_readings", "payments", "invitations",
-                      "statement_imports")
+                      "statement_imports", "imports")
         }
 
 
@@ -198,6 +208,7 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get("/api/reports/collections"),
         client.get("/api/reports/occupancy"),
         client.get("/api/reports/arrears?format=csv"),
+        client.get("/api/imports"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -223,6 +234,7 @@ def test_list_endpoints_never_show_other_company(client, world):
     assert {r["tenancy_id"] for r in responses[9].json()} <= {a["tenancy"]}
     assert {r["property_id"] for r in responses[10].json()} == {a["property"]}
     assert [r["property_id"] for r in responses[11].json()] == [a["property"]]
+    assert [i["id"] for i in responses[13].json()] == [a["portfolio_import"]]
 
 
 def test_bulk_readings_reject_other_company_unit(client, owner_engine, world):
@@ -263,6 +275,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         tenant_id=b["tenant"], tenancy_id=b["tenancy"], run_id=b["run"],
         invoice_id=b["invoice"], line_id=b["line"], payment_id=b["payment"],
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
+        portfolio_import_id=b["portfolio_import"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

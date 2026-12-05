@@ -184,6 +184,8 @@ def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
     - the entries of reversed payments: the payment and its `payment_reversal` adjustment
       cancel out, so a bounced cheque leaves the original charge unpaid at its original age
       instead of creating new debt dated on the reversal.
+    - `deposit_held` entries (a deposit held before TenMS, imported: +X and −X that cancel
+      out); otherwise their −X would count as a credit against rent arrears.
 
     1. Debits are the positive entries (charges, refunds, opening balances); credits are the
        negative ones (payments, deposit applied, credit lines).
@@ -212,15 +214,15 @@ def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
 
 
 def _aging_entries(db: Session, tenancy_ids) -> dict[int, list]:
-    """tenancy_id → ledger entries for `age_entries` (void invoices and reversed payments
-    dropped; both cancel out, so the balance is unchanged)."""
+    """tenancy_id → ledger entries for `age_entries` (void invoices, reversed payments and
+    imported deposit-held pairs dropped; each cancels out, so the balance is unchanged)."""
     void_ids = select(Invoice.id).where(Invoice.status == "void")
     reversed_ids = select(Payment.id).where(Payment.status == "reversed")
     entries: dict[int, list] = defaultdict(list)
     for tid, on, cat, amount in db.execute(
         select(LedgerEntry.tenancy_id, LedgerEntry.entry_date, LedgerEntry.category,
                LedgerEntry.amount)
-        .where(LedgerEntry.tenancy_id.in_(tenancy_ids),
+        .where(LedgerEntry.tenancy_id.in_(tenancy_ids), LedgerEntry.entry_type != "deposit_held",
                or_(LedgerEntry.invoice_id.is_(None), LedgerEntry.invoice_id.not_in(void_ids)),
                or_(LedgerEntry.payment_id.is_(None),
                    LedgerEntry.payment_id.not_in(reversed_ids)))

@@ -344,6 +344,82 @@ export interface StatementImport {
   rows: StatementRow[]
 }
 
+// ---------------------------------------------------------------- portfolio import
+
+export type ImportStatus = 'preview' | 'committed' | 'rolled_back'
+
+/** Row error codes (backend app/imports/service.validate). */
+export type ImportErrorCode =
+  | 'required'
+  | 'invalid_date'
+  | 'date_in_future'
+  | 'invalid_amount'
+  | 'negative_amount'
+  | 'invalid_unit_type'
+  | 'invalid_email'
+  | 'property_archived'
+  | 'unit_archived'
+  | 'unit_occupied'
+  | 'tenancy_overlap'
+  | 'unit_repeated_in_file'
+  | 'duplicate_account_number'
+  | 'account_repeated_in_file'
+  | 'email_name_mismatch'
+  | 'reading_exists'
+  | 'reading_below_previous'
+  | 'reading_above_next'
+
+export interface ImportRowError {
+  /** Template column, e.g. "start_date". */
+  field: string
+  code: ImportErrorCode
+}
+
+export interface ImportRow {
+  /** 1-based row number in the uploaded file. */
+  line: number
+  /** Cell text per template column, as uploaded. */
+  data: Record<string, string | null>
+  errors: ImportRowError[]
+  new_property: boolean
+  new_unit: boolean
+  new_tenant: boolean
+  /** Set by commit. */
+  tenancy_id: number | null
+  account_number: string | null
+}
+
+export interface ImportSummary {
+  rows: number
+  valid: number
+  invalid: number
+  new_properties: number
+  new_units: number
+  new_tenants: number
+  /** Totals over the valid rows. */
+  opening_balance: string
+  deposit_held: string
+}
+
+/** GET /api/imports */
+export interface PortfolioImportItem {
+  id: number
+  filename: string
+  status: ImportStatus
+  created_at: string
+  committed_at: string | null
+  rolled_back_at: string | null
+  uploaded_by_name: string | null
+  summary: ImportSummary
+  /** Why a committed import cannot be rolled back now. */
+  rollback_blocked: 'import_has_activity' | null
+}
+
+/** GET /api/imports/{id}: a preview is re-validated on every read. */
+export interface PortfolioImport extends PortfolioImportItem {
+  rows: ImportRow[]
+}
+
 // ---------------------------------------------------------------- dashboard and reports
 
 export interface MonthFigures {

@@ -48,14 +48,12 @@ from app.tenants.schemas import (
     TenantListItem,
     TenantPatch,
 )
+from app.tenants.service import TENANT_FIELDS, account_taken, flush_tenancy
 
 router = APIRouter(prefix="/api", tags=["tenants"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
 Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
-
-TENANT_FIELDS = ("title", "full_name", "email", "phone", "id_number", "emergency_name",
-                 "emergency_phone")
 
 
 # ---------------------------------------------------------------- helpers
@@ -85,27 +83,6 @@ def _flush_unique(ctx: CompanyContext, code: str) -> None:
             ctx.db.flush()
     except IntegrityError as e:
         raise DomainError(409, code) from e
-
-
-def _flush_tenancy(ctx: CompanyContext) -> None:
-    """Flush a new tenancy, mapping its two unique indexes to their error codes (races)."""
-    try:
-        with ctx.db.begin_nested():
-            ctx.db.flush()
-    except IntegrityError as e:
-        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
-        codes = {"uq_tenancies_active_unit": "unit_occupied",
-                 "uq_tenancies_company_account": "duplicate_account_number"}
-        if name not in codes:
-            raise
-        raise DomainError(409, codes[name]) from e
-
-
-def _account_taken(ctx: CompanyContext, account: str) -> bool:
-    return bool(ctx.db.scalar(
-        select(func.count()).select_from(Tenancy)
-        .where(func.upper(Tenancy.account_number) == account.upper())
-    ))
 
 
 def _month_label(d: date) -> str:
@@ -276,7 +253,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
         raise DomainError(409, "tenancy_overlap")
     if body.invite and not body.email:
         raise DomainError(422, "tenant_email_required")
-    if body.account_number and _account_taken(ctx, body.account_number):
+    if body.account_number and account_taken(db, body.account_number):
         raise DomainError(409, "duplicate_account_number")
 
     tenant = None
@@ -295,7 +272,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
                       deposit_amount=body.deposit_amount, account_number=account,
                       status="active")
     db.add(tenancy)
-    _flush_tenancy(ctx)
+    flush_tenancy(db)
     _set_charges(ctx, tenancy, body.charges)
     if body.opening_reading is not None:
         _save_reading(ctx, unit.id, body.start_date, body.opening_reading)

@@ -64,6 +64,14 @@ const MESSAGES: Record<string, string> = {
   paid_at_in_future: 'The payment date cannot be in the future.',
   tenant_already_linked:
     'Your account is already linked to another tenant record here. Contact your property manager.',
+  import_empty: 'The file has no rows to import. Fill in one row per tenancy under the template header.',
+  import_columns_missing: 'The file is missing required columns. Start from the TenMS template.',
+  import_invalid: 'Some rows are no longer valid (the data changed since the preview). Check the errors and upload the file again.',
+  import_not_preview: 'This import has already been committed.',
+  import_not_committed: 'Only a committed import can be rolled back.',
+  import_has_activity: 'Invoices or payments already exist for these tenancies, so the import can no longer be rolled back.',
+  import_in_use:
+    'Some imported records are now in use (a tenant was invited, or units or readings were added), so the import cannot be rolled back.',
   tenant_not_linked:
     'Your tenant account is not linked yet. Ask your property manager to invite you again.',
 }

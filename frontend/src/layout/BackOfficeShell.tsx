@@ -19,6 +19,7 @@ import {
   IconBuildingSkyscraper,
   IconChartBar,
   IconCash,
+  IconFileImport,
   IconFileInvoice,
   IconHome,
   IconGauge,
@@ -71,6 +72,8 @@ const SETTINGS: NavItem[] = [
   { to: '/settings/company', label: 'Company', icon: IconSettings },
   { to: '/settings/staff', label: 'Staff', icon: IconUsersGroup },
 ]
+/** Settings items for company admins only. */
+const ADMIN_SETTINGS: NavItem[] = [{ to: '/settings/import', label: 'Import', icon: IconFileImport }]
 const PLATFORM: NavItem[] = [{ to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper }]
 
 function RailGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -190,7 +193,10 @@ export function BackOfficeShell() {
             {active && (
               <>
                 <Box pt={4}>{OPERATIONS.map(link)}</Box>
-                <RailGroup label="Settings">{SETTINGS.map(link)}</RailGroup>
+                <RailGroup label="Settings">
+                  {SETTINGS.map(link)}
+                  {active.role === 'company_admin' && ADMIN_SETTINGS.map(link)}
+                </RailGroup>
               </>
             )}
             {me.user.is_platform_admin && <RailGroup label="Platform">{PLATFORM.map(link)}</RailGroup>}

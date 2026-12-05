@@ -70,10 +70,11 @@ def allocate_invoice_number(db: Session) -> str:
     return _format_number(fmt, n)
 
 
-def allocate_account_number(db: Session) -> str:
+def allocate_account_number(db: Session, reserved: frozenset[str] = frozenset()) -> str:
     """Next free account number of the current company, e.g. 'A1001' (upper-cased).
 
-    Skips numbers already taken by a manually entered account number.
+    Skips numbers already taken by a manually entered account number, and those in `reserved`
+    (upper-cased; e.g. kept account numbers of an import not inserted yet).
     """
     while True:
         fmt, n = db.execute(
@@ -89,7 +90,7 @@ def allocate_account_number(db: Session) -> str:
             .select_from(Tenancy)
             .where(func.upper(Tenancy.account_number) == candidate)
         )
-        if not taken:
+        if not taken and candidate not in reserved:
             return candidate
 
 
@@ -129,6 +130,12 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
     void invoices), deposit applied =
     −(adjustment entries with category 'deposit_applied'), refunds = `refund` entries. Refunds
     of plain overpayments therefore also reduce it; the result is clamped at 0.
+
+    A deposit held before TenMS (portfolio import, spec §8.6) is a pair of `deposit_held`
+    entries, +X 'deposit' and −X 'deposit_paid' (charged and paid outside TenMS, so the
+    balance is unchanged and there is no charge or payment). Its +X is added in full:
+
+        imported + min(deposit charged, total matched payments) − applied − refunds
     """
     not_void = or_(LedgerEntry.invoice_id.is_(None),
                    LedgerEntry.invoice_id.in_(select(Invoice.id).where(Invoice.status != "void")))
@@ -144,7 +151,9 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
     applied = -_ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "adjustment",
                            LedgerEntry.category == "deposit_applied")
     refunded = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "refund")
-    return max(ZERO, min(charged, paid) - applied - refunded)
+    imported = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "deposit_held",
+                           LedgerEntry.amount > 0)
+    return max(ZERO, imported + min(charged, paid) - applied - refunded)
 
 
 def _matched_paid_sq():

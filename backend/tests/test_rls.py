@@ -139,8 +139,11 @@ def test_user_sees_only_member_companies(app_engine_t, seed):
 def test_app_role_cannot_delete(app_engine_t, seed):
     with _db(app_engine_t, company_id=seed["A"], user_id=None) as db:
         with pytest.raises(DBAPIError) as ei:
-            db.execute(text("delete from properties"))
+            db.execute(text("delete from memberships"))
         assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+    # properties: DELETE is granted for import rollback only (rows a committed import lists)
+    with _db(app_engine_t, company_id=seed["A"], user_id=None) as db:
+        assert db.execute(text("delete from properties")).rowcount == 0
 
 
 def test_invitation_lookup_bypasses_rls_by_token_only(app_engine_t, owner_engine, seed):
@@ -245,6 +248,9 @@ def two_tenants(owner_engine):
             ids[k]["statement_import"] = _ins(
                 c, "insert into statement_imports (company_id, filename) values (:c, 's.csv')", c=cid
             )
+            ids[k]["import"] = _ins(
+                c, "insert into imports (company_id, filename) values (:c, 'p.csv')", c=cid
+            )
             ids[k]["daraja_config"] = _ins(
                 c,
                 "insert into daraja_configs (company_id, shortcode, consumer_key_enc, "
@@ -264,7 +270,8 @@ OPERATIONS_TABLES = [
     "invoice_lines", "statement_imports", "payments", "ledger_entries", "daraja_configs",
     "daraja_callbacks",
 ]  # fmt: skip
-SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES]
+SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
+                 "imports"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -341,6 +348,7 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
         "daraja_callbacks": (
             "insert into daraja_callbacks (company_id, raw) values (:b, '{}')", {}
         ),
+        "imports": ("insert into imports (company_id, filename) values (:b, 'evil.csv')", {}),
     }
     sql, extra = inserts[table]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
@@ -416,6 +424,7 @@ def two_tenants_one_company(owner_engine):
         )
         _ins(c, "insert into billing_runs (company_id, period) values (:c, '2026-12-01')", c=cid)
         _ins(c, "insert into statement_imports (company_id, filename) values (:c, 's')", c=cid)
+        _ins(c, "insert into imports (company_id, filename) values (:c, 'p')", c=cid)
     return {"company": cid, "a1": a1, "a2": a2}
 
 
@@ -446,7 +455,7 @@ def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, t
 
 
 @pytest.mark.parametrize(
-    "table", ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks"]
+    "table", ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks", "imports"]
 )
 def test_tenant_context_sees_no_staff_only_rows(app_engine_t, two_tenants_one_company, table):
     w = two_tenants_one_company
@@ -572,17 +581,59 @@ def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants)
             assert db.execute(text(f"select count(*) from {table}")).scalar() == 0, table
 
 
+# DELETE granted, but only on rows a committed import of the company lists (import rollback,
+# migration 0008); and the plain grants for draft editing.
+IMPORT_DELETABLE = {"properties": "property", "units": "unit", "tenants": "tenant",
+                    "tenancies": "tenancy", "meter_readings": "meter_reading",
+                    "ledger_entries": "ledger_entry"}
+DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines")
+
+
 @pytest.mark.parametrize(
     ("table", "allowed"),
-    [("tenancy_charges", True), ("invoice_lines", True)]
-    + [(t, False) for t in OPERATIONS_TABLES if t not in ("tenancy_charges", "invoice_lines")],
+    [(t, "draft") for t in DRAFT_DELETABLE]
+    + [(t, "import") for t in IMPORT_DELETABLE]
+    + [(t, None) for t in [*OPERATIONS_TABLES, "imports", "memberships", "invitations",
+                           "audit_log"] if t not in (*DRAFT_DELETABLE, *IMPORT_DELETABLE)],
 )
 def test_delete_granted_only_on_draft_editable_tables(app_engine_t, two_tenants, table, allowed):
     a = two_tenants["a"]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
-        if allowed:
+        if allowed == "draft":
             assert db.execute(text(f"delete from {table}")).rowcount == 1
+        elif allowed == "import":  # rows no committed import lists: nothing deleted
+            assert db.execute(text(f"delete from {table}")).rowcount == 0
         else:
             with pytest.raises(DBAPIError) as ei:
                 db.execute(text(f"delete from {table}"))
             assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+
+
+@pytest.mark.parametrize("table", sorted(IMPORT_DELETABLE))
+def test_import_rollback_deletes_only_listed_rows_of_committed_imports(
+    app_engine_t, owner_engine, two_tenants, table
+):
+    """A row is deletable only while a *committed* import of the current company lists it."""
+    a, b = two_tenants["a"], two_tenants["b"]
+    key = IMPORT_DELETABLE[table]
+    # B's committed import lists A's row: not A's import, so A cannot delete through it
+    with owner_engine.begin() as c:
+        c.execute(text("update imports set status = 'committed', created_ids = "
+                       "jsonb_build_object(cast(:t as text), jsonb_build_array(cast(:i as bigint))) where id = :imp"),
+                  {"t": table, "i": a[key], "imp": b["import"]})
+    q = text(f"delete from {table} where id = :i")
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        assert db.execute(q, {"i": a[key]}).rowcount == 0
+    for status, deletable in (("preview", False), ("rolled_back", False), ("committed", True)):
+        with owner_engine.begin() as c:
+            c.execute(text("update imports set status = :s, created_ids = "
+                           "jsonb_build_object(cast(:t as text), jsonb_build_array(cast(:i as bigint))) where id = :imp"),
+                      {"s": status, "t": table, "i": a[key], "imp": a["import"]})
+        with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+            try:
+                n = db.execute(q, {"i": a[key]}).rowcount
+            except DBAPIError as e:  # listed and allowed, but rows still reference it
+                assert deletable and isinstance(e.orig, psycopg.errors.ForeignKeyViolation)
+                n = 1
+            db.rollback()
+        assert (n == 1) == deletable, status

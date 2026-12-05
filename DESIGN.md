@@ -197,7 +197,7 @@ The page is ink on newsprint. Marigold is the only spot colour, and state hues a
 ## Layout
 
 - **Shell:** Mantine AppShell, `layout="alt"`. The ink rail is 248px wide and runs the full height. The top bar is 52px high on the newsprint ground, with a hairline bottom border. The top bar holds the date and time (from `sm` up), the scheme toggle and the user menu. Main padding is 16px at the base and 24px from `sm`. The content column is capped at 1200px and centred.
-- **Rail order:** wordmark, company switcher (a Select when the user belongs to more than one company, otherwise the name in rail-dim), then Dashboard, Properties, Tenants, Meter readings, Billing, Invoices, Payments, Reports. The **Settings** group holds Company and Staff. The **Platform** group holds Companies and shows to platform admins only. Groups are separated by a 12%-white hairline.
+- **Rail order:** wordmark, company switcher (a Select when the user belongs to more than one company, otherwise the name in rail-dim), then Dashboard, Properties, Tenants, Meter readings, Billing, Invoices, Payments, Reports. The **Settings** group holds Company and Staff, plus Import for company admins. The **Platform** group holds Companies and shows to platform admins only. Groups are separated by a 12%-white hairline.
 - **Tenant portal shell** (`PortalShell`, `/portal/*`): no rail. A 56px ink masthead (the rail turned sideways, rail tokens, marigold focus) holds the company name in condensed 750, the nav (Overview, Invoices, Payments, Water) from `sm` up with the current item as a marigold block, the scheme toggle and the account menu (company switcher when there are several companies, "Back office" for staff who are also tenants, log out). Below `sm` the nav moves to a 64px ink tab bar at the foot of the screen: four equal tabs, icon over a condensed label, at least 48px tall, the current one a marigold block. The footer is the TenMS wordmark in dimmed ink over a hairline. Pressable icons carry `tenms-tap` (44px minimum on phones). Values a tenant types into M-Pesa (PayBill, account number) sit beside a copy button.
 - **Page anatomy:** a `PageHeader` (24px bottom margin), then one or more `SectionCard`s stacked at 24px (`Stack gap="lg"`). Nothing else sits on the ground except StatCard grids.
 - **Spacing rhythm:** 8 / 12 / 16 / 24 / 32px (xs to xl). Panel padding is 16px and section heads are 12px × 16px.
@@ -297,12 +297,16 @@ The single badge vocabulary for record states: light variant, 3px corners, conde
 | suspended | Suspended | red |
 | archived | Archived | gray |
 | issued | Issued | green |
+| preview | Preview | gray |
+| committed | Imported | green |
+| rolled_back | Rolled back | gray |
+| ready | Ready | green |
 | no_reading | No new reading | orange |
 | no_previous_reading | No previous reading | orange |
 | lower_than_previous | Lower than previous | orange |
 | unusual_jump | Unusual jump | orange |
 
-The states group into invoices (draft, open, closed, void), payments (matched, unmatched, reversed), statement import rows (matched, unmatched, duplicate, invalid), tenancies, staff and companies (active, ended, inactive, pending, suspended), properties and units (archived), and billing runs (draft, issued). The orange flags (no_reading, no_previous_reading, lower_than_previous, unusual_jump) mark a meter reading or water line for staff to check before issuing. To add a state, extend the map in `StatusBadge.tsx`. Never style a one-off badge.
+The states group into invoices (draft, open, closed, void), payments (matched, unmatched, reversed), statement import rows (matched, unmatched, duplicate, invalid), tenancies, staff and companies (active, ended, inactive, pending, suspended), properties and units (archived), billing runs (draft, issued), and portfolio imports (preview, committed, rolled_back) with their rows (ready, invalid). The orange flags (no_reading, no_previous_reading, lower_than_previous, unusual_jump) mark a meter reading or water line for staff to check before issuing. To add a state, extend the map in `StatusBadge.tsx`. Never style a one-off badge.
 ```tsx
 <StatusBadge status={payment.status} />
 ```

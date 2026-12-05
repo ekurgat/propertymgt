@@ -30,6 +30,7 @@ import { CompaniesPage } from './pages/platform/CompaniesPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
 import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
+import { ImportPage } from './pages/settings/ImportPage'
 import { StaffPage } from './pages/settings/StaffPage'
 import { EnrolTenantPage } from './pages/tenants/EnrolTenantPage'
 import { TenantDetailPage } from './pages/tenants/TenantDetailPage'
@@ -95,6 +96,7 @@ export default function App() {
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
+            <Route path="/settings/import" element={<ImportPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/payments/statements/:id" element={<StatementPage />} />
             <Route path="/reports" element={<ReportsPage />} />

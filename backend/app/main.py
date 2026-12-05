@@ -9,6 +9,7 @@ from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.company.router import router as company_router
 from app.errors import DomainError
+from app.imports.router import router as imports_router
 from app.payments import statements
 from app.payments.router import router as payments_router
 from app.platform.router import router as platform_router
@@ -26,6 +27,7 @@ app = FastAPI(title="TenMS")
 CSRF_HEADER = "X-CSRF-Token"
 UPLOAD_ENVELOPE = 64 * 1024  # multipart boundaries and part headers around an uploaded file
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
+UPLOAD_PATHS = {"/api/statements", "/api/imports"}  # CSV/XLSX uploads (statements.MAX_BYTES)
 CSRF_EXEMPT = (
     "/api/auth/login",
     "/api/signup",
@@ -44,7 +46,7 @@ async def upload_limit(request: Request, call_next):
     """Refuse an upload whose Content-Length is over the limit before its body is read
     (the endpoint still checks the bytes it reads). The margin covers the multipart
     envelope around the file."""
-    if request.method == "POST" and request.url.path == "/api/statements":
+    if request.method == "POST" and request.url.path in UPLOAD_PATHS:
         try:
             length = int(request.headers.get("content-length") or 0)
         except ValueError:
@@ -79,6 +81,7 @@ app.include_router(billing_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
 app.include_router(portal_router)
+app.include_router(imports_router)
 
 
 @app.get("/api/health")

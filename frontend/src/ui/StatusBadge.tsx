@@ -23,6 +23,11 @@ const STATUSES = {
   archived: { label: 'Archived', color: 'gray' },
   // billing runs
   issued: { label: 'Issued', color: 'green' },
+  // portfolio imports (preview as draft) and their rows (invalid as above)
+  preview: { label: 'Preview', color: 'gray' },
+  committed: { label: 'Imported', color: 'green' },
+  rolled_back: { label: 'Rolled back', color: 'gray' },
+  ready: { label: 'Ready', color: 'green' },
   // meter-reading and billing flags: something for staff to check before issuing
   no_reading: { label: 'No new reading', color: 'orange' },
   no_previous_reading: { label: 'No previous reading', color: 'orange' },
