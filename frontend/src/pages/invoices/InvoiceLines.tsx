@@ -25,6 +25,8 @@ function useInvalidateInvoice(invoiceId: number) {
     void qc.invalidateQueries({ queryKey: ['invoice', invoiceId] })
     void qc.invalidateQueries({ queryKey: ['invoices'] })
     void qc.invalidateQueries({ queryKey: ['tenancy'] })
+    void qc.invalidateQueries({ queryKey: ['tenant'] })
+    void qc.invalidateQueries({ queryKey: ['tenants'] })
   }
 }
 

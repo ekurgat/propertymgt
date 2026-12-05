@@ -1,5 +1,6 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
+import { QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError } from '../../api/client'
@@ -32,6 +33,7 @@ beforeEach(() => {
   mocked.mockImplementation(async (path: string) => {
     if (path === '/invoices/30') return invoice
     if (path === '/invoices/30/void') return voidResult()
+    if (path === '/invoice-lines/2') return invoice.lines[1]
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -71,8 +73,33 @@ describe('InvoiceDetailPage', () => {
     expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument()
   })
 
+  it('edits a draft line with a PATCH that lets the server recompute quantity × rate', async () => {
+    const user = userEvent.setup()
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/invoices/30') return { ...invoice, number: null, status: 'draft', bf_provisional: true, payments: [] }
+      if (path === '/invoice-lines/2') return invoice.lines[1]
+      throw new Error(`unexpected ${path}`)
+    })
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: /^Edit Water/ }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit line' })
+    expect(within(dialog).getByRole('textbox', { name: 'Amount' })).toHaveValue('')
+    const qty = within(dialog).getByRole('textbox', { name: 'Quantity' })
+    await user.clear(qty)
+    await user.type(qty, '13')
+    expect(dialog).toHaveTextContent('quantity × rate = KSh 2,340.00')
+    await user.click(within(dialog).getByRole('button', { name: 'Save line' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/invoice-lines/2', {
+        method: 'PATCH',
+        json: { description: 'Water (Prev: 127, Curr: 139) 12 m³ @ 180.00 KSh/m³', quantity: '13.00', rate: '180.00' },
+      }),
+    )
+  })
+
   it('voids with a reason', async () => {
     const user = userEvent.setup()
+    const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
     renderInvoice()
     await user.click(await screen.findByRole('button', { name: 'Void' }))
     const dialog = await screen.findByRole('dialog', { name: 'Void invoice INV1005KE' })
@@ -84,6 +111,9 @@ describe('InvoiceDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/invoices/30/void', { method: 'POST', json: { reason: 'Billed the wrong unit' } }))
     expect(await screen.findByText('This invoice is void')).toBeInTheDocument()
+    const keys = invalidate.mock.calls.map(([f]) => JSON.stringify(f?.queryKey))
+    for (const key of [['invoices'], ['billing-run'], ['tenancy', 7], ['tenant', 42]]) expect(keys).toContain(JSON.stringify(key))
+    invalidate.mockRestore()
   })
 
   it('explains why an invoice with payments cannot be voided', async () => {

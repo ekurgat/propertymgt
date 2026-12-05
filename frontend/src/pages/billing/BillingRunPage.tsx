@@ -73,6 +73,9 @@ export function BillingRunPage() {
     void qc.invalidateQueries({ queryKey: ['invoice'] })
     void qc.invalidateQueries({ queryKey: ['tenancy'] })
     void qc.invalidateQueries({ queryKey: ['tenants'] })
+    void qc.invalidateQueries({ queryKey: ['tenant'] })
+    // Issuing voids drafts of ended tenancies; refreshing adds drafts for new ones.
+    void qc.invalidateQueries({ queryKey: ['units'] })
     notifyOk(msg)
   }
   const refresh = useMutation({

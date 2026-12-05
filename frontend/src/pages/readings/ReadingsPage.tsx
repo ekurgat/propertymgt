@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Group, Select, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { IconBuildingCommunity, IconGauge } from '@tabler/icons-react'
@@ -18,6 +18,10 @@ const FORM_ID = 'readings-form'
 interface GridState {
   /** property|date the values belong to. */
   key: string
+  /** `dataUpdatedAt` of the rows the values were seeded from. */
+  seededAt: number
+  /** The values as seeded (or last saved): anything different is unsaved. */
+  seed: Record<number, string>
   values: Record<number, string>
   errors: Record<number, string>
 }
@@ -38,22 +42,48 @@ export function ReadingsPage() {
     // Typed values live in local state; a background refetch must not race them.
     refetchOnWindowFocus: false,
   })
-  const rows = grid.data
 
   const gridKey = `${propertyId}|${date}`
-  const [state, setState] = useState<GridState>({ key: '', values: {}, errors: {} })
-  if (rows && state.key !== gridKey) setState({ key: gridKey, values: initialValues(rows), errors: {} })
-  const values = state.key === gridKey ? state.values : {}
-  const errors = state.key === gridKey ? state.errors : {}
+  const [state, setState] = useState<GridState>({ key: '', seededAt: 0, seed: {}, values: {}, errors: {} })
+  const [announcement, setAnnouncement] = useState('')
+  const sameKey = state.key === gridKey
+  const dirty = sameKey && Object.keys(state.values).some((k) => state.values[Number(k)] !== state.seed[Number(k)])
+  // Seed only from fresh rows (never from a stale cache entry), and re-seed when fresh rows
+  // arrive later (after a save, or another user's change) as long as nothing is unsaved.
+  if (grid.data && !grid.isFetching && (!sameKey || (!dirty && state.seededAt !== grid.dataUpdatedAt))) {
+    const seed = initialValues(grid.data)
+    setState({ key: gridKey, seededAt: grid.dataUpdatedAt, seed, values: seed, errors: sameKey ? state.errors : {} })
+  }
+  const rows = sameKey ? grid.data : undefined
+  const values = sameKey ? state.values : {}
+  const errors = sameKey ? state.errors : {}
   const changed = rows ? changedReadings(rows, values) : []
   const invalid = rows?.some((r) => liveRow(r, values[r.unit_id] ?? '').value === 'invalid') ?? false
 
-  const setValue = (unitId: number, v: string) =>
-    setState((s) => ({ ...s, values: { ...s.values, [unitId]: v }, errors: { ...s.errors, [unitId]: '' } }))
+  const setValue = (row: ReadingsGridRow, v: string) => {
+    setState((s) => ({ ...s, values: { ...s.values, [row.unit_id]: v }, errors: { ...s.errors, [row.unit_id]: '' } }))
+    const used = liveRow(row, v).consumption
+    setAnnouncement(used === null ? '' : `${row.unit_label}: ${used} m³ used`)
+  }
+
+  /** Switching property or date drops typed values: ask first when some are unsaved. */
+  const switchGrid = (apply: () => void) => {
+    if (!dirty) return apply()
+    modals.openConfirmModal({
+      title: 'Discard unsaved readings?',
+      children: <Text size="sm">The readings you typed for this property and date have not been saved.</Text>,
+      labels: { confirm: 'Discard readings', cancel: 'Keep editing' },
+      confirmProps: { color: 'red' },
+      onConfirm: apply,
+    })
+  }
 
   const save = useMutation({
     mutationFn: (body: BulkReadingsIn) => api<SavedReading[]>('/readings/bulk', { method: 'POST', json: body }),
+    onMutate: () => setState((s) => ({ ...s, errors: {} })),
     onSuccess: (saved) => {
+      // What was typed is now saved: not dirty, so the refetched rows re-seed the grid.
+      setState((s) => ({ ...s, seed: s.values, errors: {} }))
       notifyOk(`${saved.length} reading${saved.length === 1 ? '' : 's'} saved`)
       void qc.invalidateQueries({ queryKey: ['readings-grid'] })
       // Saving a reading recomputes draft water lines and the tenancy's water history.
@@ -141,7 +171,7 @@ export function ReadingsPage() {
               </Text>
             }
             value={values[r.unit_id] ?? ''}
-            onChange={(e) => setValue(r.unit_id, e.currentTarget.value)}
+            onChange={(e) => setValue(r, e.currentTarget.value)}
             error={errors[r.unit_id] || (live.value === 'invalid' ? 'Enter a reading like 1250 or 1250.5' : undefined)}
             styles={{ input: { textAlign: 'right', fontVariantNumeric: 'tabular-nums' } }}
           />
@@ -154,7 +184,7 @@ export function ReadingsPage() {
       numeric: true,
       render: (r) => {
         const used = liveRow(r, values[r.unit_id] ?? '').consumption
-        return used === null ? <Dash /> : <span aria-live="polite">{used} m³</span>
+        return used === null ? <Dash /> : `${used} m³`
       },
     },
     {
@@ -193,15 +223,16 @@ export function ReadingsPage() {
             label="Property"
             data={(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
             value={propertyId}
-            onChange={(v) => v && setPicked(v)}
+            onChange={(v) => v && v !== propertyId && switchGrid(() => setPicked(v))}
             allowDeselect={false}
             searchable
             w={260}
             maw="100%"
           />
-          <DateInput label="Reading date" valueFormat="D MMM YYYY" maxDate={todayISO()} value={date} onChange={(v) => v && setDate(v)} w={180} />
+          <DateInput label="Reading date" valueFormat="D MMM YYYY" maxDate={todayISO()} value={date} onChange={(v) => v && v !== date && switchGrid(() => setDate(v))} w={180} />
         </Group>
-        {(properties.isLoading || grid.isLoading) && <TableSkeleton cols={5} rows={6} />}
+        <VisuallyHidden aria-live="polite">{announcement}</VisuallyHidden>
+        {(properties.isLoading || (propertyId !== null && !rows && !grid.isError)) && <TableSkeleton cols={5} rows={6} />}
         {(properties.isError || grid.isError) && (
           <Alert color="red" variant="light" m="md">
             Could not load the readings.

@@ -47,8 +47,7 @@ async function toError(res: Response): Promise<ApiError> {
     const body = await res.json()
     code = typeof body?.detail === 'string' ? body.detail : 'validation_error'
     if (body && typeof body === 'object' && !Array.isArray(body)) {
-      const { detail: _detail, ...rest } = body as Record<string, unknown>
-      extra = rest
+      extra = Object.fromEntries(Object.entries(body as Record<string, unknown>).filter(([k]) => k !== 'detail'))
     }
   } catch {
     /* non-JSON body */

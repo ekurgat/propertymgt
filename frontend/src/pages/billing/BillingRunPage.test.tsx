@@ -96,4 +96,22 @@ describe('BillingRunPage', () => {
       }),
     )
   })
+
+  it('offers Refresh only on the latest run', async () => {
+    renderRun()
+    expect(await screen.findByRole('button', { name: 'Refresh' })).toBeInTheDocument()
+  })
+
+  it('hides Refresh on an older run', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return run
+      if (path === '/billing-runs') return [{ ...run, id: 4, period: '2027-02-01' }, run]
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    expect(await screen.findByRole('heading', { name: 'January 2027 billing run' })).toBeInTheDocument()
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs'))
+    expect(screen.getByRole('button', { name: 'Issue invoices' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
+  })
 })

@@ -50,7 +50,10 @@ function GenerateRunModal({ opened, onClose }: { opened: boolean; onClose: () =>
             required
             valueFormat="MMMM YYYY"
             value={period}
-            onChange={setPeriod}
+            onChange={(p) => {
+              setPeriod(p)
+              create.reset()
+            }}
             error={create.isError ? friendlyError(create.error) : undefined}
             data-autofocus
           />

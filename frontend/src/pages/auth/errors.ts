@@ -45,7 +45,7 @@ const MESSAGES: Record<string, string> = {
   invoice_not_open: 'Only an open invoice can be voided.',
   invoice_has_payments: 'This invoice has payments against it and cannot be voided.',
   duplicate_reference: 'A payment with this reference has already been recorded.',
-  invalid_amount: 'Amount must be greater than zero.',
+  invalid_amount: 'Amount must not be zero.',
   negative_amount_not_allowed: 'Only "other" and "damages" lines can be negative.',
   tenancy_has_draft: 'This tenancy has a draft invoice. Issue or remove it before voiding.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',

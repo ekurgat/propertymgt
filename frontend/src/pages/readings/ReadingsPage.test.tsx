@@ -23,7 +23,8 @@ beforeEach(() => {
   mocked.mockReset()
   bulk = () => [{ id: 9, unit_id: 10, reading_date: todayISO(), value: '139.00' }]
   mocked.mockImplementation(async (path: string, init?: { json?: unknown }) => {
-    if (path === '/properties') return [property]
+    if (path === '/properties') return [property, { ...property, id: 2, name: 'Kahawa Court' }]
+    if (path === `/properties/2/readings-grid?date=${todayISO()}`) return []
     if (path === `/properties/1/readings-grid?date=${todayISO()}`) return rows
     if (path === '/readings/bulk') return bulk(init?.json)
     throw new Error(`unexpected ${path}`)
@@ -81,5 +82,46 @@ describe('ReadingsPage', () => {
     const a2 = screen.getByRole('textbox', { name: 'Reading for A2' })
     await waitFor(() => expect(a2).toHaveAccessibleDescription('The meter reading is higher than a later reading for this unit.'))
     expect(screen.getByRole('textbox', { name: 'Reading for A1' })).not.toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('clears row errors when a retry succeeds', async () => {
+    const user = userEvent.setup()
+    let fail = true
+    bulk = () => {
+      if (fail) throw new ApiError(409, 'reading_conflict', { unit_id: 10 })
+      return [{ id: 9, unit_id: 10, reading_date: todayISO(), value: '139.00' }]
+    }
+    renderPage(<ReadingsPage />)
+    const a1 = await screen.findByRole('textbox', { name: 'Reading for A1' })
+    await user.type(a1, '139')
+    await user.click(screen.getByRole('button', { name: 'Save readings' }))
+    await waitFor(() => expect(a1).toHaveAttribute('aria-invalid', 'true'))
+    fail = false
+    await user.click(screen.getByRole('button', { name: 'Save readings' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: 'Reading for A1' })).not.toHaveAttribute('aria-invalid', 'true'))
+  })
+
+  it('announces consumption in one live region', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReadingsPage />)
+    await user.type(await screen.findByRole('textbox', { name: 'Reading for A1' }), '139')
+    expect(screen.getByText('A1: 12.00 m³ used')).toHaveAttribute('aria-live', 'polite')
+  })
+
+  it('asks before discarding unsaved readings when the property changes', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReadingsPage />)
+    await user.type(await screen.findByRole('textbox', { name: 'Reading for A1' }), '139')
+    await user.click(screen.getByRole('combobox', { name: 'Property' }))
+    await user.click(await screen.findByRole('option', { name: 'Kahawa Court', hidden: true }))
+    expect(await screen.findByText('Discard unsaved readings?')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Keep editing' }))
+    expect(screen.getByRole('combobox', { name: 'Property' })).toHaveValue('Elim Springs')
+    expect(screen.getByRole('textbox', { name: 'Reading for A1' })).toHaveValue('139')
+
+    await user.click(screen.getByRole('combobox', { name: 'Property' }))
+    await user.click(await screen.findByRole('option', { name: 'Kahawa Court', hidden: true }))
+    await user.click(await screen.findByRole('button', { name: 'Discard readings' }))
+    expect(await screen.findByText('No units in this property')).toBeInTheDocument()
   })
 })
