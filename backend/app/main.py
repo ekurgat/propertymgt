@@ -9,6 +9,7 @@ from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.company.router import router as company_router
 from app.errors import DomainError
+from app.payments import statements
 from app.payments.router import router as payments_router
 from app.platform.router import router as platform_router
 from app.properties.router import router as properties_router
@@ -22,6 +23,7 @@ from app.tenants.router import router as tenants_router
 app = FastAPI(title="TenMS")
 
 CSRF_HEADER = "X-CSRF-Token"
+UPLOAD_ENVELOPE = 64 * 1024  # multipart boundaries and part headers around an uploaded file
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 CSRF_EXEMPT = (
     "/api/auth/login",
@@ -34,6 +36,21 @@ CSRF_EXEMPT = (
 @app.exception_handler(DomainError)
 async def domain_error_handler(request: Request, exc: DomainError) -> JSONResponse:
     return JSONResponse(status_code=exc.status, content={"detail": exc.code, **exc.extra})
+
+
+@app.middleware("http")
+async def upload_limit(request: Request, call_next):
+    """Refuse an upload whose Content-Length is over the limit before its body is read
+    (the endpoint still checks the bytes it reads). The margin covers the multipart
+    envelope around the file."""
+    if request.method == "POST" and request.url.path == "/api/statements":
+        try:
+            length = int(request.headers.get("content-length") or 0)
+        except ValueError:
+            length = 0
+        if length > statements.MAX_BYTES + UPLOAD_ENVELOPE:
+            return JSONResponse(status_code=413, content={"detail": "file_too_large"})
+    return await call_next(request)
 
 
 @app.middleware("http")

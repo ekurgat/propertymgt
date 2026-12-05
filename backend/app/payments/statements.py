@@ -6,7 +6,7 @@ Parsing is pure (no DB). Classification and commit run under the caller's RLS co
 import csv
 import io
 import re
-from datetime import UTC, datetime
+from datetime import datetime
 from decimal import Decimal, InvalidOperation
 from typing import Any
 
@@ -20,6 +20,7 @@ from app.errors import DomainError
 from app.models import Payment, StatementImport, Tenancy, Tenant, Unit
 
 MAX_BYTES = 5 * 1024 * 1024
+MAX_ROWS = 20_000  # more rows than this → 413 file_too_large
 
 # normalised header → field. Normalising: lower case, single spaces, no trailing '.'
 HEADERS = {
@@ -64,7 +65,7 @@ def read_table(filename: str, content: bytes) -> list[list[Any]]:
         except Exception as e:  # any unreadable workbook
             raise DomainError(415, "unsupported_file") from e
         try:
-            return [list(r) for r in wb.worksheets[0].iter_rows(values_only=True)]
+            return _capped(wb.worksheets[0].iter_rows(values_only=True))
         finally:
             wb.close()
     if not name.endswith((".csv", ".txt")) or b"\x00" in content[:4096]:
@@ -73,7 +74,18 @@ def read_table(filename: str, content: bytes) -> list[list[Any]]:
         text = content.decode("utf-8-sig")
     except UnicodeDecodeError:
         text = content.decode("latin-1")
-    return [row for row in csv.reader(io.StringIO(text))]
+    return _capped(csv.reader(io.StringIO(text)))
+
+
+def _capped(rows) -> list[list[Any]]:
+    """The rows as lists; 413 file_too_large past MAX_ROWS (read lazily, so a huge sheet is
+    never loaded whole)."""
+    out = []
+    for row in rows:
+        if len(out) >= MAX_ROWS:
+            raise DomainError(413, "file_too_large")
+        out.append(list(row))
+    return out
 
 
 def parse_datetime(v: Any) -> datetime | None:
@@ -239,7 +251,7 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> tuple[Statemen
     Rows are re-classified first (payments recorded since the preview become duplicates,
     tenancies enrolled since then match). matched → `service.record_payment`, unmatched →
     `service.record_unmatched_payment` (suspense). The tenancies are locked up front in id
-    order (lock order). A duplicate_reference raised by the unique index (a concurrent
+    order (lock order) and rows are inserted in reference order. A duplicate_reference raised by the unique index (a concurrent
     insert) turns the row into a duplicate. 409 statement_committed. Returns the import and
     the matched payments (for the emails).
     """
@@ -250,10 +262,12 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> tuple[Statemen
     if imp.status != "preview":
         raise DomainError(409, "statement_committed")
     rows = classify(db, [dict(r) for r in imp.rows])
+    # tenancies first (lock order), then the inserts in reference order: two imports sharing
+    # receipts wait on the same unique-index entries in the same order (no deadlock)
     service.lock_tenancies(db, sorted({r["tenancy_id"] for r in rows
                                        if r["status"] == "matched"}))
     matched: list[Payment] = []
-    for r in rows:
+    for r in sorted(rows, key=lambda r: r["reference"] or ""):
         if r["status"] not in ("matched", "unmatched"):
             continue
         common = {"amount": Decimal(r["amount"]), "paid_at": datetime.fromisoformat(r["paid_at"]),
@@ -273,6 +287,7 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> tuple[Statemen
             r.update(status="duplicate", reason="reference_exists", tenancy_id=None)
             continue
         r["payment_id"] = p.id
-    imp.rows, imp.status, imp.committed_at = rows, "committed", datetime.now(UTC)
+    imp.rows, imp.status, imp.committed_at = rows, "committed", func.now()
     db.flush()
+    db.refresh(imp)
     return imp, matched

@@ -45,7 +45,7 @@ const MESSAGES: Record<string, string> = {
   invoice_not_open: 'Only an open invoice can be voided.',
   invoice_has_payments: 'This invoice has payments against it and cannot be voided.',
   duplicate_reference: 'A payment with this reference has already been recorded.',
-  invalid_amount: 'The amount must not be zero.',
+  invalid_amount: 'Amount must be greater than zero.',
   negative_amount_not_allowed: 'Only "other" and "damages" lines can be negative.',
   tenancy_has_draft: 'This tenancy has a draft invoice. Issue or remove it before voiding.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
@@ -61,6 +61,7 @@ const MESSAGES: Record<string, string> = {
     'The statement needs the Receipt No., Completion Time and Paid In columns.',
   statement_committed: 'This statement has already been imported.',
   invalid_date_range: 'The start date must be before the end date.',
+  paid_at_in_future: 'The payment date cannot be in the future.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

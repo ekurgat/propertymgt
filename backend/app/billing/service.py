@@ -471,7 +471,10 @@ def reverse_payment(db: Session, payment_id: int, *, reason: str,
     """Reverse a payment (spec §8): status 'reversed' + reason; payments are never deleted.
 
     A matched payment gets a ledger `adjustment` of +amount, category 'payment_reversal',
-    dated today, so it reaches the tenant's next invoice B/F. The payment keeps its
+    dated today, so it reaches the tenant's next invoice B/F. Accepted as built (Task 4 fix
+    round 1): reversing a payment of a closed invoice changes neither that invoice nor the
+    current open one, so until the next invoice the open invoice's balance_due is lower than
+    the tenancy balance by the reversed amount. The payment keeps its
     invoice_id. An invoice's paid amount counts matched payments only, so an open invoice's
     paid drops, while a closed invoice keeps its snapshot (`amount_paid_at_close`). An
     unmatched payment has no ledger entry and is only marked reversed. Locks the tenancy (if

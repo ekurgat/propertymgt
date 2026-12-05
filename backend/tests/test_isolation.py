@@ -54,6 +54,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/payments/{payment_id}/assign", {"tenancy_id": 999999}),
     ("POST", "/api/payments/{payment_id}/reverse", {"reason": "x"}),
     ("POST", "/api/payments/{unmatched_payment_id}/assign", {"tenancy_id": 999999}),
+    ("GET", "/api/statements/{import_id}", None),
     ("POST", "/api/statements/{import_id}/commit", None),
 ]
 

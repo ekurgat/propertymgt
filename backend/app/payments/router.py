@@ -1,4 +1,4 @@
-from datetime import date, datetime, time, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, File, Query, UploadFile
@@ -12,7 +12,16 @@ from app.billing import service
 from app.config import get_settings
 from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
-from app.models import Company, Invoice, Payment, Property, Tenancy, Tenant, Unit
+from app.models import (
+    Company,
+    Invoice,
+    Payment,
+    Property,
+    StatementImport,
+    Tenancy,
+    Tenant,
+    Unit,
+)
 from app.payments import statements
 from app.payments.schemas import (
     AssignIn,
@@ -65,6 +74,12 @@ def _payment_row(db: Session, payment_id: int) -> PaymentRow:
     return payment_rows(db, Payment.id == payment_id)[0]
 
 
+def like(q: str) -> str:
+    """ILIKE pattern for a search text, with %, _ and \\ taken literally."""
+    escaped = q.strip().replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"
+
+
 def _audit(ctx: CompanyContext, action: str, eid: int, data: dict) -> None:
     write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id, action=action,
                 entity_type="statement_import", entity_id=eid, data=data)
@@ -115,17 +130,18 @@ def list_payments(
     if to:
         conds.append(Payment.paid_at < _local_start(to + timedelta(days=1)))
     if q and q.strip():
-        like = f"%{q.strip()}%"
-        conds.append(or_(Payment.reference.ilike(like), Payment.payer_name.ilike(like),
-                         Payment.payer_phone.ilike(like), Payment.account_ref.ilike(like),
-                         Tenant.full_name.ilike(like), Tenancy.account_number.ilike(like),
-                         Unit.label.ilike(like)))
+        pat = like(q)
+        conds.append(or_(*(c.ilike(pat, escape="\\") for c in (
+            Payment.reference, Payment.payer_name, Payment.payer_phone, Payment.account_ref,
+            Tenant.full_name, Tenancy.account_number, Unit.label))))
     return payment_rows(ctx.db, *conds)
 
 
 @router.post("/payments", response_model=PaymentRow, status_code=201)
 def create_payment(body: PaymentIn, ctx: Ctx, sender: Sender) -> PaymentRow:
     paid_at = body.paid_at if body.paid_at.tzinfo else body.paid_at.replace(tzinfo=clock.TZ)
+    if paid_at > datetime.now(UTC) + timedelta(days=1):
+        raise DomainError(422, "paid_at_in_future")
     p = service.record_payment(
         ctx.db, tenancy_id=body.tenancy_id, amount=body.amount, paid_at=paid_at,
         method=body.method, reference=body.reference, payer_name=body.payer_name,
@@ -153,8 +169,9 @@ def reverse_payment(payment_id: int, body: ReverseIn, ctx: Ctx) -> PaymentRow:
 
 @router.post("/statements", response_model=StatementOut, status_code=201)
 def upload_statement(ctx: Ctx, file: Annotated[UploadFile, File()]) -> StatementOut:
-    """M-Pesa PayBill statement (CSV or XLSX, ≤ 5 MB) → stored preview with classified rows.
-    413 file_too_large, 415 unsupported_file, 422 statement_header_not_found /
+    """M-Pesa PayBill statement (CSV or XLSX, ≤ 5 MB, ≤ 20,000 rows) → stored preview with
+    classified rows. A Content-Length over the limit is refused before the body is read
+    (`upload_limit` middleware in main.py). 413 file_too_large, 415 unsupported_file, 422 statement_header_not_found /
     statement_columns_missing."""
     content = file.file.read(statements.MAX_BYTES + 1)
     if len(content) > statements.MAX_BYTES:
@@ -165,6 +182,14 @@ def upload_statement(ctx: Ctx, file: Annotated[UploadFile, File()]) -> Statement
     _audit(ctx, "statement.uploaded", imp.id,
            {"filename": imp.filename, **out.counts.model_dump()})
     return out
+
+
+@router.get("/statements/{import_id}", response_model=StatementOut)
+def get_statement(import_id: int, ctx: Ctx) -> StatementOut:
+    imp = ctx.db.get(StatementImport, import_id)
+    if imp is None:
+        raise DomainError(404, "not_found")
+    return StatementOut.from_rows(imp, imp.rows)
 
 
 @router.post("/statements/{import_id}/commit", response_model=StatementOut)

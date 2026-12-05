@@ -83,6 +83,17 @@ class OccupancyRow(BaseModel):
     occupancy_rate: MoneyOut  # percent, 2dp
 
 
+CSV_FORMULA_START = ("=", "+", "-", "@", "\t", "\r")
+
+
+def _csv_cell(value, dumped):
+    """Text cells that a spreadsheet would run as a formula get a leading `'` (CSV
+    injection). Money (Decimal), numbers and dates are written as they are."""
+    if isinstance(value, str) and value.startswith(CSV_FORMULA_START):
+        return "'" + value
+    return dumped
+
+
 def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel]):
     """JSON list, or `text/csv` (columns = the model's fields) for ?format=csv."""
     if fmt == "json":
@@ -93,7 +104,7 @@ def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel]):
     w.writerow(fields)
     for r in rows:
         data = r.model_dump(mode="json")
-        w.writerow([data[f] for f in fields])
+        w.writerow([_csv_cell(getattr(r, f), data[f]) for f in fields])
     return Response(buf.getvalue(), media_type="text/csv",
                     headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 

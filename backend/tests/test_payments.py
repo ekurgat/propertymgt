@@ -1,7 +1,9 @@
 """Payments, suspense, statement import, reversal, dashboard and reports (Task 4)."""
 
 import io
-from datetime import date, datetime
+import threading
+import time
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
 from pathlib import Path
 
@@ -10,8 +12,12 @@ from openpyxl import Workbook
 from sqlalchemy import text
 
 from app import clock
+from app.billing import service
+from app.db import AppSession, set_context
 from app.emailer import ConsoleEmailSender, get_email_sender
+from app.errors import DomainError
 from app.main import app
+from app.payments import statements
 from app.reports.service import age_entries
 from tests.factories import add_membership, login, make_company, make_user
 
@@ -432,34 +438,61 @@ def test_age_entries_allocation():
     entries = [
         (d(2026, 8, 1), "deposit", Decimal(5000)),
         (d(2026, 8, 1), "rent", Decimal(10000)),
-        (d(2026, 8, 2), "payment", Decimal(-7000)),  # deposit 5000, then 2000 of Aug rent
+        (d(2026, 8, 2), "payment", Decimal(-7000)),  # rent first: 3000 of Aug rent unpaid
         (d(2026, 8, 27), "rent", Decimal(10000)),
         (d(2026, 9, 27), "rent", Decimal(10000)),
         (d(2026, 10, 27), "rent", Decimal(10000)),
-        (d(2026, 11, 20), "payment_reversal", Decimal(500)),
+        (d(2026, 11, 20), "refund", Decimal(500)),
         (d(2026, 11, 25), "payment", Decimal(-3000)),  # later credits still pay oldest first
     ]
     a = age_entries(entries, d(2026, 11, 30))
-    assert a.deposit_outstanding == 0
+    assert a.deposit_outstanding == Decimal(5000)  # covered only after all other charges
     assert a.buckets == {"days_0_30": Decimal(500), "days_31_60": Decimal(10000),
-                         "days_61_90": Decimal(10000), "days_90_plus": Decimal(15000)}
-    # deposit unpaid is reported apart; a tenancy in credit has nothing outstanding
-    a = age_entries([(d(2026, 11, 1), "deposit", Decimal(5000)),
+                         "days_61_90": Decimal(10000), "days_90_plus": Decimal(10000)}
+    # same-date line order does not matter: the deposit is always covered last
+    for lines in ([("deposit", 5000), ("rent", 1000)], [("rent", 1000), ("deposit", 5000)]):
+        a = age_entries([(d(2026, 11, 1), c, Decimal(v)) for c, v in lines]
+                        + [(d(2026, 11, 2), "payment", Decimal(-1500))], d(2026, 11, 30))
+        assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(4500), Decimal(0))
+    a = age_entries([(d(2026, 11, 1), "deposit", Decimal(3000)),
                      (d(2026, 11, 1), "rent", Decimal(1000)),
-                     (d(2026, 11, 2), "payment", Decimal(-5500))], d(2026, 11, 30))
-    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(0), Decimal(500))
-    a = age_entries([(d(2026, 11, 1), "rent", Decimal(1000)),
-                     (d(2026, 11, 1), "deposit", Decimal(3000)),
-                     (d(2026, 11, 2), "payment", Decimal(-1500))], d(2026, 11, 30))
-    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(2500), Decimal(0))
+                     (d(2026, 11, 2), "deposit_applied", Decimal(-500))], d(2026, 11, 30))
+    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3000), Decimal(500))
+    # a tenancy in credit has nothing outstanding
     a = age_entries([(d(2026, 1, 1), "rent", Decimal(1000)),
-                     (d(2026, 1, 2), "payment", Decimal(-1500))], d(2026, 11, 30))
+                     (d(2026, 1, 1), "deposit", Decimal(1000)),
+                     (d(2026, 1, 2), "payment", Decimal(-2500))], d(2026, 11, 30))
     assert sum(a.buckets.values()) == 0 and a.deposit_outstanding == 0
 
 
+def test_bounced_cheque_keeps_original_charge_age(client, owner_engine):
+    """Aug rent 10000 paid on 2 Aug, the payment reversed on 1 Dec: on 5 Dec the rent is
+    90+ days unpaid (the reversal is not new 0–30 debt)."""
+    with owner_engine.begin() as c:
+        cid = make_company(c, "Cheque Ltd")
+        add_membership(c, cid, make_user(c, "ch@x.com"), "company_admin")
+    login(client, "ch@x.com")
+    pid = client.post("/api/properties", json={"name": "Hill View"}).json()["id"]
+    uid = client.post(f"/api/properties/{pid}/units", json={
+        "label": "A1", "unit_type": "studio", "default_rent": "10000"}).json()["id"]
+    CLOCK["today"] = date(2026, 8, 1)
+    t = _enrol(client, uid, start_date="2026-08-01", deposit_amount="5000",
+               full_name="Cheque Payer", email="c@x.com")
+    pay = _pay(client, t["tenancy_id"], "10000", ref="CHQ1", paid_at="2026-08-02T10:00:00")
+    CLOCK["today"] = date(2026, 12, 1)
+    assert client.post(f"/api/payments/{pay.json()['id']}/reverse",
+                       json={"reason": "bounced"}).status_code == 200
+    CLOCK["today"] = date(2026, 12, 5)
+    (row,) = client.get("/api/reports/arrears").json()
+    assert (row["balance"], row["days_0_30"], row["days_90_plus"],
+            row["deposit_outstanding"]) == ("15000.00", "0.00", "10000.00", "5000.00")
+    assert client.get("/api/dashboard").json()["arrears_total"] == "10000.00"
+
+
 def test_arrears_report_aging_buckets(client, owner_engine):
-    """Deposit 5000 + Aug rent 10000 on 1 Aug, 7000 paid (covers the deposit first), runs on
-    27 Aug/Sep/Oct; on 30 Nov: 8000 + 10000 are 90+ days, 10000 is 61–90, 10000 is 31–60."""
+    """Deposit 5000 + Aug rent 10000 on 1 Aug, 7000 paid (rent first, the deposit last), runs
+    on 27 Aug/Sep/Oct; on 30 Nov: 3000 + 10000 are 90+ days, 10000 is 61–90, 10000 is 31–60,
+    and the deposit 5000 is outstanding apart from the arrears."""
     with owner_engine.begin() as c:
         cid = make_company(c, "Aging Ltd")
         add_membership(c, cid, make_user(c, "ag@x.com"), "company_admin")
@@ -487,7 +520,9 @@ def test_arrears_report_aging_buckets(client, owner_engine):
             row["days_0_30"], row["days_31_60"], row["days_61_90"], row["days_90_plus"],
             row["deposit_outstanding"]) == (
         "Owing Tenant", "A1", "Hill View", "38000.00", "0.00", "10000.00", "10000.00",
-        "18000.00", "0.00")
+        "13000.00", "5000.00")
+    # the dashboard total is the same allocation (non-deposit arrears of active tenancies)
+    assert client.get("/api/dashboard").json()["arrears_total"] == "33000.00"
 
     csv = client.get("/api/reports/arrears?format=csv")
     assert csv.status_code == 200
@@ -523,8 +558,13 @@ def test_dashboard(client, co, owner_engine):
     d = r.json()
     assert d["collected_this_month"] == "19000.00"  # reversed and unmatched not counted
     assert d["billed_this_month"] == "51300.00"  # 2 × 19000 + 13300, no deposit
-    # Stephen 0; Jane 19000 + 19000 − 4000 = 34000 (+700 −700); Late 9000 + 13300
-    assert d["arrears_total"] == "56300.00"
+    # non-deposit arrears: Stephen 0; Jane 19000 + 19000 − 4000 = 34000 (the reversed 700
+    # cancels out); Late 13300 (its deposit 9000 is not arrears)
+    assert d["arrears_total"] == "47300.00"
+    by_tenant = {r["tenant_name"]: r for r in client.get("/api/reports/arrears").json()}
+    assert sum(Decimal(r[k]) for r in by_tenant.values() for k in (
+        "days_0_30", "days_31_60", "days_61_90", "days_90_plus")) == Decimal("47300.00")
+    assert by_tenant["Late"]["deposit_outstanding"] == "9000.00"
     assert d["occupancy"] == {"occupied": 3, "total": 3}
     assert d["unmatched_payments"] == {"count": 1, "amount": "250.00"}
     assert d["next_billing_date"] == "2026-11-27"
@@ -578,3 +618,156 @@ def test_collections_and_occupancy_reports(client, co):
     csv = client.get("/api/reports/occupancy?format=csv")
     assert csv.text.splitlines()[0] == (
         "property_id,property_name,total_units,occupied,vacant,occupancy_rate")
+
+
+# ---------------------------------------------------------------- fix round 1
+
+def test_csv_export_escapes_formulas(client, co):
+    client.post("/api/properties", json={"name": "=HYPERLINK(\"http://x\")"})
+    client.post("/api/properties", json={"name": "@SUM(A1)"})
+    _enrol(client, co["units"][2], full_name="+cmd|' /C calc'!A0", email="evil@x.com")
+    occ = client.get("/api/reports/occupancy?format=csv").text.splitlines()
+    names = [line.split(",", 2)[1] for line in occ[1:]]
+    assert "'@SUM(A1)" in names and '"\'=HYPERLINK(""http://x"")"' in names
+    arrears = client.get("/api/reports/arrears?format=csv").text
+    assert "'+cmd|' /C calc'!A0" in arrears
+    assert ",19000.00," in arrears  # money stays a plain number
+    # JSON is not altered
+    assert {r["property_name"] for r in client.get("/api/reports/occupancy").json()} >= {
+        "@SUM(A1)"}
+
+
+def test_statement_row_cap_and_content_length(client, co, monkeypatch):
+    monkeypatch.setattr(statements, "MAX_ROWS", 5)
+    body = b"Receipt No.,Completion Time,Paid In\n" + b"".join(
+        b"R%d,2026-11-01 10:00:00,100\n" % i for i in range(5))
+    r = _upload(client, body)
+    assert (r.status_code, r.json()) == (413, {"detail": "file_too_large"})
+    wb = Workbook()
+    for i in range(6):
+        wb.active.append([f"R{i}"])
+    buf = io.BytesIO()
+    wb.save(buf)
+    r = _upload(client, buf.getvalue(), name="s.xlsx")
+    assert (r.status_code, r.json()) == (413, {"detail": "file_too_large"})
+    # Content-Length over the limit is refused before the body reaches the endpoint
+    monkeypatch.setattr(statements, "MAX_BYTES", 1000)
+    called = []
+    monkeypatch.setattr(statements, "preview", lambda *a, **k: called.append(1))
+    r = _upload(client, b"x" * (70 * 1024))
+    assert (r.status_code, r.json()) == (413, {"detail": "file_too_large"})
+    assert called == []
+
+
+def test_get_statement(client, co):
+    imp = _upload(client, SAMPLE.read_bytes()).json()
+    assert client.get(f"/api/statements/{imp['id']}").json() == imp
+    done = client.post(f"/api/statements/{imp['id']}/commit").json()
+    assert client.get(f"/api/statements/{imp['id']}").json() == done
+    assert client.get("/api/statements/999999").status_code == 404
+
+
+def test_search_treats_wildcards_literally(client, co):
+    s = co["steve"]["tenancy_id"]
+    _pay(client, s, "1", ref="A_1")
+    _pay(client, s, "1", ref="AB1")
+    _pay(client, s, "1", ref="50%OFF")
+    assert [p["reference"] for p in client.get("/api/payments?q=A_1").json()] == ["A_1"]
+    assert [p["reference"] for p in client.get("/api/payments?q=%25").json()] == ["50%OFF"]
+
+
+def test_manual_payment_in_future_rejected(client, co):
+    s = co["steve"]["tenancy_id"]
+    later = (datetime.now(UTC) + timedelta(days=2)).isoformat()
+    r = _pay(client, s, "10", paid_at=later)
+    assert (r.status_code, r.json()) == (422, {"detail": "paid_at_in_future"})
+    soon = (datetime.now(UTC) + timedelta(hours=2)).isoformat()  # clock skew is tolerated
+    assert _pay(client, s, "10", paid_at=soon).status_code == 201
+
+
+def _session(co):
+    db = AppSession()
+    set_context(db, company_id=co["company"], user_id=co["user"])
+    return db
+
+
+def test_parallel_commits_of_one_import(client, co, owner_engine):
+    imp = _upload(client, SAMPLE.read_bytes()).json()
+    results = {}
+
+    def second():
+        with _session(co) as db:
+            try:
+                statements.commit(db, imp["id"], actor_user_id=co["user"])
+                db.commit()
+                results["second"] = "committed"
+            except DomainError as e:
+                results["second"] = e.code
+
+    first = _session(co)
+    try:
+        statements.commit(first, imp["id"], actor_user_id=co["user"])
+        t = threading.Thread(target=second)
+        t.start()
+        time.sleep(0.5)
+        assert t.is_alive()  # waits for the first commit's lock on the import row
+        first.commit()
+    finally:
+        first.close()
+    t.join(10)
+    assert results["second"] == "statement_committed"
+    with owner_engine.connect() as c:
+        refs = c.execute(text("select reference from payments order by reference")).scalars()
+        assert list(refs) == ["QKR1AAA111", "QKR1AAA112", "QKR1AAA113", "QKR1AAA118"]
+        assert c.execute(text("select count(*) from ledger_entries where entry_type = "
+                              "'payment'")).scalar() == 3
+
+
+@pytest.mark.parametrize("first_action", ["assign", "reverse"])
+def test_assign_racing_reverse(client, co, owner_engine, first_action):
+    imp = _upload(client, SAMPLE.read_bytes()).json()
+    client.post(f"/api/statements/{imp['id']}/commit")
+    pid = client.get("/api/payments?status=unmatched").json()[0]["id"]
+    j = co["jane"]["tenancy_id"]
+
+    def act(db, action):
+        if action == "assign":
+            service.assign_payment(db, pid, tenancy_id=j, actor_user_id=co["user"])
+        else:
+            service.reverse_payment(db, pid, reason="x", actor_user_id=co["user"])
+
+    other = "reverse" if first_action == "assign" else "assign"
+    results = {}
+
+    def second():
+        with _session(co) as db:
+            try:
+                act(db, other)
+                db.commit()
+                results["second"] = "ok"
+            except DomainError as e:
+                results["second"] = e.code
+
+    first = _session(co)
+    try:
+        act(first, first_action)
+        t = threading.Thread(target=second)
+        t.start()
+        time.sleep(0.5)
+        assert t.is_alive()
+        first.commit()
+    finally:
+        first.close()
+    t.join(10)
+    with owner_engine.connect() as c:
+        status, tenancy = c.execute(text("select status, tenancy_id from payments where id = :p"),
+                                    {"p": pid}).one()
+        entries = c.execute(text("select entry_type, amount from ledger_entries where "
+                                 "payment_id = :p"), {"p": pid}).all()
+    if first_action == "assign":
+        assert results["second"] == "payment_changed"
+        assert (status, tenancy) == ("matched", j)
+        assert [tuple(e) for e in entries] == [("payment", Decimal("-1500.00"))]
+    else:
+        assert results["second"] == "payment_not_unmatched"
+        assert (status, tenancy, entries) == ("reversed", None, [])

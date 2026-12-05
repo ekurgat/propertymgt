@@ -5,7 +5,7 @@ Definitions (shared by the dashboard and the reports):
   excluding deposit lines (new charges only, never B/F; void and draft invoices excluded);
 - collected in a month = matched payments whose paid_at falls in that Nairobi month
   (unmatched and reversed payments excluded);
-- arrears = positive ledger balances.
+- arrears = unpaid non-deposit charges by oldest-first allocation (`age_entries`).
 """
 
 import calendar
@@ -111,6 +111,18 @@ def next_billing_date(today: date, billing_day: int) -> date:
 
 
 def dashboard(db: Session, *, billing_day: int) -> dict:
+    """Dashboard figures.
+
+    - billed_this_month / collections_by_month.billed: new charges (lines, deposits excluded)
+      of issued (open/closed) invoices grouped by invoice `period` — the Dec run issued on
+      27 Nov counts in December;
+    - collected_this_month / collections_by_month.collected: all matched payments whose
+      paid_at falls in that Nairobi month (unmatched and reversed excluded);
+    - arrears_total: non-deposit arrears of active tenancies by the same allocation as the
+      arrears report (`age_entries`), so the two agree;
+    - unmatched_payments: count and amount of suspense payments;
+    - next_billing_date: the next company billing day on or after today.
+    """
     today = clock.today()
     this_month = today.replace(day=1)
     first = add_months(this_month, -5)
@@ -121,12 +133,10 @@ def dashboard(db: Session, *, billing_day: int) -> dict:
         select(func.count(), func.coalesce(func.sum(Payment.amount), 0))
         .where(Payment.status == "unmatched")
     ).one()
-    arrears = sum((b for b in balances(db, Tenancy.status == "active").values() if b > 0),
-                  ZERO)
     return {
         "collected_this_month": _sum_month(collected, this_month),
         "billed_this_month": _sum_month(billed, this_month),
-        "arrears_total": arrears,
+        "arrears_total": arrears_total(db),
         "occupancy": {"occupied": sum(p["occupied"] for p in occ),
                       "total": sum(p["total_units"] for p in occ)},
         "unmatched_payments": {"count": unmatched[0], "amount": money(unmatched[1])},
@@ -168,18 +178,21 @@ def _bucket(age_days: int) -> str:
 def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
     """Age one tenancy's balance by oldest-unpaid-first allocation.
 
-    `entries` are the tenancy's ledger entries as (entry_date, category, amount), already
-    ordered by (entry_date, id) and without the entries of void invoices (a void invoice's
-    charges and its reversing adjustments cancel out, so dropping both keeps the balance).
+    `entries` are the tenancy's ledger entries as (entry_date, category, amount), ordered by
+    (entry_date, id), already without (see `_aging_entries`):
+    - the entries of void invoices (its charges and their reversing adjustments cancel out);
+    - the entries of reversed payments: the payment and its `payment_reversal` adjustment
+      cancel out, so a bounced cheque leaves the original charge unpaid at its original age
+      instead of creating new debt dated on the reversal.
 
-    1. Debits are the positive entries (charges, reversals of payments, refunds, opening
-       balances); credits are the negative ones (payments, deposit applied, credit lines).
-    2. The total of all credits is allocated to the debits oldest first, whatever the date of
-       each credit. Deposit charges take part in this allocation, so payments that covered a
-       deposit are not available for rent ("deposit excluded, with its coverage").
+    1. Debits are the positive entries (charges, refunds, opening balances); credits are the
+       negative ones (payments, deposit applied, credit lines).
+    2. The total of all credits is applied oldest first to the NON-deposit debits, whatever
+       the date of each credit. Deposit charges are covered only after every non-deposit
+       debit is covered, so the result never depends on the order of same-date lines.
     3. What remains unpaid of each non-deposit debit goes in the bucket of its age, measured
-       from its entry_date to `today`: 0–30, 31–60, 61–90, 90+ days. The unpaid remainder of
-       deposit charges is reported separately as `deposit_outstanding`.
+       from its entry_date to `today`: 0–30, 31–60, 61–90, 90+ days. The deposit not yet
+       covered is `deposit_outstanding`, reported separately (not arrears).
 
     With a non-negative balance, sum(buckets) + deposit_outstanding = balance. A tenancy in
     credit has nothing outstanding.
@@ -187,51 +200,71 @@ def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
     credit = -sum((a for _, _, a in entries if a < 0), ZERO)
     out = Aging()
     for on, category, amount in entries:
-        if amount <= 0:
+        if amount <= 0 or category == "deposit":
             continue
         covered = min(credit, amount)
         credit -= covered
-        unpaid = amount - covered
-        if unpaid <= 0:
-            continue
-        if category == "deposit":
-            out.deposit_outstanding += unpaid
-        else:
-            key = _bucket((today - on).days)
-            out.buckets[key] += unpaid
+        if amount > covered:
+            out.buckets[_bucket((today - on).days)] += amount - covered
+    deposit = sum((a for _, c, a in entries if a > 0 and c == "deposit"), ZERO)
+    out.deposit_outstanding = max(ZERO, deposit - credit)
     return out
 
 
-def arrears(db: Session) -> list[dict]:
-    """Tenancies (active or ended) with a positive balance, highest first, with aging."""
-    today = clock.today()
-    owing = {t: b for t, b in balances(db).items() if b > 0}
-    if not owing:
-        return []
+def _aging_entries(db: Session, tenancy_ids) -> dict[int, list]:
+    """tenancy_id → ledger entries for `age_entries` (void invoices and reversed payments
+    dropped; both cancel out, so the balance is unchanged)."""
     void_ids = select(Invoice.id).where(Invoice.status == "void")
+    reversed_ids = select(Payment.id).where(Payment.status == "reversed")
     entries: dict[int, list] = defaultdict(list)
     for tid, on, cat, amount in db.execute(
         select(LedgerEntry.tenancy_id, LedgerEntry.entry_date, LedgerEntry.category,
                LedgerEntry.amount)
-        .where(LedgerEntry.tenancy_id.in_(owing),
-               or_(LedgerEntry.invoice_id.is_(None), LedgerEntry.invoice_id.not_in(void_ids)))
+        .where(LedgerEntry.tenancy_id.in_(tenancy_ids),
+               or_(LedgerEntry.invoice_id.is_(None), LedgerEntry.invoice_id.not_in(void_ids)),
+               or_(LedgerEntry.payment_id.is_(None),
+                   LedgerEntry.payment_id.not_in(reversed_ids)))
         .order_by(LedgerEntry.tenancy_id, LedgerEntry.entry_date, LedgerEntry.id)
     ):
         entries[tid].append((on, cat, amount))
+    return entries
+
+
+def aging(db: Session, *conds) -> dict[int, tuple[Decimal, Aging]]:
+    """tenancy_id → (balance, Aging) for tenancies matching `conds` that owe money."""
+    owing = {t: b for t, b in balances(db, *conds).items() if b > 0}
+    if not owing:
+        return {}
+    today = clock.today()
+    entries = _aging_entries(db, list(owing))
+    return {t: (b, age_entries(entries[t], today)) for t, b in owing.items()}
+
+
+def arrears_total(db: Session) -> Decimal:
+    """Non-deposit arrears of active tenancies (the arrears report's buckets, summed)."""
+    return sum((sum(a.buckets.values(), ZERO)
+                for _, a in aging(db, Tenancy.status == "active").values()), ZERO)
+
+
+def arrears(db: Session) -> list[dict]:
+    """Tenancies (active or ended) with a positive balance, highest first, with aging."""
+    aged = aging(db)
+    if not aged:
+        return []
     rows = db.execute(
         select(Tenancy, Tenant, Unit, Property)
         .join(Tenant, Tenant.id == Tenancy.tenant_id).join(Unit, Unit.id == Tenancy.unit_id)
-        .join(Property, Property.id == Unit.property_id).where(Tenancy.id.in_(owing))
+        .join(Property, Property.id == Unit.property_id).where(Tenancy.id.in_(list(aged)))
     ).all()
     out = []
     for ty, tn, u, p in rows:
-        aging = age_entries(entries[ty.id], today)
+        balance, ag = aged[ty.id]
         out.append({
             "tenancy_id": ty.id, "tenant_id": tn.id, "tenant_name": tn.full_name,
             "account_number": ty.account_number, "tenancy_status": ty.status,
             "unit_id": u.id, "unit_label": u.label, "property_id": p.id,
-            "property_name": p.name, "balance": owing[ty.id], **aging.buckets,
-            "deposit_outstanding": aging.deposit_outstanding,
+            "property_name": p.name, "balance": balance, **ag.buckets,
+            "deposit_outstanding": ag.deposit_outstanding,
         })
     out.sort(key=lambda r: (-r["balance"], r["tenant_name"].lower(), r["tenancy_id"]))
     return out
