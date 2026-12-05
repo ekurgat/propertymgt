@@ -16,8 +16,10 @@ Money:
   is X.
 Both are dated the commit date (the cut-over): the opening balance is the balance as at the
 import, so its age (arrears report) starts then; the true age of old debt is unknown.
-No invoice is created: the next billing run bills imported tenancies like any other (they
-have no invoice, so no `covers_through`), and its B/F is the opening balance.
+No invoice is created. The opening balance covers every period billed before the import, so
+the tenancy's `billed_through` is the latest period with an issued billing run (none: null);
+runs for periods up to it skip the tenancy, and the next one bills it with B/F = the opening
+balance.
 
 Everything runs in the caller's transaction under its RLS context; nothing here commits.
 """
@@ -37,6 +39,7 @@ from app.billing import service
 from app.billing.service import ZERO, money
 from app.errors import DomainError
 from app.models import (
+    BillingRun,
     Invitation,
     Invoice,
     LedgerEntry,
@@ -65,6 +68,7 @@ CHARGES = (("internet", "Internet"), ("service_charge", "Service charge"),
            ("garbage", "Garbage"))
 UNIT_TYPES = frozenset(get_args(UnitType))
 MAX_MONEY = Decimal("9999999999.99")  # numeric(12,2)
+ACCOUNT_RE = re.compile(r"[A-Z0-9-]{1,20}")  # kept account numbers (after upper-casing)
 DATE_FORMATS = ("%Y-%m-%d", "%d/%m/%Y", "%d-%m-%Y", "%d.%m.%Y", "%Y/%m/%d")
 # created_ids keys, in rollback (delete) order: children first
 CREATED_KEYS = ("ledger_entries", "meter_readings", "tenancy_charges", "tenancies", "tenants",
@@ -127,6 +131,11 @@ def parse(table: list[list[Any]]) -> list[dict]:
     if not rows:
         raise DomainError(422, "import_empty")
     return rows
+
+
+def _name_key(name: str) -> str:
+    """Names compare ignoring case and extra spaces."""
+    return " ".join(name.split()).casefold()
 
 
 def _date(s: str) -> date | None:
@@ -228,8 +237,8 @@ def _lookups(db: Session, rows: list[_Row]) -> dict:
         select(Tenancy.unit_id, func.max(Tenancy.end_date)).where(Tenancy.unit_id.in_(unit_ids))
         .group_by(Tenancy.unit_id)).all()) if unit_ids else {}
     emails = {r.data["email"].strip().lower() for r in rows if r.data.get("email")}
-    tenants = {t.email: t.id for t in db.scalars(select(Tenant).where(Tenant.email.in_(emails)))
-               } if emails else {}
+    tenants = {t.email: (t.id, t.full_name) for t in db.scalars(
+        select(Tenant).where(Tenant.email.in_(emails)))} if emails else {}
     accounts = {r.data["account_number"].strip().upper() for r in rows
                 if r.data.get("account_number")}
     taken = set(db.scalars(select(func.upper(Tenancy.account_number)).where(
@@ -268,7 +277,9 @@ def validate(db: Session, rows: list[dict], today: date) -> tuple[list[dict], li
     Codes: required, invalid_date, date_in_future, invalid_amount, negative_amount,
     invalid_unit_type, invalid_email, property_archived, unit_archived, unit_occupied,
     tenancy_overlap, unit_repeated_in_file, duplicate_account_number (in the company),
-    account_repeated_in_file, email_name_mismatch, reading_exists, reading_below_previous,
+    account_repeated_in_file, invalid_account_number (not 1–20 of A–Z, 0–9, '-'),
+    email_name_mismatch (an earlier row, or the company's existing tenant with that email, has
+    another name), reading_exists, reading_below_previous,
     reading_above_next.
     """
     checks = [_Row(r["data"], today) for r in rows]
@@ -277,7 +288,7 @@ def validate(db: Session, rows: list[dict], today: date) -> tuple[list[dict], li
     seen_units: set[tuple[str, str]] = set()
     seen_props: set[str] = set()
     seen_accounts: set[str] = set()
-    seen_emails: dict[str, str] = {}  # email → first row's tenant name (casefolded)
+    seen_emails: dict[str, str] = {}  # email → first row's tenant name (_same_name key)
     for row, r in zip(rows, checks, strict=True):
         prop_name = r.text("property", required=True)
         unit_label = r.text("unit", required=True)
@@ -309,6 +320,9 @@ def validate(db: Session, rows: list[dict], today: date) -> tuple[list[dict], li
                 r.err("email", "invalid_email")
         account = r.text("account_number")
         account = account.upper() if account else None
+        if account and not ACCOUNT_RE.fullmatch(account):
+            r.err("account_number", "invalid_account_number")
+            account = None
 
         # property and unit: existing, or created by this file
         new_property = new_unit = False
@@ -348,13 +362,17 @@ def validate(db: Session, rows: list[dict], today: date) -> tuple[list[dict], li
         tenant_id = None
         new_tenant = True
         if email and not any(e["field"] == "email" for e in r.errors):
-            tenant_id = found["tenants"].get(email)
+            existing = found["tenants"].get(email)
+            if existing is not None:  # the company's tenant with this email: same person?
+                tenant_id = existing[0]
+                if name and _name_key(existing[1]) != _name_key(name):
+                    r.err("tenant_name", "email_name_mismatch")
             if email in seen_emails:
                 new_tenant = False
-                if name and seen_emails[email] != name.casefold():
+                if name and seen_emails[email] != _name_key(name):
                     r.err("tenant_name", "email_name_mismatch")
             else:
-                seen_emails[email] = (name or "").casefold()
+                seen_emails[email] = _name_key(name or "")
             new_tenant = new_tenant and tenant_id is None
 
         if account:
@@ -450,16 +468,18 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> PortfolioImpor
         raise DomainError(409, "import_not_preview")
     raw = [{"line": r["line"], "data": r["data"]} for r in imp.rows]
     today = clock.today()
-    _, plans = validate(db, raw, today)
+    rows, plans = validate(db, raw, today)
     unit_ids = sorted({p.unit_id for p in plans if p.unit_id is not None})
     # Lock order as in enrolment: the units, then (allocation) the company row. save_reading
     # later locks the unit's active tenancies, but those are the ones created here (the units
     # are vacant), invisible to other transactions, so taking them after the company row
     # cannot deadlock.
+    # Re-validate only when existing units were locked (what the first pass saw may have
+    # changed before the locks); new rows are guarded by the unique indexes.
     if unit_ids:
         db.execute(select(Unit.id).where(Unit.id.in_(unit_ids)).order_by(Unit.id)
                    .with_for_update()).all()
-    rows, plans = validate(db, raw, today)
+        rows, plans = validate(db, raw, today)
     if any(r["errors"] for r in rows):
         raise DomainError(422, "import_invalid")
 
@@ -469,6 +489,10 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> PortfolioImpor
     tenants: dict[str, int] = {}
     company_id = imp.company_id
     kept = frozenset(p.account for p in plans if p.account)  # not allocated to earlier rows
+    # the opening balance covers every period billed before the import: runs for periods up
+    # to the latest issued one skip these tenancies (`Tenancy.billed_through`)
+    billed_through = db.scalar(select(func.max(BillingRun.period))
+                               .where(BillingRun.status == "issued"))
 
     def add(key: str, obj, code: str | None = None) -> None:
         db.add(obj)
@@ -502,7 +526,8 @@ def commit(db: Session, import_id: int, *, actor_user_id: int) -> PortfolioImpor
         account = plan.account or service.allocate_account_number(db, kept)
         tenancy = Tenancy(company_id=company_id, tenant_id=tid, unit_id=uid,
                           start_date=plan.start_date, monthly_rent=plan.monthly_rent,
-                          deposit_amount=plan.deposit, account_number=account, status="active")
+                          deposit_amount=plan.deposit, account_number=account, status="active",
+                          billed_through=billed_through)
         db.add(tenancy)
         flush_tenancy(db)
         created["tenancies"].append(tenancy.id)
@@ -589,7 +614,9 @@ def rollback(db: Session, import_id: int) -> PortfolioImport:
                 ids = _ids(imp, key)
                 if ids and key != "tenancy_charges":
                     model = MODELS[key]
-                    db.execute(delete(model).where(model.id.in_(ids)))
+                    n = db.execute(delete(model).where(model.id.in_(ids))).rowcount
+                    if n != len(set(ids)):  # the DB policies kept rows (touched meanwhile)
+                        raise DomainError(409, "import_has_activity")
     except IntegrityError as e:
         raise DomainError(409, "import_in_use") from e
     imp.status, imp.rolled_back_at = "rolled_back", func.now()

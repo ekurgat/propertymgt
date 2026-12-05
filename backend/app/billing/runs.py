@@ -7,7 +7,7 @@ import calendar
 from datetime import UTC, date, datetime
 from decimal import Decimal
 
-from sqlalchemy import exists, func, select
+from sqlalchemy import exists, func, or_, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -123,7 +123,8 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date,
 
 def _add_drafts(db: Session, run: BillingRun) -> int:
     """One draft monthly invoice per active tenancy that started before the run period and has
-    no non-void invoice covering it (`covers_through >= period`). Lines: rent, water, each recurring charge. Locks those
+    no non-void invoice covering it (`covers_through >= period`) and was not billed through it
+    before TenMS (`Tenancy.billed_through >= period`, imported tenancies). Lines: rent, water, each recurring charge. Locks those
     tenancies first (ascending id) so concurrent reading saves serialise with this."""
     period = run.period
     company = db.get(Company, run.company_id)
@@ -133,14 +134,17 @@ def _add_drafts(db: Session, run: BillingRun) -> int:
     # included it)
     has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.status != "void",
                                  Invoice.covers_through >= period)
+    # an imported tenancy whose opening balance already covers the period
+    not_billed = or_(Tenancy.billed_through.is_(None), Tenancy.billed_through < period)
     ids = db.scalars(
         select(Tenancy.id).where(Tenancy.status == "active", Tenancy.start_date < period,
-                                 ~has_invoice).order_by(Tenancy.id)
+                                 ~has_invoice, not_billed).order_by(Tenancy.id)
     ).all()
     service.lock_tenancies(db, list(ids))
     # re-check under the locks (a tenancy may have ended or been invoiced meanwhile)
     tenancies = db.scalars(
-        select(Tenancy).where(Tenancy.id.in_(ids), Tenancy.status == "active", ~has_invoice)
+        select(Tenancy).where(Tenancy.id.in_(ids), Tenancy.status == "active", ~has_invoice,
+                              not_billed)
         .order_by(Tenancy.id).execution_options(populate_existing=True)
     ).all() if ids else []
     for tenancy in tenancies:

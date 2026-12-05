@@ -48,6 +48,8 @@ class Tenancy(IdMixin, CreatedMixin, Base):
     deposit_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
     account_number: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="active")  # active | ended
+    # 1st of the last month already billed outside TenMS (imported tenancies): runs skip it
+    billed_through: Mapped[date | None] = mapped_column(Date)
 
 
 class TenancyCharge(IdMixin, CreatedMixin, Base):

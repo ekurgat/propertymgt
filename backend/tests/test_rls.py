@@ -629,31 +629,132 @@ def test_delete_granted_only_on_draft_editable_tables(app_engine_t, two_tenants,
             assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
 
 
+def _untouched_rows(c, a) -> dict:
+    """Owner-side: a tenancy with no invoice or payment, with an opening-balance entry."""
+    unit = _ins(c, "insert into units (company_id, property_id, label, unit_type, default_rent) "
+                   "values (:c, :p, 'IMP-1', 'shop', 1)", c=a["company"], p=a["property"])
+    tenancy = _ins(c, "insert into tenancies (company_id, tenant_id, unit_id, start_date, "
+                      "monthly_rent, account_number) values (:c, :t, :u, '2026-01-01', 1, 'IMP-1')",
+                   c=a["company"], t=a["tenant"], u=unit)
+    entry = _ins(c, "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+                    "category, amount) values (:c, :t, '2026-11-16', 'opening_balance', "
+                    "'opening_balance', 10)", c=a["company"], t=tenancy)
+    return {"tenancy": tenancy, "ledger_entry": entry}
+
+
+def _list_in_import(c, import_id: int, status: str, table: str, row_id: int) -> None:
+    """Owner-side (the imports_guard trigger trusts the owner): set an import's state."""
+    c.execute(text("update imports set status = :s, created_ids = jsonb_build_object("
+                   "cast(:t as text), jsonb_build_array(cast(:i as bigint))) where id = :imp"),
+              {"s": status, "t": table, "i": row_id, "imp": import_id})
+
+
 @pytest.mark.parametrize("table", sorted(IMPORT_DELETABLE))
 def test_import_rollback_deletes_only_listed_rows_of_committed_imports(
     app_engine_t, owner_engine, two_tenants, table
 ):
-    """A row is deletable only while a *committed* import of the current company lists it."""
+    """A row is deletable only while a *committed* import of the current company lists it
+    (and, for ledger entries and tenancies, while no invoice or payment exists for the
+    tenancy: those are tested on an untouched tenancy, see the next test)."""
     a, b = two_tenants["a"], two_tenants["b"]
-    key = IMPORT_DELETABLE[table]
+    with owner_engine.begin() as c:
+        target = _untouched_rows(c, a) if table in ("ledger_entries", "tenancies") else {}
+    row_id = target.get(IMPORT_DELETABLE[table], a[IMPORT_DELETABLE[table]])
     # B's committed import lists A's row: not A's import, so A cannot delete through it
     with owner_engine.begin() as c:
-        c.execute(text("update imports set status = 'committed', created_ids = "
-                       "jsonb_build_object(cast(:t as text), jsonb_build_array(cast(:i as bigint))) where id = :imp"),
-                  {"t": table, "i": a[key], "imp": b["import"]})
+        _list_in_import(c, b["import"], "committed", table, row_id)
     q = text(f"delete from {table} where id = :i")
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
-        assert db.execute(q, {"i": a[key]}).rowcount == 0
+        assert db.execute(q, {"i": row_id}).rowcount == 0
     for status, deletable in (("preview", False), ("rolled_back", False), ("committed", True)):
         with owner_engine.begin() as c:
-            c.execute(text("update imports set status = :s, created_ids = "
-                           "jsonb_build_object(cast(:t as text), jsonb_build_array(cast(:i as bigint))) where id = :imp"),
-                      {"s": status, "t": table, "i": a[key], "imp": a["import"]})
+            _list_in_import(c, a["import"], status, table, row_id)
         with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
             try:
-                n = db.execute(q, {"i": a[key]}).rowcount
+                n = db.execute(q, {"i": row_id}).rowcount
             except DBAPIError as e:  # listed and allowed, but rows still reference it
                 assert deletable and isinstance(e.orig, psycopg.errors.ForeignKeyViolation)
                 n = 1
             db.rollback()
         assert (n == 1) == deletable, status
+
+
+@pytest.mark.parametrize("kind", ["invoice", "payment"])
+@pytest.mark.parametrize("table", ["ledger_entries", "tenancies"])
+def test_imported_rows_of_a_touched_tenancy_cannot_be_deleted(
+    app_engine_t, owner_engine, two_tenants, table, kind
+):
+    """Once an invoice or payment exists for the tenancy, a listed row stays (0 rows)."""
+    a = two_tenants["a"]
+    with owner_engine.begin() as c:
+        rows = _untouched_rows(c, a)
+        key = IMPORT_DELETABLE[table]
+        _list_in_import(c, a["import"], "committed", table, rows[key])
+        if kind == "invoice":
+            c.execute(text("insert into invoices (company_id, tenancy_id, kind, period) "
+                           "values (:c, :t, 'monthly', '2026-12-01')"),
+                      {"c": a["company"], "t": rows["tenancy"]})
+        else:
+            c.execute(text("insert into payments (company_id, tenancy_id, amount, paid_at, "
+                           "method, source, status) values (:c, :t, 1, now(), 'cash', 'manual', "
+                           "'matched')"), {"c": a["company"], "t": rows["tenancy"]})
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        assert db.execute(text(f"delete from {table} where id = :i"),
+                          {"i": rows[key]}).rowcount == 0
+
+
+def _guard_fails(db, sql: str, **params) -> None:
+    """The statement is refused by imports_guard (in a savepoint: the RLS context stays)."""
+    with pytest.raises(DBAPIError) as ei, db.begin_nested():
+        db.execute(text(sql), params)
+    assert isinstance(ei.value.orig, psycopg.errors.CheckViolation), ei.value
+
+
+def test_imports_state_machine_cannot_be_forged(app_engine_t, owner_engine, two_tenants):
+    """The app role cannot widen what rollback may delete by editing an import."""
+    a = two_tenants["a"]
+    ctx = {"company_id": a["company"], "user_id": None}
+    imp = a["import"]  # a preview
+    forged = ("update imports set status = 'committed', committed_at = now(), "
+              "created_ids = jsonb_build_object('ledger_entries', jsonb_build_array("
+              "cast(:e as bigint))) where id = :imp")
+    with _db(app_engine_t, **ctx) as db:
+        # commit listing an older row (a payment-era ledger entry) → refused
+        _guard_fails(db, forged, e=a["ledger_entry"], imp=imp)
+        # new imports must be empty previews
+        _guard_fails(db, "insert into imports (company_id, filename, status) "
+                         "values (:c, 'x', 'committed')", c=a["company"])
+        _guard_fails(db, "insert into imports (company_id, filename, created_ids) values "
+                         "(:c, 'x', '{\"ledger_entries\": [1]}')", c=a["company"])
+        # a preview cannot gain created ids or skip to rolled_back
+        _guard_fails(db, "update imports set created_ids = '{\"tenancies\": [1]}' "
+                         "where id = :imp", imp=imp)
+        _guard_fails(db, "update imports set status = 'rolled_back', rolled_back_at = now() "
+                         "where id = :imp", imp=imp)
+        # a commit listing rows inserted in the same transaction (savepoints too) is accepted
+        pid = db.execute(text("insert into properties (company_id, name) values (:c, 'Fresh') "
+                              "returning id"), {"c": a["company"]}).scalar_one()
+        with db.begin_nested():
+            uid = db.execute(text("insert into units (company_id, property_id, label, "
+                                  "unit_type, default_rent) values (:c, :p, 'F1', 'shop', 1) "
+                                  "returning id"), {"c": a["company"], "p": pid}).scalar_one()
+        db.execute(text("update imports set status = 'committed', committed_at = now(), "
+                        "created_ids = jsonb_build_object('properties', jsonb_build_array("
+                        "cast(:p as bigint)), 'units', jsonb_build_array(cast(:u as bigint))) "
+                        "where id = :imp"), {"p": pid, "u": uid, "imp": imp})
+        db.commit()
+    with _db(app_engine_t, **ctx) as db:
+        # committed: created_ids, rows, company and status are frozen (no way back)
+        _guard_fails(db, "update imports set created_ids = jsonb_build_object('ledger_entries', "
+                         "jsonb_build_array(cast(:e as bigint))) where id = :imp",
+                     e=a["ledger_entry"], imp=imp)
+        _guard_fails(db, "update imports set rows = '[{\"line\": 9}]' where id = :imp", imp=imp)
+        _guard_fails(db, "update imports set status = 'preview', committed_at = null "
+                         "where id = :imp", imp=imp)
+        _guard_fails(db, "update imports set filename = 'y' where id = :imp", imp=imp)
+        db.execute(text("update imports set status = 'rolled_back', rolled_back_at = now() "
+                        "where id = :imp"), {"imp": imp})
+        db.commit()
+    with _db(app_engine_t, **ctx) as db:
+        _guard_fails(db, "update imports set status = 'committed', rolled_back_at = null "
+                         "where id = :imp", imp=imp)

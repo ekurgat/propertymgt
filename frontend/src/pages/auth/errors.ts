@@ -64,6 +64,7 @@ const MESSAGES: Record<string, string> = {
   paid_at_in_future: 'The payment date cannot be in the future.',
   tenant_already_linked:
     'Your account is already linked to another tenant record here. Contact your property manager.',
+  tenant_not_found: 'That tenant no longer exists (an import was rolled back). Refresh and try again.',
   import_empty: 'The file has no rows to import. Fill in one row per tenancy under the template header.',
   import_columns_missing: 'The file is missing required columns. Start from the TenMS template.',
   import_invalid: 'Some rows are no longer valid (the data changed since the preview). Check the errors and upload the file again.',

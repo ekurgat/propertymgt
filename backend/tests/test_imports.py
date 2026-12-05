@@ -449,3 +449,70 @@ def test_other_company_names_are_not_matched(client, co, owner_engine):
     done = client.post(f"/api/imports/{imp['id']}/commit").json()
     assert done["rows"][0]["account_number"] == "OLD-001"
     assert _count(owner_engine, "properties", b) == 1
+
+
+def test_periods_billed_before_the_import_are_not_billed_again(client, co):
+    """A run for P was issued before the import: P never bills the imported tenancy (its
+    opening balance covers P); P+1 does, with B/F = the opening balance."""
+    run = client.post("/api/billing-runs", json={"period": "2026-12-01"}).json()
+    assert client.post(f"/api/billing-runs/{run['id']}/issue").status_code == 200
+    done = _commit_valid(client)
+    imported = {r["tenancy_id"] for r in done["rows"]}
+    r = client.post(f"/api/billing-runs/{run['id']}/refresh")
+    assert r.status_code == 200, r.text
+    assert not imported & {i["tenancy_id"] for i in r.json()["invoices"]}
+    r = client.post("/api/billing-runs", json={"period": "2027-01-01"})
+    assert r.status_code == 201, r.text
+    assert imported <= {i["tenancy_id"] for i in r.json()["invoices"]}
+    issued = client.post(f"/api/billing-runs/{r.json()['id']}/issue").json()
+    steve = next(i for i in issued["invoices"] if i["tenancy_id"] == done["rows"][0]["tenancy_id"])
+    assert steve["balance_bf"] == "4500.00"
+
+
+def test_no_issued_run_leaves_imported_tenancies_billable(client, co):
+    done = _commit_valid(client)
+    run = client.post("/api/billing-runs", json={"period": "2026-12-01"}).json()
+    assert {r["tenancy_id"] for r in done["rows"]} <= {i["tenancy_id"] for i in run["invoices"]}
+
+
+def test_email_of_existing_tenant_with_another_name(client, co):
+    imp = _upload(client, _csv([_row(email="old@x.com", tenant_name="Someone Else",
+                                     account_number="")])).json()
+    assert _errors(imp) == {2: [("tenant_name", "email_name_mismatch")]}
+    imp = _upload(client, _csv([_row(email="OLD@x.com", tenant_name=" old  tenant ",
+                                     account_number="")])).json()
+    assert _errors(imp) == {}
+    assert imp["rows"][0]["new_tenant"] is False  # same person: the company's record is reused
+
+
+def test_account_number_format(client, co):
+    rows = [_row(account_number="A/1"), _row(unit="A2", email="", account_number="X" * 21),
+            _row(unit="A3", email="", account_number=" ab-12 ")]
+    imp = _upload(client, _csv(rows)).json()
+    assert _errors(imp) == {2: [("account_number", "invalid_account_number")],
+                            3: [("account_number", "invalid_account_number")]}
+
+
+def test_tenancy_for_a_deleted_tenant_is_409(owner_engine):
+    """Enrolment racing an import rollback: the tenant is gone when the tenancy is flushed."""
+    from sqlalchemy.orm import Session
+
+    from app.db import app_engine, set_context
+    from app.errors import DomainError
+    from app.models import Tenancy
+    from app.tenants.service import flush_tenancy
+
+    with owner_engine.begin() as c:
+        cid = make_company(c, "Race")
+        p = c.execute(text("insert into properties (company_id, name) values (:c, 'P') "
+                           "returning id"), {"c": cid}).scalar_one()
+        u = c.execute(text("insert into units (company_id, property_id, label, unit_type, "
+                           "default_rent) values (:c, :p, 'U', 'shop', 1) returning id"),
+                      {"c": cid, "p": p}).scalar_one()
+    with Session(app_engine) as db:
+        set_context(db, company_id=cid, user_id=None)
+        db.add(Tenancy(company_id=cid, tenant_id=999999, unit_id=u, start_date=TODAY,
+                       monthly_rent=1, account_number="R1", status="active"))
+        with pytest.raises(DomainError) as ei:
+            flush_tenancy(db)
+        assert (ei.value.status, ei.value.code) == (409, "tenant_not_found")

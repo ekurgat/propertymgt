@@ -364,6 +364,7 @@ export type ImportErrorCode =
   | 'unit_repeated_in_file'
   | 'duplicate_account_number'
   | 'account_repeated_in_file'
+  | 'invalid_account_number'
   | 'email_name_mismatch'
   | 'reading_exists'
   | 'reading_below_previous'
