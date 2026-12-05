@@ -20,6 +20,7 @@ import {
   IconChartBar,
   IconCash,
   IconFileInvoice,
+  IconHome,
   IconGauge,
   IconLayoutDashboard,
   IconLogout,
@@ -35,6 +36,7 @@ import {
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
+import { hasTenantRole, homePath } from '../auth/home'
 
 function Clock() {
   const [now, setNow] = useState(() => new Date())
@@ -144,6 +146,11 @@ export function BackOfficeShell() {
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{me.user.email}</Menu.Label>
+                {hasTenantRole(active) && (
+                  <Menu.Item component={Link} to="/portal" leftSection={<IconHome size={14} />}>
+                    My tenancy
+                  </Menu.Item>
+                )}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={() => void logout().then(() => navigate('/login'))}>
                   Log out
                 </Menu.Item>
@@ -168,7 +175,7 @@ export function BackOfficeShell() {
               allowDeselect={false}
               value={active ? String(active.id) : null}
               data={me.companies.map((c) => ({ value: String(c.id), label: c.name }))}
-              onChange={(v) => v && void switchCompany(Number(v)).then(() => navigate('/dashboard'))}
+              onChange={(v) => v && void switchCompany(Number(v)).then((next) => navigate(homePath(next)))}
             />
           ) : (
             active && (

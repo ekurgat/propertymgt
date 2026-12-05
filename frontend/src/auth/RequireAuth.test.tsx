@@ -2,7 +2,7 @@ import { MantineProvider } from '@mantine/core'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { describe, expect, it, vi } from 'vitest'
-import type { MeOut } from '../api/types'
+import type { MeOut, MembershipRole } from '../api/types'
 import { RequireAuth } from './RequireAuth'
 
 let current: MeOut | null = null
@@ -18,14 +18,24 @@ function me(status: string | null, admin = false): MeOut {
   }
 }
 
-function renderAt(m: MeOut | null) {
+function withRoles(...roles: MembershipRole[]): MeOut {
+  const m = me('active')
+  m.companies = [{ ...m.companies[0], role: roles[0], roles }]
+  return m
+}
+
+function renderAt(m: MeOut | null, path = '/app') {
   current = m
   render(
     <MantineProvider>
-      <MemoryRouter initialEntries={['/app']}>
+      <MemoryRouter initialEntries={[path]}>
         <Routes>
           <Route element={<RequireAuth />}>
             <Route path="/app" element={<div>child</div>} />
+            <Route path="/dashboard" element={<div>back office</div>} />
+          </Route>
+          <Route element={<RequireAuth area="portal" />}>
+            <Route path="/portal" element={<div>portal page</div>} />
           </Route>
           <Route path="/login" element={<div>login page</div>} />
           <Route path="/pending" element={<div>pending page</div>} />
@@ -62,5 +72,21 @@ describe('RequireAuth', () => {
   it('active -> child', () => {
     renderAt(me('active'))
     expect(screen.getByText('child')).toBeInTheDocument()
+  })
+  it('tenant-only role -> /portal; staff routes are not reachable', () => {
+    renderAt(withRoles('tenant'))
+    expect(screen.getByText('portal page')).toBeInTheDocument()
+  })
+  it('staff + tenant stays in the back office', () => {
+    renderAt(withRoles('company_staff', 'tenant'))
+    expect(screen.getByText('child')).toBeInTheDocument()
+  })
+  it('staff + tenant may open the portal', () => {
+    renderAt(withRoles('company_staff', 'tenant'), '/portal')
+    expect(screen.getByText('portal page')).toBeInTheDocument()
+  })
+  it('portal without the tenant role -> /dashboard', () => {
+    renderAt(withRoles('company_admin', 'company_staff'), '/portal')
+    expect(screen.getByText('back office')).toBeInTheDocument()
   })
 })

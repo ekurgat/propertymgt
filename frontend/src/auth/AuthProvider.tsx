@@ -8,7 +8,7 @@ interface AuthValue {
   loading: boolean
   login: (email: string, password: string) => Promise<MeOut>
   logout: () => Promise<void>
-  switchCompany: (companyId: number) => Promise<void>
+  switchCompany: (companyId: number) => Promise<MeOut>
   refresh: () => Promise<void>
   setMe: (me: MeOut | null) => void
 }
@@ -65,6 +65,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const next = await api<MeOut>('/auth/switch-company', { method: 'POST', json: { company_id: companyId } })
     queryClient.clear()
     setMe(next)
+    return next
   }, [queryClient])
 
   const value = useMemo(

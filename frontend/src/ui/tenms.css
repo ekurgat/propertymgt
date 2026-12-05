@@ -378,3 +378,104 @@ a.tenms-rowkey:focus-visible {
 .tenms-run-invoices .mantine-Accordion-content {
   padding: 0;
 }
+
+/* Tenant portal: an ink masthead (the rail turned sideways) and, on phones, an ink tab bar. */
+.tenms-portal-bar,
+.tenms-tabbar {
+  background: var(--tenms-rail);
+  color: var(--tenms-rail-text);
+  --tenms-focus: var(--mantine-color-marigold-4);
+}
+.tenms-portal-bar {
+  border-bottom: 1px solid var(--tenms-rail);
+}
+.tenms-tabbar {
+  border-top: 1px solid var(--tenms-rail);
+  padding: 7px 6px;
+}
+[data-mantine-color-scheme='dark'] .tenms-portal-bar {
+  border-bottom-color: var(--tenms-rule);
+}
+[data-mantine-color-scheme='dark'] .tenms-tabbar {
+  border-top-color: var(--tenms-rule);
+}
+.tenms-portal-company {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 750;
+  font-size: 1.0625rem;
+  letter-spacing: -0.005em;
+  color: inherit;
+  text-decoration: none;
+}
+.tenms-portal-icon {
+  color: var(--tenms-rail-text);
+  border-radius: var(--mantine-radius-md);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+.tenms-portal-icon:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.tenms-portal-nav {
+  display: flex;
+  gap: 4px;
+}
+.tenms-portal-link,
+.tenms-tabbar-link {
+  color: var(--tenms-rail-text);
+  text-decoration: none;
+  border-radius: var(--mantine-radius-sm);
+  font-stretch: var(--tenms-wdth-condensed);
+  transition: background-color 150ms ease-out;
+}
+.tenms-portal-link {
+  display: inline-flex;
+  align-items: center;
+  height: 36px;
+  padding: 0 12px;
+  font-weight: 600;
+  font-size: 0.9688rem;
+}
+.tenms-portal-link:hover,
+.tenms-tabbar-link:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.tenms-tabbar-nav {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 4px;
+  height: 100%;
+}
+.tenms-tabbar-link {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 2px;
+  min-height: 48px;
+  font-weight: 650;
+  font-size: 0.8125rem;
+  line-height: 1.1;
+}
+.tenms-portal-link[aria-current='page'],
+.tenms-portal-link[aria-current='page']:hover,
+.tenms-tabbar-link[aria-current='page'],
+.tenms-tabbar-link[aria-current='page']:hover {
+  background: var(--mantine-color-marigold-5);
+  color: #15171a;
+  font-weight: 750;
+}
+.tenms-portal-footer {
+  margin-top: 2rem;
+  padding-top: 0.75rem;
+  border-top: 1px solid var(--tenms-rule);
+}
+
+/* Phones: anything pressable on its own is at least 44px square. */
+@media (max-width: 48em) {
+  .tenms-tap {
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

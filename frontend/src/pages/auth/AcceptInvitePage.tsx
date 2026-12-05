@@ -5,6 +5,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { InvitationOut, MeOut } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { homePath } from '../../auth/home'
 import { AuthShell } from './AuthShell'
 import { friendlyError } from './errors'
 
@@ -45,7 +46,7 @@ export function AcceptInvitePage() {
         : { full_name: values.full_name.trim(), password: values.password }
       const me = await api<MeOut>(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', json: body })
       setMe(me)
-      navigate('/dashboard', { replace: true })
+      navigate(homePath(me), { replace: true })
     } catch (e) {
       setError(friendlyError(e))
     } finally {

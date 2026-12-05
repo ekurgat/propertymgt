@@ -3,6 +3,7 @@ import { useForm } from '@mantine/form'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
+import { homePath } from '../../auth/home'
 import { AuthShell } from './AuthShell'
 import { friendlyError } from './errors'
 
@@ -23,8 +24,8 @@ export function LoginPage() {
     setError(null)
     setBusy(true)
     try {
-      await login(values.email.trim(), values.password)
-      navigate('/dashboard', { replace: true })
+      const me = await login(values.email.trim(), values.password)
+      navigate(homePath(me), { replace: true })
     } catch (e) {
       setError(friendlyError(e))
     } finally {
