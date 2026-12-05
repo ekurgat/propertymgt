@@ -72,7 +72,8 @@ PORTAL_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
 PARAM_ALIASES = {"pid": "property_id", "uid": "unit_id",
                  "unmatched_payment_id": "payment_id"}
-EXCLUDED_PREFIXES = ("/api/platform/", "/api/invitations/", "/api/auth/")
+# /api/daraja/{token}: public Safaricom callbacks, scoped by token (tests/test_mpesa.py)
+EXCLUDED_PREFIXES = ("/api/platform/", "/api/invitations/", "/api/auth/", "/api/daraja/")
 
 
 def _canonical(path: str) -> str:

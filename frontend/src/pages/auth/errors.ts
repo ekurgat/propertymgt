@@ -74,6 +74,11 @@ const MESSAGES: Record<string, string> = {
     'Some imported records are now in use (a tenant was invited, or units or readings were added), so the import cannot be rolled back.',
   tenant_not_linked:
     'Your tenant account is not linked yet. Ask your property manager to invite you again.',
+  mpesa_credentials_required: 'Enter the consumer key and consumer secret from your Daraja app.',
+  mpesa_not_configured: 'Save your M-Pesa settings before registering the URLs.',
+  mpesa_unreachable: 'Safaricom could not be reached. Try again in a few minutes.',
+  mpesa_auth_failed: 'Safaricom refused the consumer key and secret. Check them and the environment.',
+  mpesa_register_failed: 'Safaricom refused to register the URLs.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

@@ -793,3 +793,38 @@ export interface TenancyReading {
   reading_date: string
   value: string
 }
+
+export type MpesaEnvironment = 'sandbox' | 'production'
+
+/** GET/PUT /api/company/mpesa (admin). The consumer key and secret are write-only: only whether they are set. */
+export interface MpesaConfig {
+  configured: boolean
+  shortcode: string | null
+  environment: MpesaEnvironment
+  consumer_key_set: boolean
+  consumer_secret_set: boolean
+  confirmation_url: string | null
+  validation_url: string | null
+  registered_at: string | null
+}
+
+/** POST /api/company/mpesa/register */
+export interface MpesaRegisterOut extends MpesaConfig {
+  /** Daraja's response description. */
+  message: string
+}
+
+/** GET /api/company/mpesa/callbacks: the 50 most recent, newest first. Fields come raw from Safaricom. */
+export interface MpesaCallback {
+  id: number
+  received_at: string
+  processed_at: string | null
+  trans_id: string | null
+  amount: string | null
+  account: string | null
+  payer_phone: string | null
+  status: 'recorded' | 'duplicate' | 'failed' | 'pending'
+  error: string | null
+  payment_id: number | null
+  payment_status: PaymentStatus | null
+}

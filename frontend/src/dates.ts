@@ -35,3 +35,8 @@ export function nextMonthISO(): string {
 export function paidAtFor(date: string): string {
   return date === todayISO() ? `${date}T${dayjs().tz(BUSINESS_TZ).format('HH:mm:ss')}` : `${date}T12:00:00`
 }
+
+/** "2 Oct 2026, 23:30" (Nairobi) for an API timestamp. */
+export function formatDateTime(value: string): string {
+  return dayjs(value).tz(BUSINESS_TZ).format('D MMM YYYY, HH:mm')
+}

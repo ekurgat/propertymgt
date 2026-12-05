@@ -31,6 +31,7 @@ import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
 import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
 import { ImportPage } from './pages/settings/ImportPage'
+import { MpesaSettingsPage } from './pages/settings/MpesaSettingsPage'
 import { StaffPage } from './pages/settings/StaffPage'
 import { EnrolTenantPage } from './pages/tenants/EnrolTenantPage'
 import { TenantDetailPage } from './pages/tenants/TenantDetailPage'
@@ -97,6 +98,7 @@ export default function App() {
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
             <Route path="/settings/import" element={<ImportPage />} />
+            <Route path="/settings/mpesa" element={<MpesaSettingsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/payments/statements/:id" element={<StatementPage />} />
             <Route path="/reports" element={<ReportsPage />} />

@@ -10,6 +10,8 @@ from app.billing.router import router as billing_router
 from app.company.router import router as company_router
 from app.errors import DomainError
 from app.imports.router import router as imports_router
+from app.mpesa.router import public_router as daraja_callbacks_router
+from app.mpesa.router import router as mpesa_router
 from app.payments import statements
 from app.payments.router import router as payments_router
 from app.platform.router import router as platform_router
@@ -33,6 +35,7 @@ CSRF_EXEMPT = (
     "/api/signup",
     "/api/auth/password-reset/*",
     "/api/invitations/*",
+    "/api/daraja/*",  # Safaricom callbacks: the URL token is the credential
 )
 
 
@@ -82,6 +85,8 @@ app.include_router(payments_router)
 app.include_router(reports_router)
 app.include_router(portal_router)
 app.include_router(imports_router)
+app.include_router(mpesa_router)
+app.include_router(daraja_callbacks_router)
 
 
 @app.get("/api/health")

@@ -12,6 +12,9 @@ for _key, _val in {
     "DATABASE_URL": _s.test_database_url,
     "OWNER_DATABASE_URL": _s.test_owner_database_url,
     "PLATFORM_DATABASE_URL": _s.test_platform_database_url,
+    # fixed Fernet key so tests never depend on the developer's key
+    "TENMS_SECRET_KEY": "dGVubXMtdGVzdC1rZXktMzItYnl0ZXMtbG9uZyEhISE=",
+    "PUBLIC_BASE_URL": "https://tenms.test",
 }.items():
     if _val is None:
         raise RuntimeError(f"TEST_* database URLs must be set in backend/.env ({_key})")

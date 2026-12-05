@@ -33,6 +33,9 @@ const STATUSES = {
   no_previous_reading: { label: 'No previous reading', color: 'orange' },
   lower_than_previous: { label: 'Lower than previous', color: 'orange' },
   unusual_jump: { label: 'Unusual jump', color: 'orange' },
+  // M-Pesa (Daraja) callbacks (duplicate and pending as above)
+  recorded: { label: 'Recorded', color: 'green' },
+  failed: { label: 'Failed', color: 'red' },
 } as const
 
 export type KnownStatus = keyof typeof STATUSES

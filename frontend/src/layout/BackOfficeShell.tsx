@@ -18,6 +18,7 @@ import {
   IconBuildingCommunity,
   IconBuildingSkyscraper,
   IconChartBar,
+  IconDeviceMobileDollar,
   IconCash,
   IconFileImport,
   IconFileInvoice,
@@ -73,7 +74,10 @@ const SETTINGS: NavItem[] = [
   { to: '/settings/staff', label: 'Staff', icon: IconUsersGroup },
 ]
 /** Settings items for company admins only. */
-const ADMIN_SETTINGS: NavItem[] = [{ to: '/settings/import', label: 'Import', icon: IconFileImport }]
+const ADMIN_SETTINGS: NavItem[] = [
+  { to: '/settings/mpesa', label: 'M-Pesa', icon: IconDeviceMobileDollar },
+  { to: '/settings/import', label: 'Import', icon: IconFileImport },
+]
 const PLATFORM: NavItem[] = [{ to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper }]
 
 function RailGroup({ label, children }: { label: string; children: ReactNode }) {

@@ -163,6 +163,26 @@ def test_invitation_lookup_bypasses_rls_by_token_only(app_engine_t, owner_engine
         assert db.execute(text("select count(*) from invitations")).scalar() == 0
 
 
+def test_daraja_token_lookup_reveals_only_the_company_id(app_engine_t, owner_engine, seed):
+    with owner_engine.begin() as c:
+        c.execute(text(
+            "insert into daraja_configs (company_id, shortcode, consumer_key_enc, "
+            "consumer_secret_enc, callback_token) values (2, '600999', 'k', 's', 'tok')"))
+    with _db(app_engine_t) as db:
+        q = text("select daraja_company_for_token(:t)")
+        assert db.execute(q, {"t": "tok"}).scalar() == 2
+        assert db.execute(q, {"t": "TOK"}).scalar() is None
+        assert db.execute(q, {"t": "x"}).scalar() is None
+        # the underlying table stays hidden
+        assert db.execute(text("select count(*) from daraja_configs")).scalar() == 0
+    with owner_engine.connect() as c:
+        granted = c.execute(text(
+            "select grantee from information_schema.routine_privileges "
+            "where routine_name = 'daraja_company_for_token' and grantee <> 'tenms_owner'"
+        )).scalars().all()
+    assert granted == ["tenms_app"]
+
+
 def test_unit_cannot_reference_other_company_property(app_engine_t, seed):
     with _db(app_engine_t, company_id=seed["A"], user_id=None) as db:
         with pytest.raises(DBAPIError) as ei:
