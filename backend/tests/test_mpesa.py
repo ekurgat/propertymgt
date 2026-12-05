@@ -2,19 +2,22 @@
 
 import base64
 import json
+import logging
 from datetime import date
 from decimal import Decimal
 
 import httpx
 import pytest
+from cryptography.fernet import Fernet
 from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app import clock, crypto
-from app.billing import service as billing
+from app.config import Settings, get_settings
 from app.emailer import ConsoleEmailSender, get_email_sender
 from app.main import app
 from app.mpesa import daraja
+from app.mpesa import service as mpesa_service
 from tests.factories import add_membership, login, make_company, make_user
 
 KEY, SECRET = "ck_live_abc123", "cs_live_xyz789"
@@ -139,7 +142,8 @@ def test_first_save_needs_credentials_and_admin(client, owner_engine):
     r = client.post("/api/company/mpesa/register")
     assert (r.status_code, r.json()) == (409, {"detail": "mpesa_not_configured"})
     login(client, "staff@co.ke")
-    for method, path in (("GET", ""), ("PUT", ""), ("POST", "/register"), ("GET", "/callbacks")):
+    for method, path in (("GET", ""), ("PUT", ""), ("POST", "/register"), ("GET", "/callbacks"),
+                         ("POST", "/rotate-token")):
         r = client.request(method, f"/api/company/mpesa{path}",
                            json={"shortcode": "600999", "environment": "sandbox"})
         assert (r.status_code, r.json()) == (403, {"detail": "forbidden"}), (method, path)
@@ -278,25 +282,41 @@ def test_duplicate_trans_id_is_acknowledged_without_a_second_payment(
     assert statuses == ["duplicate", "recorded"]
 
 
-def test_processing_error_is_logged_and_acknowledged(
-    client, co, safaricom, owner_engine, monkeypatch
+def test_processing_error_is_logged_without_pii_and_sends_no_email(
+    client, co, safaricom, owner_engine, monkeypatch, sender, caplog
 ):
-    def boom(*a, **kw):
-        raise RuntimeError("database exploded")
+    # the processing transaction (the 2nd session) records the matched payment, then its
+    # commit fails: no payment, no receipt email
+    real = mpesa_service.AppSession
+    opened = []
 
-    monkeypatch.setattr(billing, "record_payment", boom)
-    r = _post(safaricom, co["token"], _confirmation())
+    def sessions():
+        db = real()
+        opened.append(db)
+        if len(opened) == 2:
+            def fail():
+                raise RuntimeError("database exploded")
+            db.commit = fail
+        return db
+
+    monkeypatch.setattr(mpesa_service, "AppSession", sessions)
+    with caplog.at_level(logging.INFO):
+        r = _post(safaricom, co["token"], _confirmation())
     assert (r.status_code, r.json()) == (200, ACK)
     assert _q(owner_engine, "select count(*) from payments") == [(0,)]
     [(raw, error, processed_at)] = _q(
         owner_engine, "select raw, error, processed_at from daraja_callbacks")
     assert (raw["TransID"], error, processed_at) == ("TKL1ABCD23", "RuntimeError", None)
+    assert sender.sent == []  # the receipt is queued only after the commit
+    assert "RuntimeError" in caplog.text
+    for pii in ("STEPHEN", "KOSGEY", "254722685065", "0015080106", "exploded"):
+        assert pii not in caplog.text
     monkeypatch.undo()
 
     # bad data is kept too, with the reason
     for body, reason in ((_confirmation(trans_id="B1", amount="abc"), "invalid_amount"),
-                         (_confirmation(trans_id="B2", TransTime="2026-10-02"),
-                          "invalid_trans_time"),
+                         (_confirmation(trans_id="B2", amount="0"), "invalid_amount"),
+                         (_confirmation(trans_id="B3", amount="-5"), "invalid_amount"),
                          ({"TransAmount": "10"}, "invalid_callback")):
         assert _post(safaricom, co["token"], body).json() == ACK
         assert _q(owner_engine, "select error from daraja_callbacks order by id desc "
@@ -308,6 +328,44 @@ def test_processing_error_is_logged_and_acknowledged(
     assert _q(owner_engine, "select count(*) from payments") == [(0,)]
     statuses = {c["status"] for c in client.get("/api/company/mpesa/callbacks").json()}
     assert statuses == {"failed"}
+
+
+def test_amount_with_thousands_separator_and_spaced_account(co, safaricom, owner_engine):
+    assert _post(safaricom, co["token"], _confirmation(
+        amount="1,000.00", account="0015 0801 06")).json() == ACK
+    assert _q(owner_engine, "select amount, status from payments") == [
+        (Decimal("1000.00"), "matched")]
+    # hyphens are kept: no match
+    assert _post(safaricom, co["token"], _confirmation(
+        trans_id="T2", account="0015-080106")).json() == ACK
+    assert _q(owner_engine, "select status from payments where reference = 'T2'") == [
+        ("unmatched",)]
+
+
+@pytest.mark.parametrize("trans_time", ["2026-10-02", "", "29991231235959"])
+def test_bad_or_future_trans_time_goes_to_suspense_at_received_time(
+    co, safaricom, owner_engine, trans_time
+):
+    assert _post(safaricom, co["token"], _confirmation(TransTime=trans_time)).json() == ACK
+    [(status, tenancy_id, same_time)] = _q(
+        owner_engine, "select p.status, p.tenancy_id, p.paid_at = c.received_at "
+        "from payments p join daraja_callbacks c on c.payment_id = p.id")
+    assert (status, tenancy_id, same_time) == ("unmatched", None, True)
+    assert _q(owner_engine, "select error from daraja_callbacks") == [("invalid_trans_time",)]
+
+
+def test_nul_characters_are_stripped_before_logging(co, safaricom, owner_engine):
+    body = _confirmation(FirstName="STE\x00PHEN", Extra=["a\x00b", {"k\x00": "v"}])
+    assert _post(safaricom, co["token"], body).json() == ACK
+    [(raw, name)] = _q(owner_engine, "select c.raw, p.payer_name from daraja_callbacks c "
+                       "join payments p on p.id = c.payment_id")
+    assert (raw["FirstName"], raw["Extra"], name) == (
+        "STEPHEN", ["ab", {"k": "v"}], "STEPHEN KOSGEY")
+
+
+def test_validation_accepts_for_a_valid_token(co, safaricom):
+    r = _post(safaricom, co["token"], _confirmation(), "validation")
+    assert (r.status_code, r.json()) == (200, {"ResultCode": 0, "ResultDesc": "Accepted"})
 
 
 def test_unknown_token_is_404(co, safaricom, owner_engine):
@@ -340,3 +398,93 @@ def test_other_company_token_cannot_post_into_this_company(
     assert _q(owner_engine, "select company_id from daraja_callbacks") == [(b["company"],)]
     assert client.get("/api/company/mpesa/callbacks").json() == []
     assert client.get("/api/payments").json() == []
+
+
+# ---------------------------------------------------------------- review fixes
+
+def test_rotate_token_retires_the_old_urls(client, co, safaricom, owner_engine, monkeypatch):
+    _mock_daraja(monkeypatch, lambda req: httpx.Response(
+        200, json={"access_token": "t", "ResponseDescription": "Success"}))
+    assert client.post("/api/company/mpesa/register").status_code == 200
+    old = co["token"]
+    r = client.post("/api/company/mpesa/rotate-token")
+    assert r.status_code == 200, r.text
+    new = r.json()["confirmation_url"].split("/")[-2]
+    assert new != old and len(new) == 64 and r.json()["registered_at"] is None
+    assert _post(safaricom, old, _confirmation()).status_code == 404
+    assert _post(safaricom, old, _confirmation(), "validation").status_code == 404
+    assert _post(safaricom, new, _confirmation()).json() == ACK
+    assert _q(owner_engine, "select count(*) from payments") == [(1,)]
+    [(data,)] = _q(owner_engine, "select data::text from audit_log "
+                   "where action = 'mpesa.token.rotated'")
+    assert old not in data and new not in data
+
+
+def test_rotate_needs_a_config(client, owner_engine):
+    with owner_engine.begin() as c:
+        cid = make_company(c, "Co")
+        add_membership(c, cid, make_user(c, "admin@co.ke"), "company_admin")
+    login(client, "admin@co.ke")
+    r = client.post("/api/company/mpesa/rotate-token")
+    assert (r.status_code, r.json()) == (409, {"detail": "mpesa_not_configured"})
+
+
+def test_register_refuses_a_non_public_base_url_outside_dev(client, co, monkeypatch):
+    calls = _mock_daraja(monkeypatch, lambda req: httpx.Response(200, json={}))
+    s = get_settings()
+    monkeypatch.setattr(s, "env", "prod")
+    for url in ("http://tenms.example.com", "https://localhost:8000", "https://127.0.0.1"):
+        monkeypatch.setattr(s, "public_base_url", url)
+        r = client.post("/api/company/mpesa/register")
+        assert (r.status_code, r.json()) == (409, {"detail": "mpesa_public_url_invalid"}), url
+    assert calls == []
+
+
+def test_unreadable_credentials_are_409(client, co, owner_engine, monkeypatch):
+    other = Fernet(Fernet.generate_key()).encrypt(b"x").decode()
+    with owner_engine.begin() as c:
+        c.execute(text("update daraja_configs set consumer_key_enc = :v"), {"v": other})
+    calls = _mock_daraja(monkeypatch, lambda req: httpx.Response(200, json={}))
+    r = client.post("/api/company/mpesa/register")
+    assert (r.status_code, r.json()) == (409, {"detail": "mpesa_credentials_unreadable"})
+    assert calls == []
+
+
+def test_register_detects_settings_changed_during_the_call(client, co, monkeypatch,
+                                                           owner_engine):
+    def handler(request):
+        if request.url.path.endswith("registerurl"):
+            # another admin saves a new shortcode while Daraja is being called (no DB
+            # transaction is held across the call, so this does not block)
+            with owner_engine.begin() as c:
+                c.execute(text("update daraja_configs set shortcode = '600111'"))
+        return httpx.Response(200, json={"access_token": "t", "ResponseDescription": "OK"})
+
+    _mock_daraja(monkeypatch, handler)
+    r = client.post("/api/company/mpesa/register")
+    assert (r.status_code, r.json()) == (409, {"detail": "mpesa_config_changed"})
+    assert client.get("/api/company/mpesa").json()["registered_at"] is None
+
+
+def _settings(**kw) -> Settings:
+    return get_settings().model_copy(update={"env": "prod", **kw})
+
+
+GOOD_KEY = Fernet.generate_key().decode()
+
+
+@pytest.mark.parametrize("key", [None, "", "CHANGE_ME_fernet_key", "not-a-key"])
+def test_startup_refuses_an_unusable_secret_key_outside_dev(key):
+    with pytest.raises(RuntimeError, match="TENMS_SECRET_KEY"):
+        crypto.check_startup_settings(
+            _settings(tenms_secret_key=key, public_base_url="https://tenms.example.com"))
+
+
+def test_startup_needs_public_https_outside_dev():
+    with pytest.raises(RuntimeError, match="PUBLIC_BASE_URL"):
+        crypto.check_startup_settings(
+            _settings(tenms_secret_key=GOOD_KEY, public_base_url="http://localhost:8000"))
+    crypto.check_startup_settings(
+        _settings(tenms_secret_key=GOOD_KEY, public_base_url="https://tenms.example.com"))
+    # dev/test: checked lazily, with the same clear message
+    crypto.check_startup_settings(_settings(env="test", tenms_secret_key=None))

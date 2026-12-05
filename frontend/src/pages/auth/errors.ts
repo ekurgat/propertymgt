@@ -80,6 +80,10 @@ const MESSAGES: Record<string, string> = {
   mpesa_unreachable: 'Safaricom could not be reached. Try again in a few minutes.',
   mpesa_auth_failed: 'Safaricom refused the consumer key and secret. Check them and the environment.',
   mpesa_register_failed: 'Safaricom refused to register the URLs.',
+  mpesa_public_url_invalid:
+    'TenMS is not reachable at a public https address, so Safaricom cannot call it. Contact TenMS support.',
+  mpesa_credentials_unreadable: 'The saved consumer key and secret can no longer be read. Enter them again and save.',
+  mpesa_config_changed: 'The M-Pesa settings changed while registering. Register the URLs again.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

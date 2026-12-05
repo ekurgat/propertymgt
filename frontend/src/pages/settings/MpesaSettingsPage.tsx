@@ -1,6 +1,7 @@
 import { ActionIcon, Alert, Button, Group, Input, PasswordInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { IconCheck, IconCopy, IconPlugConnected } from '@tabler/icons-react'
+import { modals } from '@mantine/modals'
+import { IconCheck, IconCopy, IconPlugConnected, IconRefresh } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
@@ -25,7 +26,9 @@ const callbackNote = (c: MpesaCallback) =>
     ? 'Already recorded'
     : c.status === 'failed'
       ? `${CALLBACK_ERRORS[c.error ?? ''] ?? 'Could not be processed'}: enter it by hand`
-      : null
+      : c.error
+        ? `${CALLBACK_ERRORS[c.error] ?? c.error}: held in Unmatched at the time received`
+        : null
 
 function CopyField({ label, value }: { label: string; value: string }) {
   const [copied, setCopied] = useState(false)
@@ -116,22 +119,48 @@ function Registration({ config }: { config: MpesaConfig }) {
       setResult({ ok: false, text: friendlyError(err) + daraja })
     },
   })
+  const rotate = useMutation({
+    mutationFn: () => api<MpesaConfig>('/company/mpesa/rotate-token', { method: 'POST' }),
+    onSuccess: (cfg) => {
+      qc.setQueryData(['mpesa'], cfg)
+      setResult(null)
+      notifyOk('New callback URLs issued. Register them now.')
+    },
+    onError: notifyError,
+  })
+  const confirmRotate = () =>
+    modals.openConfirmModal({
+      title: 'Issue new callback URLs?',
+      children: (
+        <Text size="sm">
+          The current URLs stop working immediately: payments Safaricom sends to them are refused until you register the new URLs. Do this if the URLs may have leaked.
+        </Text>
+      ),
+      labels: { confirm: 'Issue new URLs', cancel: 'Cancel' },
+      confirmProps: { color: 'red' },
+      onConfirm: () => rotate.mutate(),
+    })
   if (!config.confirmation_url || !config.validation_url) return null
   return (
     <SectionCard
       title="Callback URLs"
-      description="Safaricom sends each PayBill payment here. Register them once, and again after changing the shortcode or environment."
+      description="Safaricom sends each PayBill payment here. Register them once, and again after changing the shortcode or environment or issuing new URLs."
       actions={
-        <Button variant="default" leftSection={<IconPlugConnected size={16} stroke={2} />} loading={register.isPending} onClick={() => register.mutate()}>
-          Register URLs
-        </Button>
+        <>
+          <Button variant="default" leftSection={<IconRefresh size={16} stroke={2} />} loading={rotate.isPending} onClick={confirmRotate}>
+            New URLs
+          </Button>
+          <Button variant="default" leftSection={<IconPlugConnected size={16} stroke={2} />} loading={register.isPending} onClick={() => register.mutate()}>
+            Register URLs
+          </Button>
+        </>
       }
     >
       <Stack gap="md">
         <CopyField label="Confirmation URL" value={config.confirmation_url} />
         <CopyField label="Validation URL" value={config.validation_url} />
         <Text size="sm" c="dimmed">
-          {config.registered_at ? `Registered ${formatDateTime(config.registered_at)}.` : 'Not registered yet.'} Keep these URLs private: anyone with them can post payments to your account.
+          {config.registered_at ? `Registered ${formatDateTime(config.registered_at)}.` : 'Not registered yet: register these URLs so payments arrive.'} Keep these URLs private: anyone with them can post payments to your account.
         </Text>
         {result && (
           <Alert color={result.ok ? 'teal' : 'red'} variant="light" role="status">

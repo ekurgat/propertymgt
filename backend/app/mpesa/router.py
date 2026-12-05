@@ -23,7 +23,7 @@ from app import crypto
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_role
 from app.config import get_settings
-from app.db import AppSession
+from app.db import AppSession, set_context
 from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.models import DarajaCallback, DarajaConfig, Payment
@@ -101,6 +101,17 @@ class CallbackRow(BaseModel):
     payment_status: str | None
 
 
+def new_token() -> str:
+    """256-bit hex callback token: hex never spells a word Safaricom bans in callback URLs."""
+    return secrets.token_hex(32)
+
+
+def _snapshot(cfg: DarajaConfig) -> tuple:
+    """What a registration depends on (to detect a change while Daraja is called)."""
+    return (cfg.callback_token, cfg.shortcode, cfg.environment, cfg.consumer_key_enc,
+            cfg.consumer_secret_enc)
+
+
 def _config(ctx: CompanyContext) -> DarajaConfig | None:
     return ctx.db.scalar(select(DarajaConfig))
 
@@ -131,8 +142,7 @@ def put_mpesa(body: MpesaConfigIn, ctx: AdminOnly) -> MpesaConfigOut:
     if cfg is None:
         if not (body.consumer_key and body.consumer_secret):
             raise DomainError(422, "mpesa_credentials_required")
-        # 256-bit hex: hex never spells a word Safaricom bans in callback URLs
-        cfg = DarajaConfig(company_id=ctx.company_id, callback_token=secrets.token_hex(32),
+        cfg = DarajaConfig(company_id=ctx.company_id, callback_token=new_token(),
                            consumer_key_enc="", consumer_secret_enc="")
         ctx.db.add(cfg)
     if (cfg.shortcode, cfg.environment) != (body.shortcode, body.environment):
@@ -155,15 +165,36 @@ def put_mpesa(body: MpesaConfigIn, ctx: AdminOnly) -> MpesaConfigOut:
 def register_mpesa(ctx: AdminOnly) -> RegisterOut:
     """Register the confirmation/validation URLs for the shortcode with Daraja.
     409 mpesa_not_configured; 502 mpesa_unreachable / mpesa_auth_failed /
-    mpesa_register_failed (with Daraja's `message`)."""
+    mpesa_register_failed (with Daraja's `message`); 409 mpesa_public_url_invalid
+    (PUBLIC_BASE_URL not public https, outside dev/test), mpesa_credentials_unreadable (stored
+    with another TENMS_SECRET_KEY: save the key and secret again), mpesa_config_changed (the
+    settings changed while Daraja was being called).
+
+    No DB transaction is held across the Daraja calls: the settings are read, the transaction
+    ends, Daraja is called, then `registered_at` is set in a new transaction if the settings
+    are still the ones registered."""
+    if not crypto.public_url_ok(get_settings()):
+        raise DomainError(409, "mpesa_public_url_invalid")
     cfg = _config(ctx)
     if cfg is None:
         raise DomainError(409, "mpesa_not_configured")
+    try:
+        key, secret = crypto.decrypt(cfg.consumer_key_enc), crypto.decrypt(cfg.consumer_secret_enc)
+    except crypto.InvalidToken as e:
+        raise DomainError(409, "mpesa_credentials_unreadable") from e
+    snapshot = _snapshot(cfg)
     confirmation, validation = callback_urls(cfg.callback_token)
+    ctx.db.commit()  # read-only so far; ends the transaction (and its RLS context)
+
     message = daraja.register_urls(
-        environment=cfg.environment, consumer_key=crypto.decrypt(cfg.consumer_key_enc),
-        consumer_secret=crypto.decrypt(cfg.consumer_secret_enc), shortcode=cfg.shortcode,
-        confirmation_url=confirmation, validation_url=validation)
+        environment=snapshot[2], consumer_key=key, consumer_secret=secret,
+        shortcode=snapshot[1], confirmation_url=confirmation, validation_url=validation)
+
+    set_context(ctx.db, company_id=ctx.company_id, user_id=ctx.user.id)
+    cfg = ctx.db.scalar(select(DarajaConfig).with_for_update()
+                        .execution_options(populate_existing=True))
+    if cfg is None or _snapshot(cfg) != snapshot:
+        raise DomainError(409, "mpesa_config_changed")
     cfg.registered_at = func.now()
     ctx.db.flush()
     ctx.db.refresh(cfg)
@@ -171,6 +202,22 @@ def register_mpesa(ctx: AdminOnly) -> RegisterOut:
                 action="mpesa.urls.registered", entity_type="daraja_config", entity_id=cfg.id,
                 data={"shortcode": cfg.shortcode, "environment": cfg.environment})
     return RegisterOut(**_out(cfg).model_dump(), message=message)
+
+
+@router.post("/rotate-token", response_model=MpesaConfigOut)
+def rotate_token(ctx: AdminOnly) -> MpesaConfigOut:
+    """Issue a new callback token: the old URLs stop working at once (404) and
+    `registered_at` is cleared, so the new URLs must be registered. 409 mpesa_not_configured.
+    The audit row never holds a token."""
+    cfg = ctx.db.scalar(select(DarajaConfig).with_for_update())
+    if cfg is None:
+        raise DomainError(409, "mpesa_not_configured")
+    cfg.callback_token, cfg.registered_at = new_token(), None
+    ctx.db.flush()
+    write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                action="mpesa.token.rotated", entity_type="daraja_config", entity_id=cfg.id,
+                data={"shortcode": cfg.shortcode, "environment": cfg.environment})
+    return _out(cfg)
 
 
 @router.get("/callbacks", response_model=list[CallbackRow])

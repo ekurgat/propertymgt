@@ -8,6 +8,8 @@ from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.company.router import router as company_router
+from app.config import get_settings
+from app.crypto import check_startup_settings
 from app.errors import DomainError
 from app.imports.router import router as imports_router
 from app.mpesa.router import public_router as daraja_callbacks_router
@@ -23,6 +25,9 @@ from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
 from app.tenants.router import router as tenants_router
+
+# outside dev/test: refuse to start without a usable secret key and public https base URL
+check_startup_settings(get_settings())
 
 app = FastAPI(title="TenMS")
 

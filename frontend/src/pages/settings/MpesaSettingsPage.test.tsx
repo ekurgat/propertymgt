@@ -98,6 +98,21 @@ describe('MpesaSettingsPage', () => {
     expect(await screen.findByText(/refused to register the URLs. Safaricom said: Duplicate notification info/)).toBeInTheDocument()
   })
 
+  it('issues new callback URLs only after confirming that the old ones stop working', async () => {
+    serve(saved)
+    const base = mocked.getMockImplementation()!
+    const rotated = { ...saved, confirmation_url: 'https://tenms.test/api/daraja/new/confirmation', validation_url: 'https://tenms.test/api/daraja/new/validation' }
+    mocked.mockImplementation(async (path: string, init?: { method?: string }) => (path === '/company/mpesa/rotate-token' ? rotated : base(path, init)))
+    const user = userEvent.setup()
+    renderPage(<MpesaSettingsPage />)
+    await user.click(await screen.findByRole('button', { name: /new urls/i }))
+    expect(await screen.findByText(/stop working immediately/i)).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/company/mpesa/rotate-token', expect.anything())
+    await user.click(screen.getByRole('button', { name: /issue new urls/i }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/company/mpesa/rotate-token', { method: 'POST' }))
+    await waitFor(() => expect(screen.getByRole('textbox', { name: /^confirmation url/i })).toHaveValue(rotated.confirmation_url))
+  })
+
   it('is admin only', async () => {
     role = 'company_staff'
     serve(saved)

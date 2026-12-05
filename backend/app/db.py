@@ -7,8 +7,11 @@ from app.config import get_settings
 
 _settings = get_settings()
 
-app_engine = create_engine(_settings.database_url, pool_pre_ping=True)
-platform_engine = create_engine(_settings.platform_database_url, pool_pre_ping=True)
+# hide_parameters: SQL errors and logs never carry bound values (payer names, phones, secrets)
+app_engine = create_engine(_settings.database_url, pool_pre_ping=True, hide_parameters=True)
+platform_engine = create_engine(
+    _settings.platform_database_url, pool_pre_ping=True, hide_parameters=True
+)
 
 AppSession = sessionmaker(app_engine, expire_on_commit=False)
 PlatformSession = sessionmaker(platform_engine, expire_on_commit=False)
