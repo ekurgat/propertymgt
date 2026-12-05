@@ -176,14 +176,22 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
     assert seen == [a["company"]]
 
     inserts = {
-        "memberships": ("insert into memberships (company_id, user_id, role) "
-                        "values (:b, :u, 'company_staff')", {"u": a["user"]}),
-        "invitations": ("insert into invitations (company_id, email, full_name, role, token_hash, "
-                        "expires_at) values (:b, 'e@x.com', 'N', 'company_staff', 'h-evil', now())",
-                        {}),
+        "memberships": (
+            ("insert into memberships (company_id, user_id, role) "
+             "values (:b, :u, 'company_staff')"),
+            {"u": a["user"]},
+        ),
+        "invitations": (
+            ("insert into invitations (company_id, email, full_name, role, token_hash, "
+             "expires_at) values (:b, 'e@x.com', 'N', 'company_staff', 'h-evil', now())"),
+            {},
+        ),
         "audit_log": ("insert into audit_log (company_id, action) values (:b, 'evil')", {}),
-        "units": ("insert into units (company_id, property_id, label, unit_type, default_rent) "
-                  "values (:b, :p, 'X', 'shop', 1)", {"p": b["property"]}),
+        "units": (
+            ("insert into units (company_id, property_id, label, unit_type, default_rent) "
+             "values (:b, :p, 'X', 'shop', 1)"),
+            {"p": b["property"]},
+        ),
     }
     sql, extra = inserts[table]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
