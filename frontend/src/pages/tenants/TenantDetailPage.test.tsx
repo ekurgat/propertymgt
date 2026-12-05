@@ -46,7 +46,7 @@ describe('TenantDetailPage', () => {
     await user.click(screen.getByRole('button', { name: /end tenancy/i }))
     await user.type(await screen.findByLabelText(/final water reading/i), '130')
     await user.click(screen.getByRole('switch', { name: /apply the deposit/i }))
-    await user.click(screen.getAllByRole('button', { name: 'End tenancy' }).at(-1)!)
+    await user.click(screen.getByRole('button', { name: 'End tenancy now' }))
     await waitFor(() =>
       expect(mocked).toHaveBeenCalledWith('/tenancies/7/end', {
         method: 'POST',

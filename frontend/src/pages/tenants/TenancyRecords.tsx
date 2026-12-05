@@ -43,8 +43,10 @@ const abs = (v: string) => v.replace(/^-/, '')
 const ledgerColumns: DataColumn<LedgerEntry>[] = [
   { key: 'date', label: 'Date', render: (e) => <RowKey>{formatDate(e.entry_date)}</RowKey> },
   { key: 'description', label: 'Description', render: (e) => e.description ?? categoryLabel(e.category) },
-  { key: 'charges', label: 'Charges', numeric: true, render: (e) => (toCents(e.amount) > 0 ? <Money value={e.amount} /> : <Dash />) },
-  { key: 'credits', label: 'Credits', numeric: true, render: (e) => (toCents(e.amount) < 0 ? <Money value={abs(e.amount)} /> : <Dash />) },
+  { key: 'charges', label: 'Charges', numeric: true, hideOnMobile: true, render: (e) => (toCents(e.amount) > 0 ? <Money value={e.amount} /> : <Dash />) },
+  { key: 'credits', label: 'Credits', numeric: true, hideOnMobile: true, render: (e) => (toCents(e.amount) < 0 ? <Money value={abs(e.amount)} /> : <Dash />) },
+  // phones: one signed figure; a credit (payment, adjustment) prints with a minus sign
+  { key: 'amount', label: 'Amount', numeric: true, mobileOnly: true, render: (e) => <Money value={e.amount} /> },
   { key: 'balance', label: 'Balance', numeric: true, render: (e) => <Money value={e.balance} kind="balance" /> },
 ]
 

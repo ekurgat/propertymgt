@@ -16,6 +16,7 @@ const columns: DataColumn<Row>[] = [
   { key: 'tenant', label: 'Tenant', render: (r) => r.tenant },
   { key: 'type', label: 'Type', render: (r) => r.type, hideOnMobile: true },
   { key: 'rent', label: 'Rent', numeric: true, render: (r) => <Money value={r.rent} /> },
+  { key: 'phone_only', label: 'Phone only', mobileOnly: true, render: () => 'shown on phones' },
   { key: 'actions', label: 'Actions', hideLabel: true, render: () => <button>Edit</button> },
 ]
 
@@ -41,6 +42,7 @@ describe('DataTable', () => {
     const table = screen.getByRole('table')
     expect(within(table).getByRole('columnheader', { name: 'Rent' })).toBeInTheDocument()
     expect(within(table).getByRole('cell', { name: 'Bedsitter' })).toBeInTheDocument()
+    expect(within(table).queryByText('Phone only')).not.toBeInTheDocument()
   })
 
   it('stacks rows as label: value pairs on narrow screens', () => {
@@ -51,8 +53,8 @@ describe('DataTable', () => {
     expect(within(item).getByText('A1')).toBeInTheDocument() // the run-in key leads, unlabelled
     const terms = within(item).getAllByRole('term').map((t) => t.textContent)
     const defs = within(item).getAllByRole('definition').map((d) => d.textContent)
-    expect(terms).toEqual(['Tenant', 'Rent']) // hideOnMobile and the action column carry no label
-    expect(defs).toEqual(['Steve Otieno', 'KSh 19,000.00'])
+    expect(terms).toEqual(['Tenant', 'Rent', 'Phone only']) // hideOnMobile dropped; the action carries no label
+    expect(defs).toEqual(['Steve Otieno', 'KSh 19,000.00', 'shown on phones'])
     expect(within(item).queryByText('Bedsitter')).not.toBeInTheDocument()
     expect(within(item).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
   })

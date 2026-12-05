@@ -2,7 +2,7 @@ import { Alert, Box, Button, Checkbox, Group, Select, SimpleGrid, Stack, Stepper
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useMemo, useState, type ReactNode } from 'react'
+import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { BillingRunSummary, Company, EnrolOut, Property, Unit } from '../../api/types'
@@ -110,15 +110,17 @@ export function EnrolTenantPage() {
   const vacant = useMemo(() => (units.data ?? []).filter((u) => u.is_active && !u.occupied), [units.data])
   const unit = vacant.find((u) => String(u.id) === form.values.unit_id)
 
-  // A unit chosen from the property page: fill its rent once the units load.
+  // Fill rent and deposit from the unit's default rent once per selected unit (a pick here, or
+  // a unit preselected from the property page once its units load). Later edits, including
+  // clearing the field, are left alone.
   const { setFieldValue } = form
-  const preselectedRent = unit && !form.values.monthly_rent ? unit.default_rent : null
+  const prefilledFor = useRef<number | null>(null)
   useEffect(() => {
-    if (preselectedRent) {
-      setFieldValue('monthly_rent', preselectedRent)
-      setFieldValue('deposit_amount', preselectedRent)
-    }
-  }, [preselectedRent, setFieldValue])
+    if (!unit || prefilledFor.current === unit.id) return
+    prefilledFor.current = unit.id
+    setFieldValue('monthly_rent', unit.default_rent)
+    setFieldValue('deposit_amount', unit.default_rent)
+  }, [unit, setFieldValue])
 
   const enrol = useMutation({
     mutationFn: (v: EnrolValues) => api<EnrolOut>('/tenants/enrol', { method: 'POST', json: enrolPayload(v) }),
@@ -126,6 +128,7 @@ export function EnrolTenantPage() {
       void qc.invalidateQueries({ queryKey: ['tenants'] })
       void qc.invalidateQueries({ queryKey: ['units'] })
       void qc.invalidateQueries({ queryKey: ['properties'] })
+      void qc.invalidateQueries({ queryKey: ['invoices'] })
       notifyOk(`Tenant enrolled on account ${out.account_number}. Move-in invoice ${out.invoice_number} issued.`)
       navigate(`/tenants/${out.tenant_id}`)
     },
@@ -220,14 +223,7 @@ export function EnrolTenantPage() {
                   placeholder={pid ? (units.isLoading ? 'Loading units…' : `${vacant.length} vacant`) : 'Choose a property first'}
                   data={vacant.map((u) => ({ value: String(u.id), label: u.label }))}
                   {...form.getInputProps('unit_id')}
-                  onChange={(id) => {
-                    form.setFieldValue('unit_id', id)
-                    const u = vacant.find((x) => String(x.id) === id)
-                    if (u) {
-                      form.setFieldValue('monthly_rent', u.default_rent)
-                      form.setFieldValue('deposit_amount', u.default_rent)
-                    }
-                  }}
+                  onChange={(id) => form.setFieldValue('unit_id', id)}
                 />
                 <DateInput label="Move-in date" required valueFormat="D MMM YYYY" {...form.getInputProps('start_date')} />
               </SimpleGrid>

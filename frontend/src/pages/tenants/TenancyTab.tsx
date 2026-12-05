@@ -3,7 +3,7 @@ import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { IconCash, IconDoorExit, IconMailForward } from '@tabler/icons-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { EndOut, TenancyOut, TenantDetail } from '../../api/types'
 import { formatDate, todayISO } from '../../dates'
@@ -35,6 +35,10 @@ function useInvalidateTenant(tenantId: number, tenancyId: number) {
     void qc.invalidateQueries({ queryKey: ['tenant', tenantId] })
     void qc.invalidateQueries({ queryKey: ['tenancy', tenancyId] })
     void qc.invalidateQueries({ queryKey: ['tenants'] })
+    void qc.invalidateQueries({ queryKey: ['invoices'] })
+    // ending a tenancy frees its unit
+    void qc.invalidateQueries({ queryKey: ['units'] })
+    void qc.invalidateQueries({ queryKey: ['properties'] })
   }
 }
 
@@ -48,9 +52,15 @@ function TermsForm({ tenancy }: { tenancy: TenancyOut }) {
     }),
   })
   const { setValues, resetDirty } = form
+  // Load the terms when another tenancy is shown, and after a save (onSuccess). A background
+  // refetch of the same tenancy must not wipe unsaved edits.
+  const loadedId = useRef<number | null>(null)
   useEffect(() => {
-    setValues({ monthly_rent: tenancy.monthly_rent, charges: tenancy.charges.map(toDraft) })
-    resetDirty()
+    if (loadedId.current === tenancy.id) return
+    loadedId.current = tenancy.id
+    const values = { monthly_rent: tenancy.monthly_rent, charges: tenancy.charges.map(toDraft) }
+    setValues(values)
+    resetDirty(values)
   }, [tenancy, setValues, resetDirty])
 
   const save = useMutation({
@@ -59,8 +69,11 @@ function TermsForm({ tenancy }: { tenancy: TenancyOut }) {
         method: 'PATCH',
         json: { monthly_rent: toMoneyString(v.monthly_rent), charges: toChargesIn(v.charges) },
       }),
-    onSuccess: () => {
+    onSuccess: (saved) => {
       invalidate()
+      const values = { monthly_rent: saved.monthly_rent, charges: saved.charges.map(toDraft) }
+      setValues(values)
+      resetDirty(values)
       notifyOk('Rent and charges saved. They apply from the next billing run.')
     },
     onError: notifyError,
@@ -92,6 +105,10 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
       final_reading: (v) => (!v.trim() || toMoneyString(v) ? null : 'Enter a reading like 1250 or 1250.5'),
     },
   })
+  const { setValues: setEndValues } = form
+  useEffect(() => {
+    if (opened) setEndValues({ end_date: todayISO(), final_reading: '', apply_deposit: false })
+  }, [opened, setEndValues])
   const end = useMutation({
     mutationFn: (v: typeof form.values) =>
       api<EndOut>(`/tenancies/${tenancy.id}/end`, {
@@ -141,7 +158,7 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
               Cancel
             </Button>
             <Button type="submit" color="red" loading={end.isPending}>
-              End tenancy
+              End tenancy now
             </Button>
           </Group>
         </Stack>

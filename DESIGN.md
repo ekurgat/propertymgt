@@ -316,11 +316,11 @@ A centred empty list or empty filter result that teaches the next step. It shows
 ### DataTable, RowKey, Dash, TableSkeleton
 The standard list. Pages describe columns once; DataTable renders them two ways.
 - **Table (`sm` and up):** sticky header, condensed dimmed head text over a 1px ink rule, hairline rows, a hover tint (gray-0, dark-5 at night), tabular figures. Numeric columns are right-aligned (NumTh/NumTd, used internally). Below `minWidth` it scrolls sideways with edge shadows.
-- **Stacked rows (below `sm`):** a `<ul>` of row blocks split by hairlines. The first column leads, unlabelled (put the RowKey there). Every other column is a `dt`/`dd` pair: the label in condensed 650 dimmed ink on the left, the value right-aligned on the right. Columns with `hideOnMobile` are left out. Columns with `hideLabel` (row actions) sit unlabelled, right-aligned, at the foot of the block.
+- **Stacked rows (below `sm`):** a `<ul>` of row blocks split by hairlines. The first column leads, unlabelled (put the RowKey there). Every other column is a `dt`/`dd` pair: the label in condensed 650 dimmed ink on the left, the value right-aligned on the right. Columns with `hideOnMobile` are left out; columns with `mobileOnly` appear only here (a statement shows one signed Amount on phones in place of its Charges and Credits columns). Columns with `hideLabel` (row actions) sit unlabelled, right-aligned, at the foot of the block.
 
 Place it in `<SectionCard flush>`. Order columns by importance: identity first, then the figure that matters (balance, amount), then context, then actions.
 ```ts
-DataColumn<T>: { key: string; label: string; render: (row: T) => ReactNode; numeric?: boolean; hideOnMobile?: boolean; hideLabel?: boolean; width?: number | string }
+DataColumn<T>: { key: string; label: string; render: (row: T) => ReactNode; numeric?: boolean; hideOnMobile?: boolean; mobileOnly?: boolean; hideLabel?: boolean; width?: number | string }
 DataTable<T>: { columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => Key; caption?: string; minWidth?: number /* 640 */; maxHeight?: number; layout?: 'auto' | 'table' | 'stacked' /* auto */ }
 RowKey: { children: ReactNode; to?: string }   // condensed 700; with `to` a Link whose marigold underline grows on hover
 Dash: {}                                       // dimmed em dash for an empty cell

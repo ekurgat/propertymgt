@@ -13,6 +13,8 @@ export interface DataColumn<T> {
   numeric?: boolean
   /** Leave the column out of the stacked phone layout. */
   hideOnMobile?: boolean
+  /** Only in the stacked phone layout (e.g. one signed amount replacing separate debit/credit columns). */
+  mobileOnly?: boolean
   /** Visually hide the header (row actions). On phones the cell renders unlabelled at the foot of the row block. */
   hideLabel?: boolean
   /** Column width on the table layout. */
@@ -75,6 +77,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
     )
   }
 
+  const tableColumns = columns.filter((c) => !c.mobileOnly)
   return (
     <Table.ScrollContainer minWidth={minWidth} maxHeight={maxHeight} type="native" className="tenms-scroll">
       <Table stickyHeader>
@@ -85,7 +88,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
         )}
         <Table.Thead>
           <Table.Tr>
-            {columns.map((c) => {
+            {tableColumns.map((c) => {
               const label = c.hideLabel ? <VisuallyHidden>{c.label}</VisuallyHidden> : c.label
               return c.numeric ? (
                 <NumTh key={c.key} w={c.width}>
@@ -102,7 +105,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
         <Table.Tbody>
           {rows.map((row) => (
             <Table.Tr key={rowKey(row)}>
-              {columns.map((c) =>
+              {tableColumns.map((c) =>
                 c.numeric ? (
                   <NumTd key={c.key}>{c.render(row)}</NumTd>
                 ) : (
