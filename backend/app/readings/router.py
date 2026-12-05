@@ -90,11 +90,14 @@ def readings_grid(pid: int, ctx: Ctx,
 def bulk_readings(body: BulkReadingsIn, ctx: Ctx) -> list[SavedReading]:
     """Upsert one reading per unit on `reading_date` (all or nothing). Errors carry the
     offending `unit_id`: 404 unit_not_found, 422 reading_below_previous / reading_above_next,
-    409 reading_already_billed, 422 duplicate_unit."""
+    409 reading_already_billed / reading_conflict, 422 duplicate_unit. Draft invoices' water
+    lines of those units are recomputed."""
     ids = [r.unit_id for r in body.readings]
     if len(set(ids)) != len(ids):
         dup = next(i for i in ids if ids.count(i) > 1)
         raise DomainError(422, "duplicate_unit", unit_id=dup)
+    # lock every affected tenancy up front, in id order (no deadlock between bulk saves)
+    service.lock_unit_tenancies(ctx.db, ids)
     out = []
     for item in body.readings:
         unit = ctx.db.get(Unit, item.unit_id)  # RLS: other companies' units are invisible
@@ -119,7 +122,8 @@ def bulk_readings(body: BulkReadingsIn, ctx: Ctx) -> list[SavedReading]:
 
 @router.get("/units/{uid}/readings", response_model=list[UnitReadingOut])
 def unit_readings(uid: int, ctx: Ctx) -> list[UnitReadingOut]:
-    """All readings of the unit, oldest first, with consumption and whether each is billed."""
+    """All readings of the unit, oldest first, with consumption and whether each is billed
+    (on an issued invoice)."""
     if ctx.db.get(Unit, uid) is None:
         raise DomainError(404, "not_found")
     rows = ctx.db.scalars(
@@ -129,7 +133,7 @@ def unit_readings(uid: int, ctx: Ctx) -> list[UnitReadingOut]:
     billed = set(ctx.db.scalars(
         select(InvoiceLine.meta["reading_id"].astext)
         .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-        .where(Invoice.status != "void", InvoiceLine.category == "water",
+        .where(Invoice.status.in_(("open", "closed")), InvoiceLine.category == "water",
                InvoiceLine.meta["reading_id"].astext.in_([str(r.id) for r in rows]))
     )) if rows else set()
     out = []

@@ -10,6 +10,8 @@ from app.tenants.schemas import MoneyOut
 LineCategory = Literal["rent", "water", "power", "internet", "service_charge", "garbage",
                        "deposit", "damages", "other"]
 LineMoney = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
+# signed: 'other' / 'damages' lines may be credits (checked in the router)
+LineAmount = Annotated[Decimal, Field(max_digits=12, decimal_places=2)]
 
 
 class RunIn(BaseModel):
@@ -21,14 +23,14 @@ class LineIn(BaseModel):
     description: Name
     quantity: LineMoney | None = None
     rate: LineMoney | None = None
-    amount: LineMoney | None = None  # default: quantity × rate (both required then)
+    amount: LineAmount | None = None  # default: quantity × rate (both required then)
 
 
 class LinePatch(BaseModel):
     description: Name | None = None
     quantity: LineMoney | None = None
     rate: LineMoney | None = None
-    amount: LineMoney | None = None  # omitted with quantity/rate changed: recomputed
+    amount: LineAmount | None = None  # omitted with quantity/rate changed: recomputed
 
     @field_validator("description")
     @classmethod
@@ -82,7 +84,8 @@ class InvoiceRow(BaseModel):
     property_id: int
     property_name: str
     charges: MoneyOut  # new charges only
-    balance_bf: MoneyOut
+    balance_bf: MoneyOut  # drafts: provisional (current tenancy balance)
+    bf_provisional: bool
     total: MoneyOut
     paid: MoneyOut
     balance_due: MoneyOut
@@ -116,6 +119,7 @@ class RunInvoice(BaseModel):
     property_name: str
     charges: MoneyOut
     balance_bf: MoneyOut
+    bf_provisional: bool
     total: MoneyOut
     lines: list[LineOut]
     flags: list[str]

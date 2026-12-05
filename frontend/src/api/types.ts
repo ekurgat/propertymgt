@@ -192,7 +192,9 @@ export interface InvoiceRow {
   property_id: number
   property_name: string
   charges: string
+  /** Drafts: provisional (the tenancy's current balance); fixed when issued. */
   balance_bf: string
+  bf_provisional: boolean
   total: string
   paid: string
   balance_due: string
@@ -238,6 +240,7 @@ export interface BillingRunInvoice {
   property_name: string
   charges: string
   balance_bf: string
+  bf_provisional: boolean
   total: string
   lines: InvoiceLine[]
   flags: BillingFlag[]

@@ -35,7 +35,8 @@ def invoice_detail(db: Session, invoice_id: int) -> dict[str, Any] | None:
     `account_number`, `tenant` {id, title, full_name, email, phone}, `unit` {id, label},
     `property` {id, name}, `company` {name, email, phone, po_box, address, paybill,
     token_paybill, logo_file (absolute path or None)}, `lines`, `payments`, totals (`charges`,
-    `balance_bf`, `total`, `paid`, `balance_due`) and `flags` (union of the lines' flags).
+    `balance_bf`, `total`, `paid`, `balance_due`), `bf_provisional` (drafts: B/F is the current
+    tenancy balance, fixed at issue) and `flags` (union of the lines' flags).
     """
     inv = db.get(Invoice, invoice_id)
     if inv is None:
@@ -53,6 +54,11 @@ def invoice_detail(db: Session, invoice_id: int) -> dict[str, Any] | None:
         .order_by(Payment.paid_at, Payment.id)
     ).all()
     tot = service.invoice_totals(db, inv)
+    provisional = inv.status == "draft"
+    if provisional:  # B/F is fixed at issue; until then show the current tenancy balance
+        bf = service.tenancy_balance(db, tenancy.id)
+        tot.balance_bf, tot.total = bf, bf + tot.charges
+        tot.balance_due = tot.total - tot.paid
     logo_file = None
     if company.logo_path:
         p = Path(get_settings().storage_dir) / company.logo_path
@@ -80,6 +86,7 @@ def invoice_detail(db: Session, invoice_id: int) -> dict[str, Any] | None:
         "payments": [{"id": p.id, "amount": p.amount, "paid_at": p.paid_at,
                       "method": p.method, "reference": p.reference, "status": p.status}
                      for p in payments],
-        "charges": tot.charges, "balance_bf": tot.balance_bf, "total": tot.total,
+        "charges": tot.charges, "balance_bf": tot.balance_bf, "bf_provisional": provisional,
+        "total": tot.total,
         "paid": tot.paid, "balance_due": tot.balance_due, "flags": flags,
     }

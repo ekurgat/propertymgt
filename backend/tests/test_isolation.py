@@ -42,6 +42,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/units/{unit_id}/readings", None),
     ("GET", "/api/billing-runs/{run_id}", None),
     ("POST", "/api/billing-runs/{run_id}/issue", None),
+    ("POST", "/api/billing-runs/{run_id}/refresh", None),
     ("GET", "/api/invoices/{invoice_id}", None),
     ("GET", "/api/invoices/{invoice_id}/pdf", None),
     ("POST", "/api/invoices/{invoice_id}/void", {"reason": "x"}),

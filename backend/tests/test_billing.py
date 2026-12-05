@@ -1,5 +1,10 @@
 """Meter readings, billing runs, invoices, void and PDF (Task 3)."""
 
+import base64
+import re
+import threading
+import time
+import zlib
 from datetime import date, datetime
 from decimal import Decimal
 
@@ -7,11 +12,12 @@ import pytest
 from sqlalchemy import text
 
 from app import clock
-from app.billing import service
+from app.billing import runs, service
 from app.db import AppSession, set_context
 from app.emailer import ConsoleEmailSender, get_email_sender
 from app.errors import DomainError
 from app.main import app
+from app.models import BillingRun
 from tests.factories import add_membership, login, make_company, make_user
 
 CLOCK = {"today": date(2026, 10, 1)}
@@ -313,15 +319,24 @@ def test_readings_bulk_rules_grid_and_history(client, acme):
     assert rows["509"]["tenancy_id"] is None
     assert rows["510"]["previous"] is None and rows["510"]["flags"] == []
 
-    # the reading a draft invoice bills can no longer be changed
+    # a reading only a draft bills can still be corrected; the draft's water line follows
     CLOCK["today"] = date(2026, 10, 27)
-    client.post("/api/billing-runs", json={})
-    r = _reading(client, u508, "2026-10-27", "6", allow_lower=True)
-    assert (r.status_code, r.json()) == (409, {"detail": "reading_already_billed",
-                                               "unit_id": u508})
+    run = client.post("/api/billing-runs", json={}).json()
+    water = next(ln for ln in run["invoices"][0]["lines"] if ln["category"] == "water")
+    assert water["flags"] == ["lower_than_previous"]
+    assert _reading(client, u508, "2026-10-27", "135").status_code == 200
+    run = client.get(f"/api/billing-runs/{run['id']}").json()
+    water = next(ln for ln in run["invoices"][0]["lines"] if ln["category"] == "water")
+    assert (water["amount"], water["flags"]) == ("900.00", [])
     history = client.get(f"/api/units/{u508}/readings").json()
     assert [(x["consumption"], x["billed"]) for x in history] == [
-        (None, False), ("10.00", False), ("10.00", False), ("10.00", False), ("-125.00", True)]
+        (None, False), ("10.00", False), ("10.00", False), ("10.00", False), ("5.00", False)]
+    # once issued it can no longer be changed
+    client.post(f"/api/billing-runs/{run['id']}/issue")
+    r = _reading(client, u508, "2026-10-27", "136")
+    assert (r.status_code, r.json()) == (409, {"detail": "reading_already_billed",
+                                               "unit_id": u508})
+    assert client.get(f"/api/units/{u508}/readings").json()[-1]["billed"] is True
 
 
 def test_lower_reading_bills_zero_water_with_flag(client, acme):
@@ -353,9 +368,13 @@ def test_invoice_list_filters(client, acme):
     assert len(client.get(f"/api/invoices?property_id={acme['property']}").json()) == 4
     assert client.get("/api/invoices?property_id=999999").json() == []
     row = next(r for r in nov if r["unit_label"] == "508")
-    assert (row["tenant_name"], row["property_name"], row["charges"], row["total"],
-            row["paid"], row["balance_due"]) == (
-        "Stephen Kosgey", "Elim Springs", "19000.00", "19000.00", "0.00", "19000.00")
+    # a draft's B/F is provisional: the current balance (the unpaid move-in invoice)
+    assert (row["tenant_name"], row["property_name"], row["charges"], row["balance_bf"],
+            row["bf_provisional"], row["total"], row["paid"], row["balance_due"]) == (
+        "Stephen Kosgey", "Elim Springs", "19000.00", "19000.00", True, "38000.00", "0.00",
+        "38000.00")
+    assert client.get("/api/invoices?status=open").json()[0]["bf_provisional"] is False
+    assert client.get("/api/invoices?status=bogus").status_code == 422
 
 
 def test_pdf_of_draft_and_open_invoices(client, acme):
@@ -379,3 +398,274 @@ def test_record_payment_duplicate_reference(client, acme, owner_engine):
         rows = c.execute(text("select entry_type, amount::text, entry_date from ledger_entries "
                               "where payment_id is not null")).all()
     assert [tuple(r) for r in rows] == [("payment", "-100.00", date(2026, 10, 2))]
+
+
+def _pdf_text(content: bytes) -> str:
+    """Decoded content streams of a reportlab PDF (ASCII85 + Flate)."""
+    out = []
+    for m in re.finditer(rb"stream\r?\n(.*?)endstream", content, re.DOTALL):
+        data = m.group(1).strip()
+        try:
+            data = zlib.decompress(base64.a85decode(data.removesuffix(b"~>")))
+        except (ValueError, zlib.error):
+            continue
+        out.append(data.decode("latin-1"))
+    return "\n".join(out)
+
+
+def _water(lines):
+    return next(ln for ln in lines if ln["category"] == "water")
+
+
+def test_pdf_content(client, acme):
+    uid = acme["units"][0]
+    _enrol(client, uid, opening_reading="127")
+    CLOCK["today"] = date(2026, 10, 27)
+    _reading(client, uid, "2026-10-27", "129")
+    run = client.post("/api/billing-runs", json={}).json()
+    draft_id = run["invoices"][0]["id"]
+    draft = _pdf_text(client.get(f"/api/invoices/{draft_id}/pdf").content)
+    assert "Balance B/F \\(provisional\\)" in draft
+    assert "19,000.00" in draft  # provisional B/F: the unpaid move-in invoice
+    client.post(f"/api/billing-runs/{run['id']}/issue")
+    pdf = _pdf_text(client.get(f"/api/invoices/{draft_id}/pdf").content)
+    assert "INV1002KE" in pdf
+    assert "Balance B/F)" in pdf and "provisional" not in pdf
+    assert "19,000.00" in pdf  # B/F
+    assert "Prev: 127, Curr: 129" in pdf
+    assert "KSh 38,360.00" in pdf  # 19,000 B/F + 19,000 rent + 360 water
+
+
+def test_pdf_filename_is_sanitised(client, acme, owner_engine):
+    with owner_engine.begin() as c:
+        c.execute(text("update companies set invoice_number_format = 'INV/{n} \"KE' "
+                       "where id = :c"), {"c": acme["company"]})
+    out = _enrol(client, acme["units"][0])
+    r = client.get(f"/api/invoices/{out['invoice_id']}/pdf")
+    assert 'filename="INV_1001__KE.pdf"' in r.headers["content-disposition"]
+
+
+def test_saving_readings_recomputes_draft_water(client, acme):
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508, opening_reading="50")
+    _enrol(client, u509, email="b@x.com", opening_reading="70")
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    by_unit = {i["unit_label"]: i for i in run["invoices"]}
+    assert _water(by_unit["508"]["lines"])["flags"] == ["no_reading"]
+    # staff set 509's water by hand: readings no longer touch it
+    w509 = _water(by_unit["509"]["lines"])
+    client.patch(f"/api/invoice-lines/{w509['id']}", json={"quantity": "3"})
+
+    r = client.post("/api/readings/bulk", json={"reading_date": "2026-10-27", "readings": [
+        {"unit_id": u508, "value": "58"}, {"unit_id": u509, "value": "90"}]})
+    assert r.status_code == 200, r.text
+    by_unit = {i["unit_label"]: i for i in
+               client.get(f"/api/billing-runs/{run['id']}").json()["invoices"]}
+    w = _water(by_unit["508"]["lines"])
+    assert (w["amount"], w["quantity"], w["flags"]) == ("1440.00", "8.00", [])
+    assert w["description"] == "Water (Prev: 50, Curr: 58) 8 m³ @ 180.00 KSh/m³"
+    assert by_unit["508"]["flags"] == []
+    w = _water(by_unit["509"]["lines"])
+    assert (w["amount"], w["meta"]["manual"]) == ("540.00", True)
+    # a correction is followed too
+    _reading(client, u508, "2026-10-27", "60")
+    inv = client.get(f"/api/invoices/{by_unit['508']['id']}").json()
+    assert _water(inv["lines"])["amount"] == "1800.00"
+
+
+def test_issue_voids_drafts_of_ended_tenancies(client, acme, owner_engine, sender):
+    u508, u509, _ = acme["units"]
+    stays = _enrol(client, u508)["tenancy_id"]
+    leaves = _enrol(client, u509, email="b@x.com")["tenancy_id"]
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    inv = {i["tenancy_id"]: i["id"] for i in run["invoices"]}
+    with owner_engine.begin() as c:  # ended without the API (the API voids drafts itself)
+        c.execute(text("update tenancies set status = 'ended', end_date = '2026-10-27' "
+                       "where id = :t"), {"t": leaves})
+    detail = client.post(f"/api/billing-runs/{run['id']}/issue").json()
+    status = {i["tenancy_id"]: i["status"] for i in detail["invoices"]}
+    assert status == {stays: "open", leaves: "void"}
+    voided = client.get(f"/api/invoices/{inv[leaves]}").json()
+    assert (voided["number"], voided["void_reason"]) == (None, "tenancy ended")
+    assert detail["invoice_count"] == 1
+    assert [e.to for e in sender.sent] == ["steve@x.com"]
+    with owner_engine.begin() as c:
+        assert c.execute(text("select count(*) from ledger_entries where invoice_id = :i"),
+                         {"i": inv[leaves]}).scalar() == 0
+
+
+def test_ending_a_tenancy_voids_its_drafts(client, acme):
+    uid = acme["units"][0]
+    tid = _enrol(client, uid, opening_reading="100")["tenancy_id"]
+    CLOCK["today"] = date(2026, 10, 27)
+    _reading(client, uid, "2026-10-27", "110")
+    run = client.post("/api/billing-runs", json={}).json()
+    draft = run["invoices"][0]["id"]
+    r = client.post(f"/api/tenancies/{tid}/end",
+                    json={"end_date": "2026-10-31", "final_reading": "112"})
+    assert r.status_code == 200, r.text
+    assert client.get(f"/api/invoices/{draft}").json()["status"] == "void"
+    final = client.get(f"/api/invoices/{r.json()['final_invoice_id']}").json()
+    # the final water bills from the opening reading, not from the voided draft's reading
+    assert _water(final["lines"])["quantity"] == "12.00"
+
+
+def test_emails_are_sent_after_commit(client, acme, owner_engine):
+    seen = []
+
+    class CheckingSender(ConsoleEmailSender):
+        def send(self, to, subject, body):
+            with owner_engine.connect() as c:  # another connection: sees committed data only
+                seen.append((
+                    c.execute(text("select count(*) from invitations")).scalar(),
+                    c.execute(text("select status from billing_runs")).scalar()))
+            super().send(to, subject, body)
+
+    s = CheckingSender()
+    app.dependency_overrides[get_email_sender] = lambda: s
+    try:
+        _enrol(client, acme["units"][0], invite=True)
+        CLOCK["today"] = date(2026, 10, 27)
+        run = client.post("/api/billing-runs", json={}).json()
+        client.post(f"/api/billing-runs/{run['id']}/issue")
+    finally:
+        app.dependency_overrides.pop(get_email_sender, None)
+    assert [e.subject for e in s.sent] == ["You have been invited to TenMS",
+                                           "Invoice INV1002KE issued"]
+    assert seen == [(1, None), (1, "issued")]
+
+
+def test_void_blocked_by_draft_and_reopened_figures(client, acme):
+    uid = acme["units"][0]
+    out = _enrol(client, uid, opening_reading="10")
+    tid = out["tenancy_id"]
+    _pay(acme, tid, "5000", ref="P1")
+    CLOCK["today"] = date(2026, 10, 27)
+    _reading(client, uid, "2026-10-27", "15")
+    nov = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{nov['id']}/issue")
+    nov_inv = nov["invoices"][0]["id"]
+    move_in_before = client.get(f"/api/invoices/{out['invoice_id']}").json()
+    assert (move_in_before["status"], move_in_before["total"], move_in_before["paid"],
+            move_in_before["balance_due"]) == ("closed", "19000.00", "5000.00", "14000.00")
+
+    CLOCK["today"] = date(2026, 11, 27)
+    dec = client.post("/api/billing-runs", json={}).json()
+    r = client.post(f"/api/invoices/{nov_inv}/void", json={"reason": "Wrong"})
+    assert (r.status_code, r.json()) == (409, {"detail": "tenancy_has_draft"})
+    client.post(f"/api/billing-runs/{dec['id']}/issue")
+    dec_inv = dec["invoices"][0]["id"]
+
+    # void December (no payments, no drafts): November re-opens with its figures unchanged
+    nov_before = client.get(f"/api/invoices/{nov_inv}").json()
+    assert client.post(f"/api/invoices/{dec_inv}/void", json={"reason": "x"}).status_code == 200
+    nov_after = client.get(f"/api/invoices/{nov_inv}").json()
+    assert nov_after["status"] == "open"
+    for k in ("balance_bf", "charges", "total", "paid", "balance_due"):
+        assert nov_after[k] == nov_before[k], k
+
+    # the December run gets a new draft for the tenancy; its B/F = November's balance due
+    r = client.post(f"/api/billing-runs/{dec['id']}/refresh")
+    assert r.status_code == 200, r.text
+    refreshed = r.json()
+    assert refreshed["status"] == "draft"
+    new = next(i for i in refreshed["invoices"] if i["status"] == "draft")
+    assert _water(new["lines"])["flags"] == ["no_reading"]  # 27 Oct reading billed in Nov
+    assert (new["balance_bf"], new["bf_provisional"]) == (nov_after["balance_due"], True)
+    issued = client.post(f"/api/billing-runs/{dec['id']}/issue").json()
+    assert issued["status"] == "issued"
+    new = client.get(f"/api/invoices/{new['id']}").json()
+    assert (new["status"], new["balance_bf"], new["bf_provisional"]) == (
+        "open", nov_after["balance_due"], False)
+    assert client.get(f"/api/invoices/{nov_inv}").json()["status"] == "closed"
+
+
+def test_refresh_adds_late_enrolments(client, acme):
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    assert len(run["invoices"]) == 1
+    _enrol(client, u509, email="b@x.com", start_date="2026-10-20")  # backdated, after the run
+    r = client.post(f"/api/billing-runs/{run['id']}/refresh").json()
+    assert sorted(i["unit_label"] for i in r["invoices"]) == ["508", "509"]
+    assert r["status"] == "draft"
+    # nothing new: unchanged
+    again = client.post(f"/api/billing-runs/{run['id']}/refresh").json()
+    assert len(again["invoices"]) == 2
+
+
+def test_period_must_follow_last_run(client, acme):
+    CLOCK["today"] = date(2026, 10, 27)
+    assert client.post("/api/billing-runs", json={"period": "2026-12-01"}).status_code == 201
+    r = client.post("/api/billing-runs", json={"period": "2026-11-01"})
+    assert (r.status_code, r.json()) == (422, {"detail": "period_not_after_last_run"})
+
+
+def test_line_amount_rules(client, acme):
+    _enrol(client, acme["units"][0])
+    CLOCK["today"] = date(2026, 10, 27)
+    inv = client.post("/api/billing-runs", json={}).json()["invoices"][0]
+    rent = inv["lines"][0]
+
+    def add(cat, amount):
+        return client.post(f"/api/invoices/{inv['id']}/lines",
+                           json={"category": cat, "description": "x", "amount": amount})
+
+    assert add("other", "-500").json()["amount"] == "-500.00"  # discount
+    assert add("damages", "-100").status_code == 201
+    assert add("rent", "-1").json() == {"detail": "negative_amount_not_allowed"}
+    assert add("water", "-1").json() == {"detail": "negative_amount_not_allowed"}
+    assert add("other", "0").json() == {"detail": "invalid_amount"}
+    r = client.patch(f"/api/invoice-lines/{rent['id']}", json={"amount": "-5"})
+    assert r.json() == {"detail": "negative_amount_not_allowed"}
+    detail = client.get(f"/api/invoices/{inv['id']}").json()
+    assert detail["charges"] == "18400.00"
+
+
+def test_concurrent_double_issue_posts_once(client, acme, owner_engine):
+    _enrol(client, acme["units"][0])
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    inv = run["invoices"][0]
+    results = {}
+
+    def issue_in_session():
+        with AppSession() as db:
+            set_context(db, company_id=acme["company"], user_id=acme["user"])
+            try:
+                runs.issue_run(db, db.get(BillingRun, run["id"]), actor_user_id=acme["user"],
+                               sender=ConsoleEmailSender())
+                db.commit()
+                results["second"] = "issued"
+            except DomainError as e:
+                results["second"] = e.code
+
+    def edit_line():
+        results["edit"] = client.patch(f"/api/invoice-lines/{inv['lines'][0]['id']}",
+                                       json={"amount": "1"})
+
+    first = AppSession()
+    try:
+        set_context(first, company_id=acme["company"], user_id=acme["user"])
+        runs.issue_run(first, first.get(BillingRun, run["id"]), actor_user_id=acme["user"],
+                       sender=ConsoleEmailSender())
+        threads = [threading.Thread(target=issue_in_session), threading.Thread(target=edit_line)]
+        for t in threads:
+            t.start()
+        time.sleep(0.5)
+        assert all(t.is_alive() for t in threads)  # both wait for the first issuer's locks
+        first.commit()
+    finally:
+        first.close()
+    for t in threads:
+        t.join(10)
+    assert results["second"] == "run_issued"
+    assert (results["edit"].status_code, results["edit"].json()) == (
+        409, {"detail": "invoice_not_draft"})
+    with owner_engine.begin() as c:
+        n = c.execute(text("select count(*) from ledger_entries where invoice_id = :i"),
+                      {"i": inv["id"]}).scalar()
+    assert n == len(inv["lines"])

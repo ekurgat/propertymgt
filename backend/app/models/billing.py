@@ -59,6 +59,8 @@ class Invoice(IdMixin, CreatedMixin, Base):
     balance_bf: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # snapshot at issue
     void_reason: Mapped[str | None] = mapped_column(Text)
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # the invoice whose issue closed this one (void re-opens it); same tenancy (composite FK)
+    closed_by_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class InvoiceLine(IdMixin, CreatedMixin, Base):

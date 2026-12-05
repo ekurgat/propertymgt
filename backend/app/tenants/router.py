@@ -12,7 +12,7 @@ from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_role
 from app.billing import service
 from app.billing.service import LineSpec, money
-from app.emailer import EmailSender, get_email_sender
+from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.models import (
     BillingRun,
@@ -52,7 +52,7 @@ from app.tenants.schemas import (
 router = APIRouter(prefix="/api", tags=["tenants"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
-Sender = Annotated[EmailSender, Depends(get_email_sender)]
+Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 TENANT_FIELDS = ("title", "full_name", "email", "phone", "id_number", "emergency_name",
                  "emergency_phone")
@@ -377,6 +377,11 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
         raise DomainError(409, "tenancy_ended")
     if body.end_date < t.start_date:
         raise DomainError(422, "end_before_start")
+    # Drafts of an ending tenancy are never issued (a billing run would void them too); void
+    # them now so the final water reading bills from the last *issued* point.
+    for draft in db.scalars(select(Invoice).where(Invoice.tenancy_id == t.id,
+                                                  Invoice.status == "draft")).all():
+        service.void_draft(db, draft, reason="tenancy ended", actor_user_id=ctx.user.id)
 
     lines: list[LineSpec] = []
     if body.final_reading is not None:

@@ -1,5 +1,6 @@
+import re
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response
 from sqlalchemy import Select, func, or_, select
@@ -25,12 +26,13 @@ from app.billing.schemas import (
     VoidIn,
 )
 from app.billing.service import ZERO, money
-from app.emailer import EmailSender, get_email_sender
+from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.models import (
     BillingRun,
     Invoice,
     InvoiceLine,
+    LedgerEntry,
     Payment,
     Property,
     Tenancy,
@@ -41,7 +43,9 @@ from app.models import (
 router = APIRouter(prefix="/api", tags=["billing"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
-Sender = Annotated[EmailSender, Depends(get_email_sender)]
+InvoiceStatus = Literal["draft", "open", "closed", "void"]
+NEGATIVE_OK = ("other", "damages")  # credits / discounts (G2)
+Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 
 # ---------------------------------------------------------------- helpers
@@ -57,27 +61,34 @@ def _rows_stmt() -> Select:
                .group_by(InvoiceLine.invoice_id).subquery())
     paid = (select(Payment.invoice_id, func.sum(Payment.amount).label("v"))
             .where(Payment.status == "matched").group_by(Payment.invoice_id).subquery())
+    balance = (select(LedgerEntry.tenancy_id, func.sum(LedgerEntry.amount).label("v"))
+               .group_by(LedgerEntry.tenancy_id).subquery())
     return (
         select(Invoice, Tenancy, Tenant, Unit, Property,
-               func.coalesce(charges.c.v, 0), func.coalesce(paid.c.v, 0))
+               func.coalesce(charges.c.v, 0), func.coalesce(paid.c.v, 0),
+               func.coalesce(balance.c.v, 0))
         .join(Tenancy, Tenancy.id == Invoice.tenancy_id)
         .join(Tenant, Tenant.id == Tenancy.tenant_id)
         .join(Unit, Unit.id == Tenancy.unit_id)
         .join(Property, Property.id == Unit.property_id)
         .outerjoin(charges, charges.c.invoice_id == Invoice.id)
         .outerjoin(paid, paid.c.invoice_id == Invoice.id)
+        .outerjoin(balance, balance.c.tenancy_id == Tenancy.id)
     )
 
 
-def _row(inv, ty, tn, u, p, charges, paid) -> InvoiceRow:
-    charges, paid, bf = money(charges), money(paid), money(inv.balance_bf or 0)
+def _row(inv, ty, tn, u, p, charges, paid, balance) -> InvoiceRow:
+    """Drafts show a provisional B/F: the tenancy's current balance (fixed at issue)."""
+    provisional = inv.status == "draft"
+    charges, paid = money(charges), money(paid)
+    bf = money(balance) if provisional else money(inv.balance_bf or 0)
     return InvoiceRow(
         id=inv.id, number=inv.number, kind=inv.kind, status=inv.status, period=inv.period,
         billed_on=inv.billed_on, due_on=inv.due_on, billing_run_id=inv.billing_run_id,
         tenancy_id=ty.id, account_number=ty.account_number, tenant_id=tn.id,
         tenant_name=tn.full_name, unit_id=u.id, unit_label=u.label, property_id=p.id,
-        property_name=p.name, charges=charges, balance_bf=bf, total=bf + charges, paid=paid,
-        balance_due=bf + charges - paid,
+        property_name=p.name, charges=charges, balance_bf=bf, bf_provisional=provisional,
+        total=bf + charges, paid=paid, balance_due=bf + charges - paid,
     )
 
 
@@ -85,6 +96,14 @@ def _line_out(ln: InvoiceLine) -> LineOut:
     return LineOut(id=ln.id, category=ln.category, description=ln.description,
                    quantity=ln.quantity, rate=ln.rate, amount=ln.amount, meta=ln.meta,
                    flags=line_flags(ln.meta))
+
+
+def _check_amount(category: str, amount) -> None:
+    """Lines are non-zero (water may be 0); only 'other' and 'damages' may be negative."""
+    if amount == 0 and category != "water":
+        raise DomainError(422, "invalid_amount")
+    if amount < 0 and category not in NEGATIVE_OK:
+        raise DomainError(422, "negative_amount_not_allowed")
 
 
 def _get_run(ctx: CompanyContext, run_id: int) -> BillingRun:
@@ -160,7 +179,8 @@ def _run_detail(ctx: CompanyContext, run: BillingRun) -> RunDetail:
             id=row.id, number=row.number, status=row.status, tenancy_id=row.tenancy_id,
             tenant_name=row.tenant_name, unit_label=row.unit_label,
             property_id=row.property_id, property_name=row.property_name,
-            charges=row.charges, balance_bf=row.balance_bf, total=row.total,
+            charges=row.charges, balance_bf=row.balance_bf,
+            bf_provisional=row.bf_provisional, total=row.total,
             lines=[_line_out(ln) for ln in inv_lines], flags=flags,
         ))
         if row.status != "void":
@@ -208,6 +228,14 @@ def get_run(run_id: int, ctx: Ctx) -> RunDetail:
     return _run_detail(ctx, _get_run(ctx, run_id))
 
 
+@router.post("/billing-runs/{run_id}/refresh", response_model=RunDetail)
+def refresh_run(run_id: int, ctx: Ctx) -> RunDetail:
+    """Add drafts for active tenancies with no (non-void) invoice for the run period."""
+    run = _get_run(ctx, run_id)
+    runs.refresh_run(ctx.db, run, actor_user_id=ctx.user.id)
+    return _run_detail(ctx, run)
+
+
 @router.post("/billing-runs/{run_id}/issue", response_model=RunDetail)
 def issue_run(run_id: int, ctx: Ctx, sender: Sender) -> RunDetail:
     run = _get_run(ctx, run_id)
@@ -218,7 +246,7 @@ def issue_run(run_id: int, ctx: Ctx, sender: Sender) -> RunDetail:
 # ---------------------------------------------------------------- invoices
 
 @router.get("/invoices", response_model=list[InvoiceRow])
-def list_invoices(ctx: Ctx, status: str | None = None, period: date | None = None,
+def list_invoices(ctx: Ctx, status: InvoiceStatus | None = None, period: date | None = None,
                   property_id: int | None = None, q: str | None = None) -> list[InvoiceRow]:
     stmt = _rows_stmt()
     if status:
@@ -244,7 +272,7 @@ def get_invoice(invoice_id: int, ctx: Ctx) -> InvoiceDetail:
 @router.get("/invoices/{invoice_id}/pdf")
 def invoice_pdf(invoice_id: int, ctx: Ctx) -> Response:
     data = _detail(ctx, invoice_id)
-    name = data["number"] or f"draft-{data['id']}"
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", data["number"] or f"draft-{data['id']}")
     return Response(render_invoice_pdf(data), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
 
@@ -266,9 +294,11 @@ def add_line(invoice_id: int, body: LineIn, ctx: Ctx) -> LineOut:
         if body.quantity is None or body.rate is None:
             raise DomainError(422, "amount_required")
         amount = body.quantity * body.rate
+    amount = money(amount)
+    _check_amount(body.category, amount)
     ln = InvoiceLine(company_id=ctx.company_id, invoice_id=inv.id, category=body.category,
                      description=body.description, quantity=body.quantity, rate=body.rate,
-                     amount=money(amount))
+                     amount=amount, meta={"manual": True})
     ctx.db.add(ln)
     ctx.db.flush()
     _audit(ctx, "invoice.line_added", "invoice_line", ln.id, _line_json(ln))
@@ -290,9 +320,10 @@ def update_line(line_id: int, body: LinePatch, ctx: Ctx) -> LineOut:
     elif ("quantity" in changes or "rate" in changes) and ln.quantity is not None \
             and ln.rate is not None:
         ln.amount = money(ln.quantity * ln.rate)
-    if ln.meta and "flags" in ln.meta:  # staff have reviewed the line
-        ln.meta = {k: v for k, v in ln.meta.items() if k != "flags"}
-        flag_modified(ln, "meta")
+    _check_amount(ln.category, ln.amount)
+    # Staff reviewed the line: flags cleared, and saving readings no longer recomputes it.
+    ln.meta = {**{k: v for k, v in (ln.meta or {}).items() if k != "flags"}, "manual": True}
+    flag_modified(ln, "meta")
     ctx.db.flush()
     _audit(ctx, "invoice.line_updated", "invoice_line", ln.id,
            {"from": before, "to": _line_json(ln)})

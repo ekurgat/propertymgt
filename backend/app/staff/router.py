@@ -12,7 +12,7 @@ from app.auth.router import MeOut, start_session
 from app.auth.tokens import hash_token, new_opaque_token
 from app.config import get_settings
 from app.db import set_context
-from app.emailer import EmailSender, get_email_sender
+from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.models import Invitation, Membership, Tenant, User
 
@@ -22,7 +22,7 @@ public_router = APIRouter(prefix="/api/invitations", tags=["invitations"])
 INVITE_TTL = timedelta(days=7)
 AnyStaff = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
 AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
-Sender = Annotated[EmailSender, Depends(get_email_sender)]
+Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 
 class InviteIn(BaseModel):

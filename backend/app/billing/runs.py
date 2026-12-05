@@ -5,8 +5,9 @@ Kept out of the router so a scheduled billing-day job can call the same function
 
 import calendar
 from datetime import UTC, date, datetime
+from decimal import Decimal
 
-from sqlalchemy import exists, select
+from sqlalchemy import exists, func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
@@ -21,6 +22,7 @@ from app.models import (
     BillingRun,
     Company,
     Invoice,
+    InvoiceLine,
     MeterReading,
     Property,
     Tenancy,
@@ -42,7 +44,17 @@ def due_date(period: date, due_day: int) -> date:
     return period.replace(day=min(due_day, dim))
 
 
-def water_line(db: Session, tenancy: Tenancy, *, rate, today: date) -> LineSpec | None:
+def water_rate(db: Session, tenancy: Tenancy) -> Decimal:
+    """Property override, else the company default."""
+    prop = db.scalar(select(Property).join(Unit, Unit.property_id == Property.id)
+                     .where(Unit.id == tenancy.unit_id))
+    if prop.water_rate_override is not None:
+        return prop.water_rate_override
+    return db.get(Company, tenancy.company_id).water_rate
+
+
+def water_line(db: Session, tenancy: Tenancy, *, rate, today: date,
+               exclude_invoice_id: int | None = None) -> LineSpec | None:
     """The water line of a monthly invoice, or None when the unit has no meter readings.
 
     current  = the unit's latest reading dated on or before `today`;
@@ -52,7 +64,8 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date) -> LineSpec 
     - no_reading: no reading newer than the previous one;
     - no_previous_reading: nothing to measure from (current becomes the baseline);
     - lower_than_previous: current < previous (e.g. replaced meter; staff adjust the line).
-    `meta.reading_id` references current, which marks it billed.
+    `meta.reading_id` references current, which marks it billed once issued.
+    `exclude_invoice_id`: the draft being recomputed (its own line is not "last billed").
     """
     has_readings = db.scalar(
         select(exists().where(MeterReading.unit_id == tenancy.unit_id))
@@ -64,7 +77,7 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date) -> LineSpec 
         .where(MeterReading.unit_id == tenancy.unit_id, MeterReading.reading_date <= today)
         .order_by(MeterReading.reading_date.desc())
     ).first()
-    base = last_billed_reading(db, tenancy)
+    base = last_billed_reading(db, tenancy, exclude_invoice_id)
     if curr is None or (base is not None and curr.reading_date <= base.on):
         meta = {"flags": ["no_reading"]}
         if base is not None:
@@ -108,41 +121,29 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date) -> LineSpec 
         money(qty * rate), quantity=qty, rate=rate, meta=meta)
 
 
-def create_run(db: Session, *, company_id: int, period: date,
-               actor_user_id: int | None) -> BillingRun:
-    """Create a draft run for `period` (1st of a month) with one draft monthly invoice per
-    active tenancy that started before the period and has no (non-void) invoice for it yet.
-    Lines: rent, each recurring charge, water. 409 run_exists."""
-    if period.day != 1:
-        raise DomainError(422, "invalid_period")
-    if db.scalar(select(BillingRun.id).where(BillingRun.period == period)) is not None:
-        raise DomainError(409, "run_exists")
-    run = BillingRun(company_id=company_id, period=period, status="draft",
-                     created_by=actor_user_id)
-    db.add(run)
-    try:
-        with db.begin_nested():
-            db.flush()
-    except IntegrityError as e:  # concurrent creation of the same period
-        raise DomainError(409, "run_exists") from e
-
-    company = db.get(Company, company_id)
+def _add_drafts(db: Session, run: BillingRun) -> int:
+    """One draft monthly invoice per active tenancy that started before the run period and has
+    no non-void invoice for it. Lines: rent, water, each recurring charge. Locks those
+    tenancies first (ascending id) so concurrent reading saves serialise with this."""
+    period = run.period
+    company = db.get(Company, run.company_id)
     today = clock.today()
     label = period.strftime("%B %Y")
     has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.period == period,
                                  Invoice.status != "void")
-    rows = db.execute(
-        select(Tenancy, Property)
-        .join(Unit, Unit.id == Tenancy.unit_id)
-        .join(Property, Property.id == Unit.property_id)
-        .where(Tenancy.status == "active", Tenancy.start_date < period, ~has_invoice)
-        .order_by(Tenancy.id)
+    ids = db.scalars(
+        select(Tenancy.id).where(Tenancy.status == "active", Tenancy.start_date < period,
+                                 ~has_invoice).order_by(Tenancy.id)
     ).all()
-    for tenancy, prop in rows:
-        rate = (prop.water_rate_override if prop.water_rate_override is not None
-                else company.water_rate)
+    service.lock_tenancies(db, list(ids))
+    # re-check under the locks (a tenancy may have ended or been invoiced meanwhile)
+    tenancies = db.scalars(
+        select(Tenancy).where(Tenancy.id.in_(ids), Tenancy.status == "active", ~has_invoice)
+        .order_by(Tenancy.id).execution_options(populate_existing=True)
+    ).all() if ids else []
+    for tenancy in tenancies:
         lines = [LineSpec("rent", f"Rent {label}", tenancy.monthly_rent)]
-        water = water_line(db, tenancy, rate=rate, today=today)
+        water = water_line(db, tenancy, rate=water_rate(db, tenancy), today=today)
         if water is not None:
             lines.append(water)
         for c in db.scalars(select(TenancyCharge).where(TenancyCharge.tenancy_id == tenancy.id)
@@ -151,17 +152,81 @@ def create_run(db: Session, *, company_id: int, period: date,
         service.create_invoice(db, tenancy, kind="monthly", period=period, lines=lines,
                                due_on=due_date(period, company.due_day),
                                billing_run_id=run.id)
+    return len(tenancies)
+
+
+def create_run(db: Session, *, company_id: int, period: date,
+               actor_user_id: int | None) -> BillingRun:
+    """Create a draft run for `period` (1st of a month, after every existing run's period)
+    with its draft invoices (`_add_drafts`). 422 invalid_period / period_not_after_last_run,
+    409 run_exists."""
+    if period.day != 1:
+        raise DomainError(422, "invalid_period")
+    if db.scalar(select(BillingRun.id).where(BillingRun.period == period)) is not None:
+        raise DomainError(409, "run_exists")
+    last = db.scalar(select(func.max(BillingRun.period)))
+    if last is not None and period <= last:
+        raise DomainError(422, "period_not_after_last_run")
+    run = BillingRun(company_id=company_id, period=period, status="draft",
+                     created_by=actor_user_id)
+    db.add(run)
+    try:
+        with db.begin_nested():
+            db.flush()
+    except IntegrityError as e:  # concurrent creation of the same period
+        raise DomainError(409, "run_exists") from e
+    n = _add_drafts(db, run)
     write_audit(db, company_id=company_id, actor_user_id=actor_user_id,
                 action="billing_run.created", entity_type="billing_run", entity_id=run.id,
-                data={"period": period.isoformat(), "invoices": len(rows)})
+                data={"period": period.isoformat(), "invoices": n})
     return run
+
+
+def refresh_run(db: Session, run: BillingRun, *, actor_user_id: int | None) -> int:
+    """Add drafts for tenancies that now lack a (non-void) invoice for the run period: tenants
+    enrolled after generation, or whose invoice was voided. An issued run that gains drafts
+    goes back to 'draft' until they are issued. Returns the number of drafts added."""
+    db.refresh(run, with_for_update=True)
+    n = _add_drafts(db, run)
+    if n and run.status == "issued":
+        run.status = "draft"
+    db.flush()
+    write_audit(db, company_id=run.company_id, actor_user_id=actor_user_id,
+                action="billing_run.refreshed", entity_type="billing_run", entity_id=run.id,
+                data={"period": run.period.isoformat(), "invoices_added": n})
+    return n
+
+
+def refresh_draft_water(db: Session, unit_id: int) -> None:
+    """Recompute the water line of draft invoices of the unit's active tenancy (after a reading
+    was saved). Lines staff edited (`meta.manual`) are left alone."""
+    rows = db.execute(
+        select(InvoiceLine, Invoice, Tenancy)
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+        .join(Tenancy, Tenancy.id == Invoice.tenancy_id)
+        .where(Tenancy.unit_id == unit_id, Tenancy.status == "active",
+               Invoice.status == "draft", InvoiceLine.category == "water")
+        .order_by(Invoice.id)
+    ).all()
+    today = clock.today()
+    for ln, inv, tenancy in rows:
+        if (ln.meta or {}).get("manual"):
+            continue
+        spec = water_line(db, tenancy, rate=water_rate(db, tenancy), today=today,
+                          exclude_invoice_id=inv.id)
+        if spec is None:
+            continue
+        ln.description, ln.quantity, ln.rate = spec.description, spec.quantity, spec.rate
+        ln.amount, ln.meta = money(spec.amount), spec.meta
+    db.flush()
 
 
 def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
               sender: EmailSender) -> list[Invoice]:
     """Issue every draft invoice of the run (service.issue_invoice), mark the run issued, and
     email each tenant that has an email. Locks the run, then all its tenancies in id order
-    (the service's lock order), before issuing anything. 409 run_issued."""
+    (the service's lock order), before issuing anything. Drafts whose tenancy is no longer
+    active are voided ('tenancy ended') instead. 409 run_issued."""
     db.refresh(run, with_for_update=True)
     if run.status != "draft":
         raise DomainError(409, "run_issued")
@@ -170,15 +235,23 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
         .order_by(Invoice.tenancy_id, Invoice.id)
     ).all()
     service.lock_tenancies(db, sorted({i.tenancy_id for i in drafts}))
+    issued, voided = [], []
     for inv in drafts:
+        tenancy = db.get(Tenancy, inv.tenancy_id, populate_existing=True)
+        if tenancy.status != "active":
+            service.void_draft(db, inv, reason="tenancy ended", actor_user_id=actor_user_id)
+            voided.append(inv.id)
+            continue
         service.issue_invoice(db, inv, actor_user_id=actor_user_id)
+        issued.append(inv)
     run.status, run.issued_at, run.issued_by = "issued", datetime.now(UTC), actor_user_id
     db.flush()
     write_audit(db, company_id=run.company_id, actor_user_id=actor_user_id,
                 action="billing_run.issued", entity_type="billing_run", entity_id=run.id,
-                data={"period": run.period.isoformat(), "invoice_ids": [i.id for i in drafts]})
-    _notify(db, run, drafts, sender)
-    return list(drafts)
+                data={"period": run.period.isoformat(), "invoice_ids": [i.id for i in issued],
+                      "voided_invoice_ids": voided})
+    _notify(db, run, issued, sender)
+    return issued
 
 
 def _notify(db: Session, run: BillingRun, invoices: list[Invoice], sender: EmailSender) -> None:

@@ -2,7 +2,9 @@ import logging
 import smtplib
 from dataclasses import dataclass, field
 from email.message import EmailMessage
-from typing import Protocol
+from typing import Annotated, Protocol
+
+from fastapi import BackgroundTasks, Depends
 
 from app.config import get_settings
 
@@ -62,3 +64,21 @@ def get_email_sender() -> EmailSender:
         return SmtpEmailSender(s.smtp_host or "localhost", s.smtp_port or 25, s.smtp_user,
                                s.smtp_password, s.smtp_from or "no-reply@tenms.local")
     return _console
+
+
+class AfterResponseSender:
+    """Queues each email as a FastAPI background task. Background tasks run after the response
+    is sent, i.e. after the request transaction has committed (the DB session dependency is
+    function-scoped), so a rolled-back request never sends its emails."""
+
+    def __init__(self, sender: EmailSender, tasks: BackgroundTasks) -> None:
+        self.sender, self.tasks = sender, tasks
+
+    def send(self, to: str, subject: str, body: str) -> None:
+        self.tasks.add_task(self.sender.send, to, subject, body)
+
+
+def get_after_commit_sender(
+    tasks: BackgroundTasks, sender: Annotated[EmailSender, Depends(get_email_sender)]
+) -> EmailSender:
+    return AfterResponseSender(sender, tasks)

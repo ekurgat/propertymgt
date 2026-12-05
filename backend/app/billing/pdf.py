@@ -41,7 +41,8 @@ def _day(d: date | None) -> str:
 
 
 def _charge_rows(data: dict[str, Any]) -> list[tuple[str, Decimal]]:
-    rows = [("Balance B/F", data["balance_bf"])]
+    bf_label = "Balance B/F (provisional)" if data.get("bf_provisional") else "Balance B/F"
+    rows = [(bf_label, data["balance_bf"])]
     by_cat: dict[str, list[dict]] = {}
     for ln in data["lines"]:
         by_cat.setdefault(ln["category"], []).append(ln)
@@ -218,6 +219,10 @@ class _Doc:
         number = self.data["number"]
         if not number:
             return
+        if y < 140:  # would run into the footer
+            self.c.showPage()
+            self.background()
+            y = H - 60
         bc = code128.Code128(number, barHeight=34, barWidth=1.1, humanReadable=False)
         bc.drawOn(self.c, (W - bc.width) / 2, y - 34)
         self.text(W / 2, y - 46, number, size=7, colour=INK, align="center")

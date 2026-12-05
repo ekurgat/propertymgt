@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.audit import write_audit
 from app.errors import DomainError
-from app.models import AuditLog, Invoice, InvoiceLine, LedgerEntry, Payment, Tenancy
+from app.models import Invoice, InvoiceLine, LedgerEntry, Payment, Tenancy
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -219,8 +219,9 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
     2. balance_bf = tenancy balance *before* posting this invoice;
     3. assign the next invoice number;
     4. post one `charge` ledger entry per line (category = line category, invoice_id set);
-    5. status 'open' (billed_on defaults to today), previous 'open' invoice(s) → 'closed';
-    6. audit `invoice.issued` (data includes `closed_invoice_ids`, used by void to re-open).
+    5. status 'open' (billed_on defaults to today), previous 'open' invoice(s) → 'closed' with
+       `closed_by_invoice_id` = this invoice (void re-opens them);
+    6. audit `invoice.issued` (data includes `closed_invoice_ids`).
 
     Raises DomainError(409, 'invoice_not_draft') if the invoice is not a draft.
     """
@@ -254,7 +255,7 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
             update(Invoice)
             .where(Invoice.tenancy_id == invoice.tenancy_id, Invoice.status == "open",
                    Invoice.id != invoice.id)
-            .values(status="closed")
+            .values(status="closed", closed_by_invoice_id=invoice.id)
             .returning(Invoice.id)
         )
     )
@@ -352,9 +353,10 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
     """Void an open invoice that has no matched payments (spec §8 "Void").
 
     Posts one reversing `adjustment` entry per line (−amount, category 'void', invoice_id set),
-    sets status 'void' + reason, and re-opens the invoice(s) this one closed when it was issued
-    (from its `invoice.issued` audit row) if they are still closed. Audits `invoice.voided`.
-    409 invoice_not_open / invoice_has_payments.
+    sets status 'void' + reason, and re-opens the invoice(s) this one closed
+    (`closed_by_invoice_id`) if they are still closed. Audits `invoice.voided`.
+    409 invoice_not_open / invoice_has_payments / tenancy_has_draft (a draft of the same
+    tenancy may already bill from this invoice's water reading; void or issue it first).
     """
     lock_tenancies(db, [invoice.tenancy_id])
     db.refresh(invoice, with_for_update=True)
@@ -366,6 +368,12 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
     )
     if has_payments is not None:
         raise DomainError(409, "invoice_has_payments")
+    has_draft = db.scalar(
+        select(Invoice.id).where(Invoice.tenancy_id == invoice.tenancy_id,
+                                 Invoice.status == "draft").limit(1)
+    )
+    if has_draft is not None:
+        raise DomainError(409, "tenancy_has_draft")
     today = clock.today()
     lines = db.scalars(
         select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
@@ -377,20 +385,12 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
             description=f"Void {invoice.number}: {ln.description}", invoice_id=invoice.id,
             created_by=actor_user_id,
         ))
-    issued = db.scalars(
-        select(AuditLog.data).where(AuditLog.action == "invoice.issued",
-                                    AuditLog.entity_type == "invoice",
-                                    AuditLog.entity_id == invoice.id)
-        .order_by(AuditLog.id.desc()).limit(1)
-    ).first()
-    closed_ids = (issued or {}).get("closed_invoice_ids") or []
     reopened = list(db.scalars(
         update(Invoice)
-        .where(Invoice.id.in_(closed_ids), Invoice.tenancy_id == invoice.tenancy_id,
-               Invoice.status == "closed")
-        .values(status="open")
+        .where(Invoice.closed_by_invoice_id == invoice.id, Invoice.status == "closed")
+        .values(status="open", closed_by_invoice_id=None)
         .returning(Invoice.id)
-    )) if closed_ids else []
+    ))
     invoice.status, invoice.void_reason = "void", reason
     db.flush()
     write_audit(
@@ -400,3 +400,17 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
               "reversed": str(money(sum((ln.amount for ln in lines), ZERO)))},
     )
     return invoice
+
+
+def void_draft(db: Session, invoice: Invoice, *, reason: str, actor_user_id: int | None) -> None:
+    """Void a draft (never posted, so no ledger entries); e.g. its tenancy has ended."""
+    db.refresh(invoice, with_for_update=True)
+    if invoice.status != "draft":
+        raise DomainError(409, "invoice_not_draft")
+    invoice.status, invoice.void_reason = "void", reason
+    db.flush()
+    write_audit(
+        db, company_id=invoice.company_id, actor_user_id=actor_user_id,
+        action="invoice.voided", entity_type="invoice", entity_id=invoice.id,
+        data={"number": None, "reason": reason, "draft": True},
+    )
