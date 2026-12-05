@@ -86,7 +86,8 @@ def test_enrol_prorated_move_in_invoice(client, owner_engine):
         inv = c.execute(text("select kind, status, period, billed_on, due_on, balance_bf::text "
                              "from invoices where id = :i"), {"i": out["invoice_id"]}).one()
         reading = c.execute(text("select reading_date, value::text from meter_readings")).one()
-    assert tuple(inv) == ("move_in", "open", date(2026, 11, 1), TODAY, date(2026, 11, 16),
+    # due a week after it is billed (never before the move-in date)
+    assert tuple(inv) == ("move_in", "open", date(2026, 11, 1), TODAY, date(2026, 11, 23),
                           "0.00")
     assert tuple(reading) == (date(2026, 11, 16), "100.00")
 
@@ -221,7 +222,9 @@ def test_end_tenancy_final_invoice_and_deposit_application(client, owner_engine)
     assert r.status_code == 200, r.text
     end = r.json()
     lines = _lines(owner_engine, end["final_invoice_id"])
-    assert [(c, a) for c, a, _ in lines] == [("water", "1800.00")]  # 10 m³ × 180
+    # 10 m³ × 180, and the whole deposit held credited on the invoice itself
+    assert [(c, a, d) for c, a, d in lines][1:] == [("deposit", "-19000.00", "Deposit applied")]
+    assert [(c, a) for c, a, _ in lines] == [("water", "1800.00"), ("deposit", "-19000.00")]
     # balance before deposit: 8500 + 1800 = 10300; the whole deposit held (19000) is
     # credited, leaving a tenant credit of 8700
     assert end["deposit_applied"] == "19000.00"
@@ -234,9 +237,12 @@ def test_end_tenancy_final_invoice_and_deposit_application(client, owner_engine)
     assert invs["final"]["status"] == "open"
     assert invs["final"]["balance_bf"] == "8500.00"
     assert invs["final"]["number"] == "INV1002KE"
+    # the invoice's due amount is the ledger balance (no separate application entry)
+    assert invs["final"]["balance_due"] == "-8700.00"
     ledger = client.get(f"/api/tenancies/{tid}/ledger").json()
-    assert (ledger[-1]["entry_type"], ledger[-1]["category"], ledger[-1]["amount"]) == (
-        "adjustment", "deposit_applied", "-19000.00")
+    assert [(e["entry_type"], e["category"], e["amount"]) for e in ledger[-2:]] == [
+        ("charge", "water", "1800.00"), ("charge", "deposit", "-19000.00")]
+    assert not [e for e in ledger if e["category"] == "deposit_applied"]
     readings = client.get(f"/api/tenancies/{tid}/readings").json()
     assert [(x["reading_date"], x["value"]) for x in readings] == [
         ("2026-11-16", "100.00"), ("2026-11-30", "110.00")]
@@ -501,7 +507,110 @@ def test_other_company_ids_are_404(client, owner_engine):
                        json={"end_date": "2026-11-30"}).status_code == 404
     assert client.post(f"/api/tenancies/{tid}/refund",
                        json={"amount": "1", "reason": "x"}).status_code == 404
+    assert client.post(f"/api/tenancies/{tid}/apply-deposit", json={}).status_code == 404
     assert client.get("/api/tenants?status=all").json() == []
     # company B's own allocation starts at its own A1001 / INV1001KE
     b = _enrol(client, uid_b).json()
     assert (b["account_number"], b["invoice_number"]) == ("A1001", "INV1001KE")
+
+
+def test_refund_is_capped_at_the_credit(client, owner_engine):
+    """A refund pays back a credit; more than the credit would invent arrears."""
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid, deposit_amount="0").json()["tenancy_id"]
+    _pay(owner_engine, co, tid, 11000)  # 9500 charged → credit 1500
+    r = client.post(f"/api/tenancies/{tid}/refund", json={"amount": "1500.01", "reason": "x"})
+    assert (r.status_code, r.json()) == (409, {"detail": "refund_exceeds_credit"})
+    assert client.post(f"/api/tenancies/{tid}/refund",
+                       json={"amount": "1000", "reason": "x"}).status_code == 201
+    r = client.post(f"/api/tenancies/{tid}/refund", json={"amount": "600", "reason": "x"})
+    assert (r.status_code, r.json()) == (409, {"detail": "refund_exceeds_credit"})
+    # owing (no credit): nothing can be refunded
+    tid2 = _enrol(client, _second_unit(client), email="b@x.com").json()["tenancy_id"]
+    r = client.post(f"/api/tenancies/{tid2}/refund", json={"amount": "1", "reason": "x"})
+    assert (r.status_code, r.json()) == (409, {"detail": "refund_exceeds_credit"})
+
+
+def _second_unit(client) -> int:
+    pid = client.get("/api/properties").json()[0]["id"]
+    return client.post(f"/api/properties/{pid}/units", json={
+        "label": "509", "unit_type": "two_bedroom", "default_rent": "19000"}).json()["id"]
+
+
+def test_deposit_not_applied_at_move_out_can_be_applied_then_refunded(client, owner_engine):
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]  # 19000 deposit + 9500 rent
+    _pay(owner_engine, co, tid, 28500)  # all paid: balance 0, deposit held 19000
+    end = client.post(f"/api/tenancies/{tid}/end", json={"end_date": "2026-11-30"}).json()
+    assert (end["tenancy"]["balance"], end["tenancy"]["deposit_held"]) == ("0.00", "19000.00")
+    # refunding the deposit directly would create arrears: refused
+    r = client.post(f"/api/tenancies/{tid}/refund", json={"amount": "19000", "reason": "x"})
+    assert (r.status_code, r.json()) == (409, {"detail": "refund_exceeds_credit"})
+    # more than held is refused; part, then the rest by default
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={"amount": "19000.01"})
+    assert (r.status_code, r.json()) == (409, {"detail": "deposit_exceeds_held"})
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={"amount": "4000"})
+    assert r.status_code == 201, r.text
+    assert (r.json()["entry_type"], r.json()["category"], r.json()["amount"],
+            r.json()["balance"]) == ("adjustment", "deposit_applied", "-4000.00", "-4000.00")
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={})
+    assert r.status_code == 201, r.text
+    assert (r.json()["amount"], r.json()["balance"]) == ("-15000.00", "-19000.00")
+    t = client.get(f"/api/tenants/{end['tenancy']['tenant_id']}").json()["tenancies"][0]
+    assert (t["balance"], t["deposit_held"]) == ("-19000.00", "0.00")
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={})
+    assert (r.status_code, r.json()) == (409, {"detail": "no_deposit_held"})
+    r = client.post(f"/api/tenancies/{tid}/refund",
+                    json={"amount": "19000", "reason": "Deposit returned"})
+    assert r.status_code == 201, r.text
+    assert r.json()["balance"] == "0.00"
+    with owner_engine.begin() as c:
+        audited = c.execute(text(
+            "select data->>'amount' from audit_log where action = 'tenancy.deposit_applied' "
+            "order by id")).scalars().all()
+    assert audited == ["4000.00", "15000.00"]
+
+
+def test_apply_deposit_on_active_tenancy(client, owner_engine):
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={})
+    assert (r.status_code, r.json()) == (409, {"detail": "no_deposit_held"})  # unpaid
+    _pay(owner_engine, co, tid, 28500)
+    r = client.post(f"/api/tenancies/{tid}/apply-deposit", json={"amount": "5000"})
+    assert r.status_code == 201, r.text
+    assert r.json()["balance"] == "-5000.00"
+
+
+def test_final_reading_of_imported_tenancy_uses_latest_unit_reading(client, owner_engine):
+    """No billed water and no reading on/before the start (imported, last reading dated
+    later): the final water is measured from the unit's latest reading."""
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid, start_date="2026-11-01", deposit_amount="0").json()["tenancy_id"]
+    with owner_engine.begin() as c:  # like an import: reading dated after the start
+        c.execute(text("insert into meter_readings (company_id, unit_id, reading_date, value) "
+                       "values (:c, :u, '2026-11-10', 120)"), {"c": co, "u": uid})
+    r = client.post(f"/api/tenancies/{tid}/end",
+                    json={"end_date": "2026-11-30", "final_reading": "125"})
+    assert r.status_code == 200, r.text
+    water = _lines(owner_engine, r.json()["final_invoice_id"])
+    assert [(c, a) for c, a, _ in water] == [("water", "900.00")]  # 5 m³ × 180
+
+
+def test_deposit_line_of_final_invoice_counts_as_applied(client, owner_engine):
+    """deposit_held: a partly paid deposit (min(charged, paid)) applied at move-out by the
+    final invoice's negative 'deposit' line is gone; voiding that invoice restores it."""
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]  # 19000 deposit + 9500 rent
+    _pay(owner_engine, co, tid, 5000)
+    end = client.post(f"/api/tenancies/{tid}/end",
+                      json={"end_date": "2026-11-30", "apply_deposit": True}).json()
+    assert end["deposit_applied"] == "5000.00"
+    assert (end["tenancy"]["balance"], end["tenancy"]["deposit_held"]) == ("18500.00", "0.00")
+    inv = client.get(f"/api/invoices/{end['final_invoice_id']}").json()
+    assert [(ln["category"], ln["amount"]) for ln in inv["lines"]] == [("deposit", "-5000.00")]
+    assert inv["balance_due"] == "18500.00"  # = the ledger balance
+    r = client.post(f"/api/invoices/{end['final_invoice_id']}/void", json={"reason": "redo"})
+    assert r.status_code == 200, r.text
+    t = client.get(f"/api/tenants/{end['tenancy']['tenant_id']}").json()["tenancies"][0]
+    assert (t["balance"], t["deposit_held"]) == ("23500.00", "5000.00")

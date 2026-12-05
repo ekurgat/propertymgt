@@ -26,6 +26,7 @@ const run: BillingRunDetail = {
     invoice(21, 'A2', 'Mary Wanjiru', [line(3, 'rent', 'Rent January 2027', '21500.50')], '21500.50'),
   ],
   flag_count: 1,
+  missing_count: 0,
 }
 
 beforeEach(() => {
@@ -48,6 +49,21 @@ const renderRun = () =>
   )
 
 describe('BillingRunPage', () => {
+  it('asks for a refresh when tenancies are missing from the run', async () => {
+    const user = userEvent.setup()
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return { ...run, missing_count: 2 }
+      if (path === '/billing-runs') return [run]
+      if (path === '/billing-runs/3/refresh') return run
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    expect(await screen.findByText('2 tenancies are not in this run yet')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Refresh run' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs/3/refresh', { method: 'POST' }))
+    await waitFor(() => expect(screen.queryByText('2 tenancies are not in this run yet')).not.toBeInTheDocument())
+  })
+
   it('shows totals and flags, and issues after confirmation', async () => {
     const user = userEvent.setup()
     renderRun()

@@ -36,6 +36,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("PATCH", "/api/tenancies/{tenancy_id}", {"monthly_rent": "1"}),
     ("POST", "/api/tenancies/{tenancy_id}/end", {"end_date": "2026-12-31", "apply_deposit": True}),
     ("POST", "/api/tenancies/{tenancy_id}/refund", {"amount": "1", "reason": "x"}),
+    ("POST", "/api/tenancies/{tenancy_id}/apply-deposit", {}),
     ("GET", "/api/tenancies/{tenancy_id}/ledger", None),
     ("GET", "/api/tenancies/{tenancy_id}/invoices", None),
     ("GET", "/api/tenancies/{tenancy_id}/payments", None),

@@ -1,7 +1,7 @@
 import { Button, Group, Modal, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
-import { IconCash, IconDoorExit, IconMailForward } from '@tabler/icons-react'
+import { IconCash, IconDoorExit, IconMailForward, IconReceiptRefund } from '@tabler/icons-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
@@ -169,11 +169,17 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
 
 function RefundModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened: boolean; onClose: () => void }) {
   const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
-  const credit = toCents(tenancy.balance) < 0 ? fromCents(-toCents(tenancy.balance)) : ''
+  const creditCents = Math.max(0, -toCents(tenancy.balance))
+  const credit = creditCents > 0 ? fromCents(creditCents) : ''
   const form = useForm({
     initialValues: { amount: credit, reason: '' },
     validate: {
-      amount: (v) => (toMoneyString(v) && toCents(v) > 0 ? null : 'Enter an amount greater than zero'),
+      amount: (v) =>
+        !toMoneyString(v) || toCents(v) <= 0
+          ? 'Enter an amount greater than zero'
+          : toCents(v) > creditCents
+            ? `A refund can be at most the credit of ${formatKsh(fromCents(creditCents))}`
+            : null,
       reason: (v) => (v.trim() ? null : 'Say why the money was paid back'),
     },
   })
@@ -196,11 +202,10 @@ function RefundModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened
       <form onSubmit={form.onSubmit((v) => refund.mutate(v))}>
         <Stack gap="md">
           <Text size="sm">
-            Money paid back to the tenant. It raises the balance, so it clears a credit. Current balance:{' '}
-            <Money value={tenancy.balance} kind="balance" fw={600} />.
+            Money paid back to the tenant out of their credit of <Money value={credit || '0.00'} fw={600} />. To return a deposit, apply it to the balance first.
           </Text>
           <TextInput label="Amount" required inputMode="decimal" leftSection={KSH} leftSectionWidth={44} data-autofocus {...form.getInputProps('amount')} />
-          <TextInput label="Reason" required placeholder="Deposit balance refunded by M-Pesa" {...form.getInputProps('reason')} />
+          <TextInput label="Reason" required placeholder="Credit returned by M-Pesa" {...form.getInputProps('reason')} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel
@@ -215,9 +220,59 @@ function RefundModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened
   )
 }
 
+function ApplyDepositModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened: boolean; onClose: () => void }) {
+  const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
+  const heldCents = toCents(tenancy.deposit_held)
+  const form = useForm({
+    initialValues: { amount: tenancy.deposit_held },
+    validate: {
+      amount: (v) =>
+        !toMoneyString(v) || toCents(v) <= 0
+          ? 'Enter an amount greater than zero'
+          : toCents(v) > heldCents
+            ? `At most the ${formatKsh(tenancy.deposit_held)} deposit held`
+            : null,
+    },
+  })
+  const { setValues } = form
+  useEffect(() => {
+    if (opened) setValues({ amount: tenancy.deposit_held })
+  }, [opened, tenancy.deposit_held, setValues])
+  const apply = useMutation({
+    mutationFn: (v: typeof form.values) => api(`/tenancies/${tenancy.id}/apply-deposit`, { method: 'POST', json: { amount: toMoneyString(v.amount) } }),
+    onSuccess: () => {
+      invalidate()
+      notifyOk('Deposit applied to the balance')
+      onClose()
+    },
+    onError: notifyError,
+  })
+  return (
+    <Modal opened={opened} onClose={onClose} title="Apply deposit">
+      <form onSubmit={form.onSubmit((v) => apply.mutate(v))}>
+        <Stack gap="md">
+          <Text size="sm">
+            Credits the deposit held (<Money value={tenancy.deposit_held} fw={600} />) to the balance. Any amount beyond what the tenant owes becomes a credit you can refund.
+          </Text>
+          <TextInput label="Amount" required inputMode="decimal" leftSection={KSH} leftSectionWidth={44} data-autofocus {...form.getInputProps('amount')} />
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={apply.isPending}>
+              Apply deposit
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
 export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy: TenancyOut }) {
   const [ending, setEnding] = useState(false)
   const [refunding, setRefunding] = useState(false)
+  const [applying, setApplying] = useState(false)
   const invite = useMutation({
     mutationFn: () => api(`/tenants/${tenant.id}/invite`, { method: 'POST' }),
     onSuccess: () => notifyOk(`Invitation sent to ${tenant.email}`),
@@ -238,9 +293,16 @@ export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy:
                 Invite to portal
               </Button>
             )}
-            <Button variant="default" size="xs" leftSection={<IconCash size={14} stroke={2} />} onClick={() => setRefunding(true)}>
-              Refund
-            </Button>
+            {toCents(tenancy.deposit_held) > 0 && (
+              <Button variant="default" size="xs" leftSection={<IconReceiptRefund size={14} stroke={2} />} onClick={() => setApplying(true)}>
+                Apply deposit
+              </Button>
+            )}
+            {toCents(tenancy.balance) < 0 && (
+              <Button variant="default" size="xs" leftSection={<IconCash size={14} stroke={2} />} onClick={() => setRefunding(true)}>
+                Refund
+              </Button>
+            )}
             {active && (
               <Button variant="default" size="xs" leftSection={<IconDoorExit size={14} stroke={2} />} onClick={() => setEnding(true)}>
                 End tenancy
@@ -271,6 +333,7 @@ export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy:
       {active && <TermsForm tenancy={tenancy} />}
       <EndTenancyModal tenancy={tenancy} opened={ending} onClose={() => setEnding(false)} />
       <RefundModal tenancy={tenancy} opened={refunding} onClose={() => setRefunding(false)} />
+      <ApplyDepositModal tenancy={tenancy} opened={applying} onClose={() => setApplying(false)} />
     </Stack>
   )
 }

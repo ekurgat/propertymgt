@@ -191,7 +191,8 @@ def _run_detail(ctx: CompanyContext, run: BillingRun) -> RunDetail:
             pt.invoice_count += 1
             pt.charges += row.charges
     return RunDetail(**summary.model_dump(), properties=list(props.values()),
-                     invoices=invoices, flag_count=sum(1 for i in invoices if i.flags))
+                     invoices=invoices, flag_count=sum(1 for i in invoices if i.flags),
+                     missing_count=runs.missing_count(ctx.db, run))
 
 
 def _detail(ctx: CompanyContext, invoice_id: int) -> dict:

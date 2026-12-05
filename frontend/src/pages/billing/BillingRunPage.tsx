@@ -158,6 +158,23 @@ export function BillingRunPage() {
       {isLoading && <Skeleton height={88} mb="lg" />}
       {run && (
         <Stack gap="lg">
+          {run.missing_count > 0 && (
+            <Alert
+              color="orange"
+              variant="light"
+              title={run.missing_count === 1 ? '1 tenancy is not in this run yet' : `${run.missing_count} tenancies are not in this run yet`}
+            >
+              <Stack gap="xs" align="flex-start">
+                <Text size="sm">
+                  {run.missing_count === 1 ? 'A tenancy was' : 'Tenancies were'} added after this run was generated (a move-in or an import). Refresh the run to
+                  add {run.missing_count === 1 ? 'its draft' : 'their drafts'} before issuing, so nobody goes unbilled for {formatMonth(run.period)}.
+                </Text>
+                <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
+                  Refresh run
+                </Button>
+              </Stack>
+            </Alert>
+          )}
           <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard label="Status" value={<StatusBadge status={run.status} />} hint={`Generated ${formatDate(run.created_at)}`} />
             <StatCard label="Invoices" value={run.invoice_count} hint={run.status === 'draft' ? `${drafts.length} draft` : 'Void invoices excluded'} />

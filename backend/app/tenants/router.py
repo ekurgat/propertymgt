@@ -31,6 +31,7 @@ from app.models import (
 from app.readings import service as readings
 from app.staff.router import create_invitation
 from app.tenants.schemas import (
+    ApplyDepositIn,
     ChargeIn,
     ChargeOut,
     EndIn,
@@ -92,6 +93,15 @@ def _month_label(d: date) -> str:
 def _save_reading(ctx: CompanyContext, unit_id: int, on: date, value: Decimal) -> MeterReading:
     return readings.save_reading(ctx.db, company_id=ctx.company_id, user_id=ctx.user.id,
                                  unit_id=unit_id, on=on, value=value)
+
+
+def _latest_reading_by(ctx: CompanyContext, unit_id: int, on: date) -> readings.BilledPoint | None:
+    r = ctx.db.scalars(
+        select(MeterReading).where(MeterReading.unit_id == unit_id,
+                                   MeterReading.reading_date <= on)
+        .order_by(MeterReading.reading_date.desc())
+    ).first()
+    return None if r is None else readings.BilledPoint(r.value, r.reading_date)
 
 
 def _tenancy_out(ctx: CompanyContext, t: Tenancy) -> TenancyOut:
@@ -278,6 +288,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
         _save_reading(ctx, unit.id, body.start_date, body.opening_reading)
 
     company = db.get(Company, ctx.company_id)
+    today = clock.today()
     start_month = body.start_date.replace(day=1)
     # the move-in bills through the latest already-issued run month it adds (else the start)
     last_issued = db.scalar(select(func.max(BillingRun.period)).where(
@@ -285,7 +296,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
     invoice = service.create_invoice(
         db, tenancy, kind="move_in", period=start_month,
         lines=_move_in_lines(ctx, company, tenancy, body.charges),
-        billed_on=clock.today(), due_on=body.start_date,
+        billed_on=today, due_on=max(body.start_date, today + service.ISSUE_GRACE),
         covers_through=last_issued or start_month,
     )
     service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
@@ -349,10 +360,11 @@ def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: Ctx) -> TenancyOut:
 
 @router.post("/tenancies/{tenancy_id}/end", response_model=EndOut)
 def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
-    """Move-out (spec §8.4): final invoice (water from the final reading; no rent
-    pro-rating; none if it would have no lines), optional deposit application (the whole
-    deposit held is credited; any excess is a credit that /refund pays out), tenancy ended
-    (unit becomes vacant)."""
+    """Move-out (spec §8.4): final invoice (water from the final reading, measured from the
+    last billed reading, else the unit's latest reading on or before end_date; no rent
+    pro-rating; a negative 'Deposit applied' line when apply_deposit credits the whole
+    deposit held, any excess being a credit that /refund pays out; none if it would have no
+    lines), tenancy ended (unit becomes vacant)."""
     db = ctx.db
     t = _get_tenancy(ctx, tenancy_id, lock=True)
     if t.status != "active":
@@ -368,6 +380,10 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
     lines: list[LineSpec] = []
     if body.final_reading is not None:
         prev = readings.last_billed_reading(db, t)
+        if prev is None:
+            # e.g. an imported tenancy whose imported reading is dated after its start and
+            # that was never billed for water: measure from the unit's latest reading
+            prev = _latest_reading_by(ctx, t.unit_id, body.end_date)
         if prev is None:
             raise DomainError(422, "no_previous_reading")
         prev_value, prev_date = prev.value, prev.on
@@ -391,25 +407,24 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
         ))
 
     today = clock.today()
+    applied = Decimal("0.00")
+    if body.apply_deposit:
+        # Credit the whole deposit held as a negative 'deposit' line of the final invoice, so
+        # the invoice (and its PDF) shows what the ledger holds. Its charge entry is the
+        # application (`service.deposit_held` counts it as applied). Any excess over the
+        # balance leaves a credit that POST /tenancies/{id}/refund pays out.
+        applied = service.deposit_held(db, t.id)
+        if applied > 0:
+            lines.append(LineSpec("deposit", "Deposit applied", -applied))
     invoice = None
     if lines:
         invoice = service.create_invoice(db, t, kind="final",
                                          period=body.end_date.replace(day=1), lines=lines,
                                          billed_on=today, due_on=today)
         service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
-
-    applied = Decimal("0.00")
-    if body.apply_deposit:
-        # Credit the whole deposit held; any excess over the balance leaves a credit that
-        # POST /tenancies/{id}/refund pays out.
-        applied = service.deposit_held(db, t.id)
-        if applied > 0:
-            db.add(LedgerEntry(company_id=ctx.company_id, tenancy_id=t.id, entry_date=today,
-                               entry_type="adjustment", category="deposit_applied",
-                               amount=-applied, description="Deposit applied to balance",
-                               created_by=ctx.user.id))
-            db.flush()
-            _audit(ctx, "tenancy.deposit_applied", "tenancy", t.id, {"amount": str(applied)})
+    if applied > 0:
+        _audit(ctx, "tenancy.deposit_applied", "tenancy", t.id,
+               {"amount": str(applied), "invoice_id": invoice.id})
 
     t.status, t.end_date = "ended", body.end_date
     db.flush()
@@ -423,10 +438,36 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
                   final_invoice_number=invoice and invoice.number, deposit_applied=applied)
 
 
+@router.post("/tenancies/{tenancy_id}/apply-deposit", response_model=LedgerEntryOut,
+             status_code=201)
+def apply_deposit(tenancy_id: int, body: ApplyDepositIn, ctx: Ctx) -> LedgerEntryOut:
+    """Apply (part of) the deposit held to the balance, on an active or ended tenancy (e.g. a
+    deposit not applied at move-out): ledger `adjustment` −amount, category
+    'deposit_applied' (what `service.deposit_held` subtracts). Default amount: the whole
+    deposit held. 409 no_deposit_held / deposit_exceeds_held."""
+    t = _get_tenancy(ctx, tenancy_id, lock=True)
+    held = service.deposit_held(ctx.db, t.id)
+    if held <= 0:
+        raise DomainError(409, "no_deposit_held")
+    amount = held if body.amount is None else money(body.amount)
+    if amount > held:
+        raise DomainError(409, "deposit_exceeds_held")
+    e = service.post_deposit_application(ctx.db, t, amount, actor_user_id=ctx.user.id)
+    _audit(ctx, "tenancy.deposit_applied", "tenancy", t.id,
+           {"amount": str(amount), "ledger_entry_id": e.id, "deposit_held_before": str(held)})
+    return LedgerEntryOut.model_validate(
+        {**_entry_dict(e), "balance": service.tenancy_balance(ctx.db, t.id)})
+
+
 @router.post("/tenancies/{tenancy_id}/refund", response_model=LedgerEntryOut, status_code=201)
 def refund(tenancy_id: int, body: RefundIn, ctx: Ctx) -> LedgerEntryOut:
-    """Money paid back to the tenant: ledger `refund` +amount (moves a credit toward zero)."""
+    """Money paid back to the tenant: ledger `refund` +amount (moves a credit toward zero).
+    Only a credit can be refunded: amount <= −balance, else 409 refund_exceeds_credit (a
+    deposit still held is applied first: /apply-deposit)."""
     t = _get_tenancy(ctx, tenancy_id, lock=True)
+    credit = -service.tenancy_balance(ctx.db, t.id)
+    if body.amount > credit:
+        raise DomainError(409, "refund_exceeds_credit")
     e = LedgerEntry(company_id=ctx.company_id, tenancy_id=t.id, entry_date=clock.today(),
                     entry_type="refund", category="refund", amount=body.amount,
                     description=body.reason, created_by=ctx.user.id)

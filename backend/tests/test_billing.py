@@ -736,3 +736,36 @@ def test_monthly_due_on_rule():
     assert service.monthly_due_on(date(2026, 9, 6), date(2026, 10, 1)) == date(2026, 10, 8)
     assert service.monthly_due_on(date(2026, 11, 6), date(2026, 10, 30)) == date(2026, 11, 6)
     assert service.monthly_due_on(date(2026, 11, 6), date(2026, 10, 31)) == date(2026, 11, 7)
+
+
+def test_issue_refused_until_late_enrolment_is_refreshed(client, acme, sender):
+    """A tenancy enrolled while the run is a draft has no draft in it: issuing would leave it
+    unbilled for the month, so issue is refused until the run is refreshed."""
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    assert run["missing_count"] == 0
+    late = _enrol(client, u509, email="b@x.com", start_date="2026-10-27")
+    assert client.get(f"/api/billing-runs/{run['id']}").json()["missing_count"] == 1
+    r = client.post(f"/api/billing-runs/{run['id']}/issue")
+    assert (r.status_code, r.json()) == (409, {"detail": "run_needs_refresh"})
+    assert client.get(f"/api/billing-runs/{run['id']}").json()["status"] == "draft"
+    refreshed = client.post(f"/api/billing-runs/{run['id']}/refresh").json()
+    assert refreshed["missing_count"] == 0
+    r = client.post(f"/api/billing-runs/{run['id']}/issue")
+    assert r.status_code == 200, r.text
+    inv = next(i for i in r.json()["invoices"] if i["tenancy_id"] == late["tenancy_id"])
+    assert inv["status"] == "open"
+    assert ("rent", "19000.00") in [(ln["category"], ln["amount"]) for ln in inv["lines"]]
+
+
+def test_missing_count_is_zero_for_an_earlier_run(client, acme, sender):
+    _enrol(client, acme["units"][0])
+    CLOCK["today"] = date(2026, 10, 27)
+    nov = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{nov['id']}/issue")
+    CLOCK["today"] = date(2026, 11, 27)
+    client.post("/api/billing-runs", json={})
+    _enrol(client, acme["units"][1], email="b@x.com", start_date="2026-10-20")
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["missing_count"] == 0

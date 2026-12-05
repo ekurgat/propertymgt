@@ -13,7 +13,6 @@ Logging: ids and error codes/classes only; the payload holds payer names and pho
 """
 
 import logging
-import re
 from datetime import datetime, timedelta
 from decimal import Decimal
 from typing import Any
@@ -29,10 +28,10 @@ from app.errors import DomainError
 from app.models import DarajaCallback, Payment, Tenancy
 from app.payments.router import notify_payment
 from app.payments.statements import parse_amount
+from app.tenants.service import account_key_sql, normalise_account
 
 log = logging.getLogger(__name__)
 
-WHITESPACE = re.compile(r"\s+")
 
 
 def company_for_token(db: Session, token: str) -> int | None:
@@ -59,18 +58,10 @@ def _paid_at(v: Any, received_at: datetime) -> datetime | None:
     return None if paid_at > received_at + timedelta(days=1) else paid_at
 
 
-def normalise_account(v: str | None) -> str | None:
-    """Account matching key: upper case with all whitespace removed (leading, trailing and
-    internal, e.g. "a 1001 " → "A1001"). Hyphens and other characters are kept, so
-    "A-1001" only matches an account number written with the hyphen."""
-    key = WHITESPACE.sub("", v or "").upper()
-    return key or None
-
-
 def _tenancy_for_account(db: Session, key: str) -> int | None:
     """The tenancy whose account number has this key (same normalisation on both sides);
     an active tenancy wins over an ended one."""
-    col = func.upper(func.regexp_replace(Tenancy.account_number, r"\s+", "", "g"))
+    col = account_key_sql()
     return db.scalar(
         select(Tenancy.id).where(col == key)
         .order_by((Tenancy.status == "active").desc(), Tenancy.id.desc()).limit(1))

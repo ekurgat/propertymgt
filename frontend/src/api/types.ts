@@ -261,6 +261,8 @@ export interface BillingRunDetail extends BillingRunSummary {
   properties: { property_id: number; property_name: string; invoice_count: number; charges: string }[]
   invoices: BillingRunInvoice[]
   flag_count: number
+  /** Tenancies the run must bill that have no invoice in it yet; issue is refused until a refresh. */
+  missing_count: number
 }
 
 // ---------------------------------------------------------------- payments (Task 4)

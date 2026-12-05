@@ -101,6 +101,10 @@ class RefundIn(BaseModel):
     reason: Name
 
 
+class ApplyDepositIn(BaseModel):
+    amount: PositiveMoney | None = None  # default: the whole deposit held
+
+
 class EnrolOut(BaseModel):
     tenant_id: int
     tenancy_id: int

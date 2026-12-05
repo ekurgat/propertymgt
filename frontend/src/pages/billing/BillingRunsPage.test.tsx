@@ -27,7 +27,7 @@ describe('BillingRunsPage', () => {
   it('lists runs and generates a run for next month', async () => {
     const user = userEvent.setup()
     mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
-      if (path === '/billing-runs' && init?.method === 'POST') return { ...runs[0], id: 3, period: nextMonthISO(), status: 'draft', properties: [], invoices: [], flag_count: 0 }
+      if (path === '/billing-runs' && init?.method === 'POST') return { ...runs[0], id: 3, period: nextMonthISO(), status: 'draft', properties: [], invoices: [], flag_count: 0, missing_count: 0 }
       if (path === '/billing-runs') return runs
       throw new Error(`unexpected ${path}`)
     })

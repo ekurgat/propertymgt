@@ -50,6 +50,12 @@ const MESSAGES: Record<string, string> = {
   tenancy_has_draft: 'This tenancy has a draft invoice. Issue or remove it before voiding.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
   run_not_latest: 'Only the most recent billing run can be refreshed.',
+  run_needs_refresh:
+    'Some tenancies were added after this run was generated and have no invoice in it yet. Refresh the run, check the new drafts, then issue.',
+  no_deposit_held: 'No deposit is held for this tenancy.',
+  deposit_exceeds_held: 'That is more than the deposit held for this tenancy.',
+  refund_exceeds_credit:
+    "A refund can only pay back the tenant's credit. Apply the deposit to the balance first if you are returning it.",
   reading_conflict: 'Someone saved a reading for this unit and date at the same time. Try again.',
   payment_not_unmatched: 'This payment has already been assigned or reversed.',
   payment_already_reversed: 'This payment has already been reversed.',

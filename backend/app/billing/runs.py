@@ -121,6 +121,36 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date,
         money(qty * rate), quantity=qty, rate=rate, meta=meta)
 
 
+def _unbilled_conds(period: date) -> tuple:
+    """Conditions on Tenancy: active, started before `period`, and not billed through it —
+    no non-void invoice (draft included) covers it (`covers_through >= period`: its monthly
+    invoice, or a backdated move-in that included it), and an imported tenancy's opening
+    balance does not already cover it (`billed_through >= period`)."""
+    has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.status != "void",
+                                 Invoice.covers_through >= period)
+    not_billed = or_(Tenancy.billed_through.is_(None), Tenancy.billed_through < period)
+    return (Tenancy.status == "active", Tenancy.start_date < period, ~has_invoice, not_billed)
+
+
+def _unbilled_ids(db: Session, period: date) -> list[int]:
+    """Ids of the tenancies a run for `period` must bill but has no invoice for yet."""
+    return list(db.scalars(
+        select(Tenancy.id).where(*_unbilled_conds(period)).order_by(Tenancy.id)))
+
+
+def is_latest(db: Session, run: BillingRun) -> bool:
+    return run.period == db.scalar(select(func.max(BillingRun.period)))
+
+
+def missing_count(db: Session, run: BillingRun) -> int:
+    """Tenancies the run should bill but that have no invoice in it yet (enrolled or imported
+    after it was generated, or whose draft was voided): what a refresh would add. Only the
+    latest run can be refreshed, so an earlier one reports 0."""
+    if not is_latest(db, run):
+        return 0
+    return len(_unbilled_ids(db, run.period))
+
+
 def _add_drafts(db: Session, run: BillingRun) -> int:
     """One draft monthly invoice per active tenancy that started before the run period and has
     no non-void invoice covering it (`covers_through >= period`) and was not billed through it
@@ -130,21 +160,11 @@ def _add_drafts(db: Session, run: BillingRun) -> int:
     company = db.get(Company, run.company_id)
     today = clock.today()
     label = period.strftime("%B %Y")
-    # already billed through the period (its monthly invoice, or a backdated move-in that
-    # included it)
-    has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.status != "void",
-                                 Invoice.covers_through >= period)
-    # an imported tenancy whose opening balance already covers the period
-    not_billed = or_(Tenancy.billed_through.is_(None), Tenancy.billed_through < period)
-    ids = db.scalars(
-        select(Tenancy.id).where(Tenancy.status == "active", Tenancy.start_date < period,
-                                 ~has_invoice, not_billed).order_by(Tenancy.id)
-    ).all()
+    ids = _unbilled_ids(db, period)
     service.lock_tenancies(db, list(ids))
     # re-check under the locks (a tenancy may have ended or been invoiced meanwhile)
     tenancies = db.scalars(
-        select(Tenancy).where(Tenancy.id.in_(ids), Tenancy.status == "active", ~has_invoice,
-                              not_billed)
+        select(Tenancy).where(Tenancy.id.in_(ids), *_unbilled_conds(period))
         .order_by(Tenancy.id).execution_options(populate_existing=True)
     ).all() if ids else []
     for tenancy in tenancies:
@@ -194,8 +214,7 @@ def refresh_run(db: Session, run: BillingRun, *, actor_user_id: int | None) -> i
     goes back to 'draft' until they are issued. Only the latest run (by period) can be
     refreshed: 409 run_not_latest. Returns the number of drafts added."""
     db.refresh(run, with_for_update=True)
-    latest = db.scalar(select(func.max(BillingRun.period)))
-    if run.period != latest:  # an earlier-period invoice issued now would close newer ones
+    if not is_latest(db, run):  # an earlier-period invoice issued now would close newer ones
         raise DomainError(409, "run_not_latest")
     n = _add_drafts(db, run)
     if n and run.status == "issued":
@@ -242,10 +261,14 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
     """Issue every draft invoice of the run (service.issue_invoice), mark the run issued, and
     email each tenant that has an email. Locks the run, then all its tenancies in id order
     (the service's lock order), before issuing anything. Drafts whose tenancy is no longer
-    active are voided ('tenancy ended') instead. 409 run_issued."""
+    active are voided ('tenancy ended') instead. 409 run_issued; 409 run_needs_refresh when
+    a tenancy the run must bill has no draft in it (enrolled or imported after generation:
+    `missing_count`) — refresh first, so nobody silently goes unbilled for the month."""
     db.refresh(run, with_for_update=True)
     if run.status != "draft":
         raise DomainError(409, "run_issued")
+    if missing_count(db, run):
+        raise DomainError(409, "run_needs_refresh")
     drafts = db.scalars(
         select(Invoice).where(Invoice.billing_run_id == run.id, Invoice.status == "draft")
         .order_by(Invoice.tenancy_id, Invoice.id)

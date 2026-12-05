@@ -126,9 +126,10 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
 
         min(deposit charged, total matched payments) − deposit applied − refunds
 
-    where deposit charged = `charge` ledger entries with category 'deposit' (except those of
-    void invoices), deposit applied =
-    −(adjustment entries with category 'deposit_applied'), refunds = `refund` entries. Refunds
+    where deposit charged = positive `charge` ledger entries with category 'deposit' (except
+    those of void invoices), deposit applied = −(adjustment entries with category
+    'deposit_applied' + negative 'deposit' charges of non-void invoices, i.e. the "Deposit
+    applied" line of a final invoice), refunds = `refund` entries. Refunds
     of plain overpayments therefore also reduce it; the result is clamped at 0.
 
     A deposit held before TenMS (portfolio import, spec §8.6) is a pair of `deposit_held`
@@ -139,8 +140,9 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
     """
     not_void = or_(LedgerEntry.invoice_id.is_(None),
                    LedgerEntry.invoice_id.in_(select(Invoice.id).where(Invoice.status != "void")))
-    charged = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "charge",
-                          LedgerEntry.category == "deposit", not_void)
+    deposit_charge = (LedgerEntry.entry_type == "charge", LedgerEntry.category == "deposit",
+                      not_void)
+    charged = _ledger_sum(db, tenancy_id, *deposit_charge, LedgerEntry.amount > 0)
     paid = money(
         db.scalar(
             select(func.coalesce(func.sum(Payment.amount), 0)).where(
@@ -150,10 +152,26 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
     )
     applied = -_ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "adjustment",
                            LedgerEntry.category == "deposit_applied")
+    # a final invoice's negative "Deposit applied" line (move-out) is an application too
+    applied -= _ledger_sum(db, tenancy_id, *deposit_charge, LedgerEntry.amount < 0)
     refunded = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "refund")
     imported = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "deposit_held",
                            LedgerEntry.amount > 0)
     return max(ZERO, imported + min(charged, paid) - applied - refunded)
+
+
+def post_deposit_application(db: Session, tenancy: Tenancy, amount: Decimal, *,
+                             actor_user_id: int | None) -> LedgerEntry:
+    """Credit `amount` of the deposit held to the balance: ledger `adjustment` −amount,
+    category 'deposit_applied', dated today. The caller checks the amount against
+    `deposit_held` (under the tenancy lock) and audits."""
+    e = LedgerEntry(company_id=tenancy.company_id, tenancy_id=tenancy.id,
+                    entry_date=clock.today(), entry_type="adjustment",
+                    category="deposit_applied", amount=-money(amount),
+                    description="Deposit applied to balance", created_by=actor_user_id)
+    db.add(e)
+    db.flush()
+    return e
 
 
 def _matched_paid_sq():

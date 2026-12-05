@@ -18,6 +18,7 @@ from app.billing import service
 from app.billing.service import money
 from app.errors import DomainError
 from app.models import Payment, StatementImport, Tenancy, Tenant, Unit
+from app.tenants.service import account_key_sql, normalise_account
 
 MAX_BYTES = 5 * 1024 * 1024
 MAX_ROWS = 20_000  # more rows than this → 413 file_too_large
@@ -185,11 +186,11 @@ def parse_statement(table: list[list[Any]]) -> list[dict]:
 
 
 def _tenancies_by_account(db: Session, accounts: set[str]) -> dict[str, tuple]:
-    """upper(trim(account)) → (tenancy_id, tenant name, account number, unit label). An active
-    tenancy wins over an ended one with the same account number."""
+    """normalised account (`normalise_account`) → (tenancy_id, tenant name, account number,
+    unit label). An active tenancy wins over an ended one with the same account number."""
     if not accounts:
         return {}
-    key = func.upper(func.trim(Tenancy.account_number))
+    key = account_key_sql()
     rows = db.execute(
         select(key, Tenancy.id, Tenant.full_name, Tenancy.account_number, Unit.label)
         .join(Tenant, Tenant.id == Tenancy.tenant_id).join(Unit, Unit.id == Tenancy.unit_id)
@@ -201,13 +202,13 @@ def _tenancies_by_account(db: Session, accounts: set[str]) -> dict[str, tuple]:
 
 def classify(db: Session, rows: list[dict]) -> list[dict]:
     """Set each valid row's status: duplicate (reference already in the company's payments, or
-    repeated earlier in the same file), matched (A/C No. = a tenancy's account number,
-    case-insensitive, stripped) or unmatched. Invalid rows are kept as they are."""
+    repeated earlier in the same file), matched (A/C No. = a tenancy's account number by
+    `normalise_account`: case-insensitive, all whitespace removed, as Daraja) or unmatched. Invalid rows are kept as they are."""
     refs = {r["reference"] for r in rows if r["status"] != "invalid"}
     existing = set(db.scalars(
         select(func.upper(Payment.reference)).where(func.upper(Payment.reference).in_(refs))
     )) if refs else set()
-    accounts = {r["account_ref"].strip().upper() for r in rows if r.get("account_ref")}
+    accounts = {k for r in rows if (k := normalise_account(r.get("account_ref")))}
     by_account = _tenancies_by_account(db, accounts)
     seen: set[str] = set()
     for r in rows:
@@ -221,7 +222,8 @@ def classify(db: Session, rows: list[dict]) -> list[dict]:
         elif ref in seen:
             r.update(status="duplicate", reason="repeated_in_file")
         else:
-            match = by_account.get((r.get("account_ref") or "").strip().upper())
+            key = normalise_account(r.get("account_ref"))
+            match = by_account.get(key) if key else None
             if match:
                 tid, name, acc, unit = match
                 r.update(status="matched", tenancy_id=tid, tenant_name=name,

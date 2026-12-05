@@ -521,3 +521,22 @@ def test_tenancy_for_a_deleted_tenant_or_unit_is_409(owner_engine, missing):
         with pytest.raises(DomainError) as ei:
             flush_tenancy(db)
         assert (ei.value.status, ei.value.code) == (409, f"{missing}_not_found")
+
+
+def test_issue_refused_until_import_during_draft_run_is_refreshed(client, co):
+    """Imported while the December run is a draft: billed_through is the last *issued* run
+    (none), so December must bill the imported tenancies; issue waits for a refresh."""
+    run = client.post("/api/billing-runs", json={"period": "2026-12-01"}).json()
+    done = _commit_valid(client)
+    imported = {r["tenancy_id"] for r in done["rows"]}
+    assert client.get(f"/api/billing-runs/{run['id']}").json()["missing_count"] == len(imported)
+    r = client.post(f"/api/billing-runs/{run['id']}/issue")
+    assert (r.status_code, r.json()) == (409, {"detail": "run_needs_refresh"})
+    r = client.post(f"/api/billing-runs/{run['id']}/refresh")
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/billing-runs/{run['id']}/issue")
+    assert r.status_code == 200, r.text
+    billed = {i["tenancy_id"]: i for i in r.json()["invoices"] if i["status"] == "open"}
+    assert imported <= set(billed)
+    steve = billed[done["rows"][0]["tenancy_id"]]
+    assert (steve["balance_bf"], steve["charges"]) == ("4500.00", "21000.00")

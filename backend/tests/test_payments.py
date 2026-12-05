@@ -458,6 +458,11 @@ def test_age_entries_allocation():
                      (d(2026, 11, 1), "rent", Decimal(1000)),
                      (d(2026, 11, 2), "deposit_applied", Decimal(-500))], d(2026, 11, 30))
     assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3000), Decimal(500))
+    # a final invoice's negative "Deposit applied" line is a credit like the adjustment
+    a = age_entries([(d(2026, 11, 1), "deposit", Decimal(3000)),
+                     (d(2026, 11, 1), "rent", Decimal(1000)),
+                     (d(2026, 11, 2), "deposit", Decimal(-500))], d(2026, 11, 30))
+    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3000), Decimal(500))
     # a tenancy in credit has nothing outstanding
     a = age_entries([(d(2026, 1, 1), "rent", Decimal(1000)),
                      (d(2026, 1, 1), "deposit", Decimal(1000)),
@@ -804,3 +809,20 @@ def test_assign_racing_reverse(client, co, owner_engine, first_action):
     else:
         assert results["second"] == "payment_not_unmatched"
         assert (status, tenancy, entries) == ("reversed", None, [])
+
+
+def test_statement_account_matching_ignores_inner_spaces_like_daraja(client, co):
+    """Same normalisation as Daraja: whitespace removed (also inside), case ignored,
+    hyphens kept."""
+    content = (
+        b"Receipt No.,Completion Time,Details,Transaction Status,Paid In,A/C No.\n"
+        b"QSP1,2026-11-05 10:00:00,Pay Bill,Completed,100,A 1001\n"
+        b"QSP2,2026-11-05 10:01:00,Pay Bill,Completed,100, a1 001 \n"
+        b"QSP3,2026-11-05 10:02:00,Pay Bill,Completed,100,A-1001\n"
+    )
+    r = _upload(client, content)
+    assert r.status_code == 201, r.text
+    got = [(x["reference"], x["status"], x["tenancy_id"]) for x in r.json()["rows"]]
+    jane = co["jane"]["tenancy_id"]
+    assert got == [("QSP1", "matched", jane), ("QSP2", "matched", jane),
+                   ("QSP3", "unmatched", None)]
