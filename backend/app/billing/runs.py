@@ -123,14 +123,16 @@ def water_line(db: Session, tenancy: Tenancy, *, rate, today: date,
 
 def _add_drafts(db: Session, run: BillingRun) -> int:
     """One draft monthly invoice per active tenancy that started before the run period and has
-    no non-void invoice for it. Lines: rent, water, each recurring charge. Locks those
+    no non-void invoice covering it (`covers_through >= period`). Lines: rent, water, each recurring charge. Locks those
     tenancies first (ascending id) so concurrent reading saves serialise with this."""
     period = run.period
     company = db.get(Company, run.company_id)
     today = clock.today()
     label = period.strftime("%B %Y")
-    has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.period == period,
-                                 Invoice.status != "void")
+    # already billed through the period (its monthly invoice, or a backdated move-in that
+    # included it)
+    has_invoice = exists().where(Invoice.tenancy_id == Tenancy.id, Invoice.status != "void",
+                                 Invoice.covers_through >= period)
     ids = db.scalars(
         select(Tenancy.id).where(Tenancy.status == "active", Tenancy.start_date < period,
                                  ~has_invoice).order_by(Tenancy.id)
@@ -151,7 +153,7 @@ def _add_drafts(db: Session, run: BillingRun) -> int:
             lines.append(LineSpec(c.category, f"{c.name} {label}", c.amount))
         service.create_invoice(db, tenancy, kind="monthly", period=period, lines=lines,
                                due_on=due_date(period, company.due_day),
-                               billing_run_id=run.id)
+                               billing_run_id=run.id, covers_through=period)
     return len(tenancies)
 
 

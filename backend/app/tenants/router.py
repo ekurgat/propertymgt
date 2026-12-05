@@ -301,10 +301,15 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
         _save_reading(ctx, unit.id, body.start_date, body.opening_reading)
 
     company = db.get(Company, ctx.company_id)
+    start_month = body.start_date.replace(day=1)
+    # the move-in bills through the latest already-issued run month it adds (else the start)
+    last_issued = db.scalar(select(func.max(BillingRun.period)).where(
+        BillingRun.period > start_month, BillingRun.status == "issued"))
     invoice = service.create_invoice(
-        db, tenancy, kind="move_in", period=body.start_date.replace(day=1),
+        db, tenancy, kind="move_in", period=start_month,
         lines=_move_in_lines(ctx, company, tenancy, body.charges),
         billed_on=clock.today(), due_on=body.start_date,
+        covers_through=last_issued or start_month,
     )
     service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
     _audit(ctx, "tenancy.enrolled", "tenancy", tenancy.id, {

@@ -181,8 +181,8 @@ def test_run_flags_skips_and_run_exists(client, acme, owner_engine):
 
     # a tenancy that already has an invoice for the period is skipped
     with owner_engine.begin() as c:
-        c.execute(text("insert into invoices (company_id, tenancy_id, kind, period) "
-                       "values (:c, :t, 'monthly', '2026-12-01')"),
+        c.execute(text("insert into invoices (company_id, tenancy_id, kind, period, "
+                       "covers_through) values (:c, :t, 'monthly', '2026-12-01', '2026-12-01')"),
                   {"c": acme["company"], "t": with_reading})
     dec = client.post("/api/billing-runs", json={"period": "2026-12-01"}).json()
     assert {i["tenancy_id"] for i in dec["invoices"]} == (
@@ -685,3 +685,25 @@ def test_only_the_latest_run_can_be_refreshed(client, acme):
     assert (r.status_code, r.json()) == (409, {"detail": "run_not_latest"})
     assert client.get(f"/api/billing-runs/{nov['id']}").json()["status"] == "issued"
     assert client.post(f"/api/billing-runs/{dec['id']}/refresh").status_code == 200
+
+
+def test_refresh_skips_tenancy_billed_through_by_backdated_move_in(client, acme, owner_engine):
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    nov = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{nov['id']}/issue")
+    CLOCK["today"] = date(2026, 11, 27)
+    dec = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{dec['id']}/issue")
+    late = _enrol(client, u509, email="b@x.com", start_date="2026-11-16")
+    move_in = client.get(f"/api/invoices/{late['invoice_id']}").json()
+    assert [ln["description"] for ln in move_in["lines"] if ln["category"] == "rent"] == [
+        "Rent November 2026 (16–30 Nov, 15/30 days)",
+        "Rent December 2026 (billing run already issued)"]
+    with owner_engine.begin() as c:
+        assert c.execute(text("select covers_through from invoices where id = :i"),
+                         {"i": late["invoice_id"]}).scalar() == date(2026, 12, 1)
+    r = client.post(f"/api/billing-runs/{dec['id']}/refresh").json()
+    assert late["tenancy_id"] not in {i["tenancy_id"] for i in r["invoices"]}
+    assert r["status"] == "issued"  # nothing added

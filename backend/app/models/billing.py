@@ -61,6 +61,8 @@ class Invoice(IdMixin, CreatedMixin, Base):
     issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     # the invoice whose issue closed this one (void re-opens it); same tenancy (composite FK)
     closed_by_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
+    # 1st of the last month whose rent/recurring charges this invoice bills (final: None)
+    covers_through: Mapped[date | None] = mapped_column(Date)
 
 
 class InvoiceLine(IdMixin, CreatedMixin, Base):

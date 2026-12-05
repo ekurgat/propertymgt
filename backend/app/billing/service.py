@@ -176,16 +176,20 @@ def create_invoice(
     billed_on: date | None = None,
     due_on: date | None = None,
     billing_run_id: int | None = None,
+    covers_through: date | None = None,
 ) -> Invoice:
     """Create a draft invoice (no number, no ledger entries) with its lines.
 
-    kind: 'move_in' | 'monthly' | 'final'; period: 1st of the billed month.
+    kind: 'move_in' | 'monthly' | 'final'; period: 1st of the billed month;
+    covers_through: 1st of the last month whose rent/recurring charges it bills (runs skip
+    tenancies billed through their period).
     Amounts are rounded to 2dp half-up.
     """
     inv = Invoice(
         company_id=tenancy.company_id,
         tenancy_id=tenancy.id,
         billing_run_id=billing_run_id,
+        covers_through=covers_through,
         kind=kind,
         period=period,
         billed_on=billed_on,
