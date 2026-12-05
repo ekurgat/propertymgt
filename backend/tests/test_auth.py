@@ -26,7 +26,8 @@ def test_login_sets_cookies_and_returns_me(client, seeded):
     body = r.json()
     a = seeded["company"]
     assert body["companies"] == [
-        {"id": a, "name": "Acme", "role": "company_admin", "status": "active"}
+        {"id": a, "name": "Acme", "role": "company_admin", "roles": ["company_admin"],
+         "status": "active"}
     ]
     assert body["active_company_id"] == a
     assert client.get("/api/auth/me").json()["active_company_id"] == a

@@ -171,7 +171,9 @@ def overview(ctx: Ctx) -> PortalOverview:
     balances = {ty.id: service.tenancy_balance(ctx.db, ty.id) for ty, _, _ in tenancies}
     return PortalOverview(
         tenant=PortalTenant(id=t.id, title=t.title, full_name=t.full_name, email=t.email,
-                            phone=t.phone),
+                            phone=t.phone, id_number=t.id_number,
+                            emergency_name=t.emergency_name,
+                            emergency_phone=t.emergency_phone),
         company=PortalCompany(name=company.name, email=company.email, phone=company.phone,
                               paybill=company.paybill, token_paybill=company.token_paybill),
         tenancies=[PortalTenancy(
@@ -204,6 +206,7 @@ def get_invoice(invoice_id: int, ctx: Ctx) -> PortalInvoiceDetail:
         **d, "tenant_name": d["tenant"]["full_name"], "property_name": d["property"]["name"],
         "unit_label": d["unit"]["label"], "paybill": d["company"]["paybill"],
         "token_paybill": d["company"]["token_paybill"],
+        "payments": [p for p in d["payments"] if p["status"] == "matched"],
     })
 
 

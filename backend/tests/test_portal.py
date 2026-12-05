@@ -291,3 +291,74 @@ def test_tenant_of_two_companies_sees_only_active_company(owner_engine, estate):
     assert [r["id"] for r in tc.get("/api/portal/invoices").json()["invoices"]] == [
         z["invoice_id"]]
     assert tc.get(f"/api/portal/invoices/{s['invoice_id']}").status_code == 404
+
+
+def test_your_details_and_matched_payments_only(owner_engine, client, estate):
+    s = estate["steve"]
+    nov_id = estate["nov"][s["tenancy_id"]]
+    r = client.patch(f"/api/tenants/{s['tenant_id']}", json={
+        "id_number": "12345678", "emergency_name": "Mary K", "emergency_phone": "0711000000"})
+    assert r.status_code == 200, r.text
+    r = client.post(f"/api/payments/{estate['payments'][1]}/reverse", json={"reason": "bounced"})
+    assert r.status_code == 200, r.text
+    tc = _client("steve@x.com")
+    t = tc.get("/api/portal/overview").json()["tenant"]
+    assert (t["id_number"], t["emergency_name"], t["emergency_phone"]) == (
+        "12345678", "Mary K", "0711000000")
+    d = tc.get(f"/api/portal/invoices/{nov_id}").json()
+    assert (d["payments"], d["paid"], d["balance_due"]) == ([], "0.00", "23100.00")
+    # the staff view still lists the reversed payment
+    staff = client.get(f"/api/invoices/{nov_id}").json()
+    assert [p["status"] for p in staff["payments"]] == ["reversed"]
+
+
+def test_staff_who_is_also_a_tenant_gets_both(owner_engine, client, estate):
+    """A staff member renting a unit in the same company: staff routes and the portal both
+    work, and /auth/me lists the company once with both roles."""
+    s = estate["steve"]
+    with owner_engine.begin() as c:
+        add_membership(c, estate["company"], estate["steve_user"], "company_staff")
+    tc = _client("steve@x.com")
+    me = tc.get("/api/auth/me").json()
+    assert [(c["id"], c["role"], c["roles"]) for c in me["companies"]] == [
+        (estate["company"], "company_staff", ["company_staff", "tenant"])]
+    assert tc.get("/api/tenants").status_code == 200
+    assert tc.get(f"/api/invoices/{estate['nov'][estate['jane']['tenancy_id']]}").status_code \
+        == 200  # staff see the whole company
+    ov = tc.get("/api/portal/overview")
+    assert ov.status_code == 200, ov.text
+    assert [t["id"] for t in ov.json()["tenancies"]] == [s["tenancy_id"]]
+    assert tc.put("/api/company", json={}).json() == {"detail": "forbidden"}  # admin only
+    # admin role wins when present, and admin-only routes pass the role check
+    with owner_engine.begin() as c:
+        add_membership(c, estate["company"], estate["steve_user"], "company_admin")
+    me = tc.get("/api/auth/me").json()
+    assert [(c["role"], c["roles"]) for c in me["companies"]] == [
+        ("company_admin", ["company_admin", "company_staff", "tenant"])]
+    assert tc.put("/api/company", json={}).status_code == 422  # past the role check
+
+
+def test_second_tenant_record_cannot_link_same_user(owner_engine, client, estate, sender):
+    s = estate["steve"]
+    # Steve's record changes email; a new record with his old email is invited
+    assert client.patch(f"/api/tenants/{s['tenant_id']}",
+                        json={"email": "steve.old@x.com"}).status_code == 200
+    pid = client.get("/api/properties").json()[0]["id"]
+    uid = client.post(f"/api/properties/{pid}/units", json={
+        "label": "510", "unit_type": "studio", "default_rent": "9000"}).json()["id"]
+    out = _enrol(client, uid, "Steve Again", "steve@x.com", invite=True)
+    token = sender.sent[-1].body.split("/invite/")[1].split()[0]
+    r = TestClient(app).post(f"/api/invitations/{token}/accept",
+                             json={"password": "password123"})
+    assert (r.status_code, r.json()) == (409, {"detail": "tenant_already_linked"})
+    with owner_engine.begin() as c:
+        linked = c.execute(text("select id from tenants where user_id = :u order by id"),
+                           {"u": estate["steve_user"]}).scalars().all()
+        accepted = c.execute(text("select accepted_at from invitations where tenant_id = :t"),
+                             {"t": out["tenant_id"]}).scalar()
+    assert linked == [s["tenant_id"]]
+    assert accepted is None
+    # the database backstop
+    with pytest.raises(Exception, match="uq_tenants_company_user"), owner_engine.begin() as c:
+        c.execute(text("update tenants set user_id = :u where id = :t"),
+                  {"u": estate["steve_user"], "t": out["tenant_id"]})

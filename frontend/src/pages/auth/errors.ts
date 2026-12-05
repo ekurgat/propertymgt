@@ -62,6 +62,8 @@ const MESSAGES: Record<string, string> = {
   statement_committed: 'This statement has already been imported.',
   invalid_date_range: 'The start date must be before the end date.',
   paid_at_in_future: 'The payment date cannot be in the future.',
+  tenant_already_linked:
+    'Your account is already linked to another tenant record here. Contact your property manager.',
   tenant_not_linked:
     'Your tenant account is not linked yet. Ask your property manager to invite you again.',
 }

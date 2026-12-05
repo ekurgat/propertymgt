@@ -27,8 +27,18 @@ class CurrentUser:
 class CompanyContext:
     user: CurrentUser
     company_id: int
-    role: str
+    role: str  # highest of `roles` (ROLE_PRIORITY)
+    roles: list[str]  # every active membership role in this company, highest first
     db: Session
+
+
+# A user may hold several roles in one company (e.g. staff who also rents a unit).
+ROLE_PRIORITY = ("company_admin", "company_staff", "tenant")
+
+
+def sort_roles(roles) -> list[str]:
+    """Distinct roles, highest priority first."""
+    return sorted(set(roles), key=ROLE_PRIORITY.index)
 
 
 DbDep = Annotated[Session, Depends(app_session, scope="function")]
@@ -64,14 +74,14 @@ def get_company_context(
         raise DomainError(403, "no_company")
     set_context(db, company_id=claims.company_id, user_id=user.id)
     # Explicit company_id filter in addition to RLS (users see own memberships elsewhere).
-    membership = db.scalars(
-        select(Membership).where(
+    roles = sort_roles(db.scalars(
+        select(Membership.role).where(
             Membership.company_id == claims.company_id,
             Membership.user_id == user.id,
             Membership.is_active,
         )
-    ).first()
-    if membership is None:
+    ).all())
+    if not roles:
         raise DomainError(403, "not_a_member")
     company = db.get(Company, claims.company_id)
     if company is None:
@@ -80,12 +90,13 @@ def get_company_context(
         raise DomainError(403, "company_pending")
     if company.status != "active":
         raise DomainError(403, "company_suspended")
-    return CompanyContext(user=user, company_id=company.id, role=membership.role, db=db)
+    return CompanyContext(user=user, company_id=company.id, role=roles[0], roles=roles,
+                          db=db)
 
 
 def require_role(*roles: str):
     def dep(ctx: Annotated[CompanyContext, Depends(get_company_context)]) -> CompanyContext:
-        if ctx.role not in roles:
+        if not set(ctx.roles) & set(roles):
             raise DomainError(403, "forbidden")
         return ctx
 

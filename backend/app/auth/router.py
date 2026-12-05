@@ -15,6 +15,7 @@ from app.auth.deps import (
     DbDep,
     claims_from_request,
     get_current_user,
+    sort_roles,
 )
 from app.auth.passwords import MIN_PASSWORD_LENGTH, hash_password, verify_password
 from app.auth.tokens import (
@@ -65,7 +66,8 @@ class UserOut(BaseModel):
 class CompanyOut(BaseModel):
     id: int
     name: str
-    role: str
+    role: str  # highest of `roles` (company_admin > company_staff > tenant)
+    roles: list[str]
     status: str
 
 
@@ -128,7 +130,13 @@ def _memberships(db: Session, user_id: int) -> list[CompanyOut]:
         .where(Membership.user_id == user_id, Membership.is_active)
         .order_by(Company.name, Company.id)
     ).all()
-    return [CompanyOut(id=r[0], name=r[1], role=r[2], status=r[3]) for r in rows]
+    out: dict[int, CompanyOut] = {}  # one entry per company, in name order
+    for cid, name, role, status in rows:
+        c = out.setdefault(cid, CompanyOut(id=cid, name=name, role=role, roles=[],
+                                           status=status))
+        c.roles = sort_roles([*c.roles, role])
+        c.role = c.roles[0]
+    return list(out.values())
 
 
 def _me(user: User | CurrentUser, companies: list[CompanyOut], active: int | None) -> MeOut:

@@ -13,6 +13,9 @@ class PortalTenant(BaseModel):
     full_name: str
     email: str | None
     phone: str | None
+    id_number: str | None
+    emergency_name: str | None
+    emergency_phone: str | None
 
 
 class PortalCompany(BaseModel):
@@ -101,11 +104,12 @@ class PortalLine(BaseModel):
 
 
 class PortalInvoicePayment(BaseModel):
+    """Matched payments only."""
+
     amount: MoneyOut
     paid_at: datetime
     method: str
     reference: str | None
-    status: str
 
 
 class PortalInvoiceDetail(BaseModel):

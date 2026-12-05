@@ -4,6 +4,7 @@ from typing import Annotated, Literal
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, field_validator
 from sqlalchemy import func, select, text, update
+from sqlalchemy.exc import IntegrityError
 
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, DbDep, require_role
@@ -203,10 +204,22 @@ def accept_invitation(token: str, body: AcceptIn, response: Response, db: DbDep)
         membership.is_active = True
     row.accepted_at = datetime.now(UTC)
     if row.tenant_id is not None:
-        # Link the invited tenant record to the user (portal login).
-        db.execute(update(Tenant).where(Tenant.id == row.tenant_id,
-                                        Tenant.company_id == inv.company_id)
-                   .values(user_id=user.id))
+        # Link the invited tenant record to the user (portal login). One tenant record per
+        # user per company (uq_tenants_company_user); the savepoint catches a racing link.
+        other = db.scalar(select(Tenant.id).where(Tenant.company_id == inv.company_id,
+                                                  Tenant.user_id == user.id,
+                                                  Tenant.id != row.tenant_id))
+        if other is not None:
+            raise DomainError(409, "tenant_already_linked")
+        try:
+            with db.begin_nested():
+                db.execute(update(Tenant).where(Tenant.id == row.tenant_id,
+                                                Tenant.company_id == inv.company_id)
+                           .values(user_id=user.id))
+        except IntegrityError as e:
+            if "uq_tenants_company_user" not in str(e.orig):
+                raise
+            raise DomainError(409, "tenant_already_linked") from None
     db.flush()
     kind = "tenant" if inv.role == "tenant" else "staff"
     write_audit(db, company_id=inv.company_id, actor_user_id=user.id,

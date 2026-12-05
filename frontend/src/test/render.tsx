@@ -5,12 +5,12 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query'
 import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
-import type { MeOut } from '../api/types'
+import type { MeOut, MembershipRole } from '../api/types'
 
-export function makeMe(role = 'company_admin', admin = false): MeOut {
+export function makeMe(role: MembershipRole = 'company_admin', admin = false): MeOut {
   return {
     user: { id: 1, email: 'a@b.co', full_name: 'Ann', is_platform_admin: admin },
-    companies: [{ id: 5, name: 'Co', role, status: 'active' }],
+    companies: [{ id: 5, name: 'Co', role, roles: [role], status: 'active' }],
     active_company_id: 5,
   }
 }

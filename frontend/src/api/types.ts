@@ -5,10 +5,16 @@ export interface UserOut {
   is_platform_admin: boolean
 }
 
+export type MembershipRole = 'company_admin' | 'company_staff' | 'tenant'
+
+/** One entry per company. */
 export interface CompanyMembership {
   id: number
   name: string
-  role: string
+  /** Highest of `roles` (company_admin > company_staff > tenant). */
+  role: MembershipRole
+  /** Every active role the user holds in this company, highest first. */
+  roles: MembershipRole[]
   status: string
 }
 
@@ -401,6 +407,9 @@ export interface PortalTenant {
   full_name: string
   email: string | null
   phone: string | null
+  id_number: string | null
+  emergency_name: string | null
+  emergency_phone: string | null
 }
 
 export interface PortalCompany {
@@ -510,7 +519,8 @@ export interface PortalInvoiceDetail {
   paybill: string | null
   token_paybill: string | null
   lines: { category: LineCategory; description: string; quantity: string | null; rate: string | null; amount: string }[]
-  payments: { amount: string; paid_at: string; method: PaymentMethod; reference: string | null; status: PaymentStatus }[]
+  /** Matched payments only. */
+  payments: { amount: string; paid_at: string; method: PaymentMethod; reference: string | null }[]
   charges: string
   balance_bf: string
   total: string

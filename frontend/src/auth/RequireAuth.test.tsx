@@ -13,7 +13,7 @@ vi.mock('./AuthProvider', () => ({
 function me(status: string | null, admin = false): MeOut {
   return {
     user: { id: 1, email: 'a@b.co', full_name: 'A', is_platform_admin: admin },
-    companies: status ? [{ id: 5, name: 'Co', role: 'company_admin', status }] : [],
+    companies: status ? [{ id: 5, name: 'Co', role: 'company_admin', roles: ['company_admin'], status }] : [],
     active_company_id: status ? 5 : null,
   }
 }

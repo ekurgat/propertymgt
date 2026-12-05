@@ -1,12 +1,13 @@
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
+import type { MembershipRole } from '../../api/types'
 import { api } from '../../api/client'
 import { makeMe, renderPage } from '../../test/render'
 import { CompanySettingsPage } from './CompanySettingsPage'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
-let role = 'company_staff'
+let role: MembershipRole = 'company_staff'
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe(role) }) }))
 
 const mocked = vi.mocked(api)
