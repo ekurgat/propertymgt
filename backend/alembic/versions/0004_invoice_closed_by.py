@@ -24,11 +24,17 @@ CREATE INDEX ix_invoices_closed_by_invoice_id ON invoices (closed_by_invoice_id)
 ALTER TABLE invoices DROP CONSTRAINT ck_invoices_issued_has_number,
     ADD CONSTRAINT ck_invoices_issued_has_number CHECK (
         status = 'draft' OR number IS NOT NULL OR (status = 'void' AND issued_at IS NULL));
--- backfill from the invoice.issued audit rows (closed_invoice_ids)
-UPDATE invoices c SET closed_by_invoice_id = a.entity_id
-FROM audit_log a, jsonb_array_elements_text(a.data -> 'closed_invoice_ids') AS x(id)
-WHERE a.action = 'invoice.issued' AND a.entity_type = 'invoice' AND x.id::bigint = c.id
-  AND c.status = 'closed';
+-- backfill from the invoice.issued audit rows (closed_invoice_ids): per closed invoice, the
+-- latest issue that closed it, and only if that closer is not void
+UPDATE invoices c SET closed_by_invoice_id = b.closer_id
+FROM (
+    SELECT DISTINCT ON (x.id::bigint) x.id::bigint AS closed_id, a.entity_id AS closer_id
+    FROM audit_log a, jsonb_array_elements_text(a.data -> 'closed_invoice_ids') AS x(id)
+    WHERE a.action = 'invoice.issued' AND a.entity_type = 'invoice'
+    ORDER BY x.id::bigint, a.id DESC
+) b
+JOIN invoices closer ON closer.id = b.closer_id AND closer.status <> 'void'
+WHERE c.id = b.closed_id AND c.status = 'closed' AND closer.tenancy_id = c.tenancy_id;
 """
     )
 

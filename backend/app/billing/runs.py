@@ -185,8 +185,12 @@ def create_run(db: Session, *, company_id: int, period: date,
 def refresh_run(db: Session, run: BillingRun, *, actor_user_id: int | None) -> int:
     """Add drafts for tenancies that now lack a (non-void) invoice for the run period: tenants
     enrolled after generation, or whose invoice was voided. An issued run that gains drafts
-    goes back to 'draft' until they are issued. Returns the number of drafts added."""
+    goes back to 'draft' until they are issued. Only the latest run (by period) can be
+    refreshed: 409 run_not_latest. Returns the number of drafts added."""
     db.refresh(run, with_for_update=True)
+    latest = db.scalar(select(func.max(BillingRun.period)))
+    if run.period != latest:  # an earlier-period invoice issued now would close newer ones
+        raise DomainError(409, "run_not_latest")
     n = _add_drafts(db, run)
     if n and run.status == "issued":
         run.status = "draft"
@@ -201,16 +205,22 @@ def refresh_draft_water(db: Session, unit_id: int) -> None:
     """Recompute the water line of draft invoices of the unit's active tenancy (after a reading
     was saved). Lines staff edited (`meta.manual`) are left alone."""
     rows = db.execute(
-        select(InvoiceLine, Invoice, Tenancy)
+        select(InvoiceLine.id, Invoice.id, Tenancy)
         .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
         .join(Tenancy, Tenancy.id == Invoice.tenancy_id)
         .where(Tenancy.unit_id == unit_id, Tenancy.status == "active",
                Invoice.status == "draft", InvoiceLine.category == "water")
-        .order_by(Invoice.id)
+        .order_by(Invoice.id, InvoiceLine.id)
     ).all()
     today = clock.today()
-    for ln, inv, tenancy in rows:
-        if (ln.meta or {}).get("manual"):
+    for line_id, invoice_id, tenancy in rows:
+        # Lock order: tenancy (held by the caller) → invoice. Line edits lock the invoice too,
+        # so a concurrent manual PATCH is either seen here (manual) or waits for us.
+        inv = db.scalars(select(Invoice).where(Invoice.id == invoice_id).with_for_update()
+                         .execution_options(populate_existing=True)).first()
+        ln = db.scalars(select(InvoiceLine).where(InvoiceLine.id == line_id)
+                        .execution_options(populate_existing=True)).first()
+        if inv is None or inv.status != "draft" or ln is None or (ln.meta or {}).get("manual"):
             continue
         spec = water_line(db, tenancy, rate=water_rate(db, tenancy), today=today,
                           exclude_invoice_id=inv.id)

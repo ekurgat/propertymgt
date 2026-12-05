@@ -49,6 +49,7 @@ const MESSAGES: Record<string, string> = {
   negative_amount_not_allowed: 'Only "other" and "damages" lines can be negative.',
   tenancy_has_draft: 'This tenancy has a draft invoice. Issue or remove it before voiding.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
+  run_not_latest: 'Only the most recent billing run can be refreshed.',
   reading_conflict: 'Someone saved a reading for this unit and date at the same time. Try again.',
 }
 

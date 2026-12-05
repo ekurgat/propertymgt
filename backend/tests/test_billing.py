@@ -669,3 +669,19 @@ def test_concurrent_double_issue_posts_once(client, acme, owner_engine):
         n = c.execute(text("select count(*) from ledger_entries where invoice_id = :i"),
                       {"i": inv["id"]}).scalar()
     assert n == len(inv["lines"])
+
+
+def test_only_the_latest_run_can_be_refreshed(client, acme):
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    nov = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{nov['id']}/issue")
+    CLOCK["today"] = date(2026, 11, 27)
+    dec = client.post("/api/billing-runs", json={}).json()
+    client.post(f"/api/billing-runs/{dec['id']}/issue")
+    _enrol(client, u509, email="b@x.com", start_date="2026-10-20")  # would lack a Nov invoice
+    r = client.post(f"/api/billing-runs/{nov['id']}/refresh")
+    assert (r.status_code, r.json()) == (409, {"detail": "run_not_latest"})
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["status"] == "issued"
+    assert client.post(f"/api/billing-runs/{dec['id']}/refresh").status_code == 200
