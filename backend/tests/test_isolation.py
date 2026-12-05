@@ -14,7 +14,8 @@ from app.main import app
 from tests.factories import add_membership, login, make_company, make_user
 
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
-# {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}.
+# {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}, {payment_id} (matched),
+# {unmatched_payment_id}, {import_id}.
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -50,10 +51,15 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
      {"category": "other", "description": "x", "amount": "1"}),
     ("PATCH", "/api/invoice-lines/{line_id}", {"amount": "1"}),
     ("DELETE", "/api/invoice-lines/{line_id}", None),
+    ("POST", "/api/payments/{payment_id}/assign", {"tenancy_id": 999999}),
+    ("POST", "/api/payments/{payment_id}/reverse", {"reason": "x"}),
+    ("POST", "/api/payments/{unmatched_payment_id}/assign", {"tenancy_id": 999999}),
+    ("POST", "/api/statements/{import_id}/commit", None),
 ]
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
-PARAM_ALIASES = {"pid": "property_id", "uid": "unit_id"}
+PARAM_ALIASES = {"pid": "property_id", "uid": "unit_id",
+                 "unmatched_payment_id": "payment_id"}
 EXCLUDED_PREFIXES = ("/api/platform/", "/api/invitations/", "/api/auth/")
 
 
@@ -122,10 +128,33 @@ def world(owner_engine, client):
                 text("insert into meter_readings (company_id, unit_id, reading_date, value) "
                      "values (:c, :u, '2026-11-01', 10)"), {"c": co, "u": unit},
             )
+            imp = c.execute(
+                text("insert into statement_imports (company_id, filename, rows) values "
+                     "(:c, 's.csv', '[]') returning id"), {"c": co},
+            ).scalar_one()
+            payment = c.execute(
+                text("insert into payments (company_id, tenancy_id, amount, paid_at, method, "
+                     "reference, source, status) values (:c, :t, 100, now(), 'mpesa', :r, "
+                     "'manual', 'matched') returning id"),
+                {"c": co, "t": tenancy, "r": f"REF-{key.upper()}"},
+            ).scalar_one()
+            c.execute(
+                text("insert into ledger_entries (company_id, tenancy_id, entry_date, "
+                     "entry_type, category, amount, payment_id) values (:c, :t, '2026-11-02', "
+                     "'payment', 'payment', -100, :p)"), {"c": co, "t": tenancy, "p": payment},
+            )
+            unmatched = c.execute(
+                text("insert into payments (company_id, amount, paid_at, method, reference, "
+                     "account_ref, payer_name, source, status, statement_import_id) values "
+                     "(:c, 50, now(), 'mpesa', :r, 'ZZ', :n, 'statement', 'unmatched', :i) "
+                     "returning id"),
+                {"c": co, "r": f"SUS-{key.upper()}", "n": f"{name} Payer", "i": imp},
+            ).scalar_one()
             ids[key] = {
                 "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
-                "run": run, "invoice": invoice, "line": line,
+                "run": run, "invoice": invoice, "line": line, "payment": payment,
+                "unmatched": unmatched, "import": imp,
             }
     login(client, "admin@a.co.ke")
     return ids
@@ -139,7 +168,8 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             )]
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
-                      "ledger_entries", "meter_readings", "payments", "invitations")
+                      "ledger_entries", "meter_readings", "payments", "invitations",
+                      "statement_imports")
         }
 
 
@@ -153,6 +183,12 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get("/api/tenants?status=all"),
         client.get("/api/billing-runs"),
         client.get("/api/invoices"),
+        client.get("/api/payments"),
+        client.get("/api/dashboard"),
+        client.get("/api/reports/arrears"),
+        client.get("/api/reports/collections"),
+        client.get("/api/reports/occupancy"),
+        client.get("/api/reports/arrears?format=csv"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -170,6 +206,14 @@ def test_list_endpoints_never_show_other_company(client, world):
     assert [t["id"] for t in responses[4].json()] == [a["tenant"]]
     assert [r["id"] for r in responses[5].json()] == [a["run"]]
     assert [i["id"] for i in responses[6].json()] == [a["invoice"]]
+    assert {p["id"] for p in responses[7].json()} == {a["payment"], a["unmatched"]}
+    dash = responses[8].json()
+    assert dash["unmatched_payments"] == {"count": 1, "amount": "50.00"}
+    assert {p["id"] for p in dash["recent_payments"]} == {a["payment"], a["unmatched"]}
+    assert dash["occupancy"] == {"occupied": 1, "total": 1}
+    assert {r["tenancy_id"] for r in responses[9].json()} <= {a["tenancy"]}
+    assert {r["property_id"] for r in responses[10].json()} == {a["property"]}
+    assert [r["property_id"] for r in responses[11].json()] == [a["property"]]
 
 
 def test_bulk_readings_reject_other_company_unit(client, owner_engine, world):
@@ -182,6 +226,22 @@ def test_bulk_readings_reject_other_company_unit(client, owner_engine, world):
     assert _snapshot(owner_engine, b["company"]) == before
 
 
+def test_cannot_assign_own_payment_to_other_company_tenancy(client, owner_engine, world):
+    a, b = world["a"], world["b"]
+    before = _snapshot(owner_engine, b["company"])
+    r = client.post(f"/api/payments/{a['unmatched']}/assign", json={"tenancy_id": b["tenancy"]})
+    assert (r.status_code, r.json()) == (404, {"detail": "not_found"})
+    r = client.post("/api/payments", json={"tenancy_id": b["tenancy"], "amount": "10",
+                                           "paid_at": "2026-11-02T10:00:00", "method": "cash"})
+    assert r.status_code == 404
+    assert _snapshot(owner_engine, b["company"]) == before
+    # B's references do not count as duplicates in A
+    r = client.post("/api/payments", json={"tenancy_id": a["tenancy"], "amount": "10",
+                                           "paid_at": "2026-11-02T10:00:00", "method": "mpesa",
+                                           "reference": "REF-B"})
+    assert r.status_code == 201, r.text
+
+
 @pytest.mark.parametrize(
     ("method", "template", "body"),
     COMPANY_SCOPED_ROUTES,
@@ -192,7 +252,8 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
     path = template.format(
         property_id=b["property"], unit_id=b["unit"], membership_id=b["staff_m"],
         tenant_id=b["tenant"], tenancy_id=b["tenancy"], run_id=b["run"],
-        invoice_id=b["invoice"], line_id=b["line"],
+        invoice_id=b["invoice"], line_id=b["line"], payment_id=b["payment"],
+        unmatched_payment_id=b["unmatched"], import_id=b["import"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

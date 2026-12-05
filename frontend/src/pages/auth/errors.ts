@@ -51,6 +51,16 @@ const MESSAGES: Record<string, string> = {
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
   run_not_latest: 'Only the most recent billing run can be refreshed.',
   reading_conflict: 'Someone saved a reading for this unit and date at the same time. Try again.',
+  payment_not_unmatched: 'This payment has already been assigned or reversed.',
+  payment_already_reversed: 'This payment has already been reversed.',
+  payment_changed: 'This payment was changed by someone else. Refresh and try again.',
+  file_too_large: 'The file is too large. The limit is 5 MB.',
+  unsupported_file: 'Upload the statement as a CSV or Excel (.xlsx) file.',
+  statement_header_not_found: 'No "Receipt No." header row was found in the file.',
+  statement_columns_missing:
+    'The statement needs the Receipt No., Completion Time and Paid In columns.',
+  statement_committed: 'This statement has already been imported.',
+  invalid_date_range: 'The start date must be before the end date.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

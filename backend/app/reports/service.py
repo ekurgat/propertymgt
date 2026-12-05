@@ -1,0 +1,237 @@
+"""Dashboard and report figures. Read-only; runs under the caller's RLS context.
+
+Definitions (shared by the dashboard and the reports):
+- billed in a month = lines of issued (open/closed) invoices whose `period` is that month,
+  excluding deposit lines (new charges only, never B/F; void and draft invoices excluded);
+- collected in a month = matched payments whose paid_at falls in that Nairobi month
+  (unmatched and reversed payments excluded);
+- arrears = positive ledger balances.
+"""
+
+import calendar
+from collections import defaultdict
+from dataclasses import dataclass, field
+from datetime import date, datetime, time
+from decimal import Decimal
+
+from sqlalchemy import and_, func, or_, select
+from sqlalchemy.orm import Session
+
+from app import clock
+from app.billing.service import ZERO, money
+from app.models import Invoice, InvoiceLine, LedgerEntry, Payment, Property, Tenancy, Tenant, Unit
+
+BUCKETS = ("days_0_30", "days_31_60", "days_61_90", "days_90_plus")
+
+
+def add_months(d: date, n: int) -> date:
+    """1st of the month n months after d's month."""
+    y, m = divmod(d.year * 12 + d.month - 1 + n, 12)
+    return date(y, m + 1, 1)
+
+
+def months(first: date, last: date) -> list[date]:
+    out, m = [], first.replace(day=1)
+    while m <= last:
+        out.append(m)
+        m = add_months(m, 1)
+    return out
+
+
+def _local(d: date) -> datetime:
+    return datetime.combine(d, time.min, tzinfo=clock.TZ)
+
+
+def billed_by_month(db: Session, first: date, last: date) -> dict[tuple[date, int], Decimal]:
+    """(month, property_id) → billed (see module docstring) for months first..last."""
+    stmt = (
+        select(Invoice.period, Unit.property_id, func.sum(InvoiceLine.amount))
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+        .join(Tenancy, Tenancy.id == Invoice.tenancy_id)
+        .join(Unit, Unit.id == Tenancy.unit_id)
+        .where(Invoice.status.in_(("open", "closed")), InvoiceLine.category != "deposit",
+               Invoice.period >= first, Invoice.period <= last)
+        .group_by(Invoice.period, Unit.property_id)
+    )
+    return {(p.replace(day=1), pid): money(v) for p, pid, v in db.execute(stmt)}
+
+
+def collected_by_month(db: Session, first: date, last: date) -> dict[tuple[date, int], Decimal]:
+    """(month, property_id) → matched payments received in that Nairobi month."""
+    month = func.date_trunc("month", func.timezone(clock.TZ.key, Payment.paid_at))
+    stmt = (
+        select(month, Unit.property_id, func.sum(Payment.amount))
+        .join(Tenancy, Tenancy.id == Payment.tenancy_id)
+        .join(Unit, Unit.id == Tenancy.unit_id)
+        .where(Payment.status == "matched", Payment.paid_at >= _local(first),
+               Payment.paid_at < _local(add_months(last, 1)))
+        .group_by(month, Unit.property_id)
+    )
+    return {(m.date(), pid): money(v) for m, pid, v in db.execute(stmt)}
+
+
+def _sum_month(data: dict[tuple[date, int], Decimal], m: date) -> Decimal:
+    return sum((v for (mm, _), v in data.items() if mm == m), ZERO)
+
+
+def balances(db: Session, *conds) -> dict[int, Decimal]:
+    """tenancy_id → ledger balance, for tenancies matching `conds`."""
+    stmt = (select(LedgerEntry.tenancy_id, func.sum(LedgerEntry.amount))
+            .join(Tenancy, Tenancy.id == LedgerEntry.tenancy_id).where(*conds)
+            .group_by(LedgerEntry.tenancy_id))
+    return {t: money(v) for t, v in db.execute(stmt)}
+
+
+def occupancy(db: Session) -> list[dict]:
+    """Per active property: active units, occupied (active tenancy), vacant, rate (%)."""
+    occupied = (select(Tenancy.unit_id).where(Tenancy.status == "active")).subquery()
+    stmt = (
+        select(Property.id, Property.name, func.count(Unit.id),
+               func.count(occupied.c.unit_id))
+        .outerjoin(Unit, and_(Unit.property_id == Property.id, Unit.is_active))
+        .outerjoin(occupied, occupied.c.unit_id == Unit.id)
+        .where(Property.is_active)
+        .group_by(Property.id, Property.name).order_by(func.lower(Property.name), Property.id)
+    )
+    out = []
+    for pid, name, total, occ in db.execute(stmt):
+        rate = money(Decimal(occ) * 100 / total) if total else ZERO
+        out.append({"property_id": pid, "property_name": name, "total_units": total,
+                    "occupied": occ, "vacant": total - occ, "occupancy_rate": rate})
+    return out
+
+
+def next_billing_date(today: date, billing_day: int) -> date:
+    """The next billing day on or after today (clamped to the month's length)."""
+    for m in (today.replace(day=1), add_months(today, 1)):
+        d = m.replace(day=min(billing_day, calendar.monthrange(m.year, m.month)[1]))
+        if d >= today:
+            return d
+    raise AssertionError("unreachable")
+
+
+def dashboard(db: Session, *, billing_day: int) -> dict:
+    today = clock.today()
+    this_month = today.replace(day=1)
+    first = add_months(this_month, -5)
+    billed = billed_by_month(db, first, this_month)
+    collected = collected_by_month(db, first, this_month)
+    occ = occupancy(db)
+    unmatched = db.execute(
+        select(func.count(), func.coalesce(func.sum(Payment.amount), 0))
+        .where(Payment.status == "unmatched")
+    ).one()
+    arrears = sum((b for b in balances(db, Tenancy.status == "active").values() if b > 0),
+                  ZERO)
+    return {
+        "collected_this_month": _sum_month(collected, this_month),
+        "billed_this_month": _sum_month(billed, this_month),
+        "arrears_total": arrears,
+        "occupancy": {"occupied": sum(p["occupied"] for p in occ),
+                      "total": sum(p["total_units"] for p in occ)},
+        "unmatched_payments": {"count": unmatched[0], "amount": money(unmatched[1])},
+        "next_billing_date": next_billing_date(today, billing_day),
+        "collections_by_month": [
+            {"month": m, "billed": _sum_month(billed, m), "collected": _sum_month(collected, m)}
+            for m in months(first, this_month)],
+    }
+
+
+def collections(db: Session, first: date, last: date) -> list[dict]:
+    """Month × property grid (months first..last, every property that is active or has
+    figures in the range): billed and collected."""
+    first, last = first.replace(day=1), last.replace(day=1)
+    billed = billed_by_month(db, first, last)
+    collected = collected_by_month(db, first, last)
+    with_data = {pid for _, pid in (*billed, *collected)}
+    props = db.execute(
+        select(Property.id, Property.name).where(or_(Property.is_active,
+                                                     Property.id.in_(with_data)))
+        .order_by(func.lower(Property.name), Property.id)
+    ).all()
+    return [{"month": m, "property_id": pid, "property_name": name,
+             "billed": billed.get((m, pid), ZERO), "collected": collected.get((m, pid), ZERO)}
+            for m in months(first, last) for pid, name in props]
+
+
+@dataclass
+class Aging:
+    deposit_outstanding: Decimal = ZERO
+    buckets: dict[str, Decimal] = field(default_factory=lambda: dict.fromkeys(BUCKETS, ZERO))
+
+
+def _bucket(age_days: int) -> str:
+    return ("days_0_30" if age_days <= 30 else "days_31_60" if age_days <= 60 else
+            "days_61_90" if age_days <= 90 else "days_90_plus")
+
+
+def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
+    """Age one tenancy's balance by oldest-unpaid-first allocation.
+
+    `entries` are the tenancy's ledger entries as (entry_date, category, amount), already
+    ordered by (entry_date, id) and without the entries of void invoices (a void invoice's
+    charges and its reversing adjustments cancel out, so dropping both keeps the balance).
+
+    1. Debits are the positive entries (charges, reversals of payments, refunds, opening
+       balances); credits are the negative ones (payments, deposit applied, credit lines).
+    2. The total of all credits is allocated to the debits oldest first, whatever the date of
+       each credit. Deposit charges take part in this allocation, so payments that covered a
+       deposit are not available for rent ("deposit excluded, with its coverage").
+    3. What remains unpaid of each non-deposit debit goes in the bucket of its age, measured
+       from its entry_date to `today`: 0–30, 31–60, 61–90, 90+ days. The unpaid remainder of
+       deposit charges is reported separately as `deposit_outstanding`.
+
+    With a non-negative balance, sum(buckets) + deposit_outstanding = balance. A tenancy in
+    credit has nothing outstanding.
+    """
+    credit = -sum((a for _, _, a in entries if a < 0), ZERO)
+    out = Aging()
+    for on, category, amount in entries:
+        if amount <= 0:
+            continue
+        covered = min(credit, amount)
+        credit -= covered
+        unpaid = amount - covered
+        if unpaid <= 0:
+            continue
+        if category == "deposit":
+            out.deposit_outstanding += unpaid
+        else:
+            key = _bucket((today - on).days)
+            out.buckets[key] += unpaid
+    return out
+
+
+def arrears(db: Session) -> list[dict]:
+    """Tenancies (active or ended) with a positive balance, highest first, with aging."""
+    today = clock.today()
+    owing = {t: b for t, b in balances(db).items() if b > 0}
+    if not owing:
+        return []
+    void_ids = select(Invoice.id).where(Invoice.status == "void")
+    entries: dict[int, list] = defaultdict(list)
+    for tid, on, cat, amount in db.execute(
+        select(LedgerEntry.tenancy_id, LedgerEntry.entry_date, LedgerEntry.category,
+               LedgerEntry.amount)
+        .where(LedgerEntry.tenancy_id.in_(owing),
+               or_(LedgerEntry.invoice_id.is_(None), LedgerEntry.invoice_id.not_in(void_ids)))
+        .order_by(LedgerEntry.tenancy_id, LedgerEntry.entry_date, LedgerEntry.id)
+    ):
+        entries[tid].append((on, cat, amount))
+    rows = db.execute(
+        select(Tenancy, Tenant, Unit, Property)
+        .join(Tenant, Tenant.id == Tenancy.tenant_id).join(Unit, Unit.id == Tenancy.unit_id)
+        .join(Property, Property.id == Unit.property_id).where(Tenancy.id.in_(owing))
+    ).all()
+    out = []
+    for ty, tn, u, p in rows:
+        aging = age_entries(entries[ty.id], today)
+        out.append({
+            "tenancy_id": ty.id, "tenant_id": tn.id, "tenant_name": tn.full_name,
+            "account_number": ty.account_number, "tenancy_status": ty.status,
+            "unit_id": u.id, "unit_label": u.label, "property_id": p.id,
+            "property_name": p.name, "balance": owing[ty.id], **aging.buckets,
+            "deposit_outstanding": aging.deposit_outstanding,
+        })
+    out.sort(key=lambda r: (-r["balance"], r["tenant_name"].lower(), r["tenancy_id"]))
+    return out

@@ -9,9 +9,11 @@ from app.auth.router import router as auth_router
 from app.billing.router import router as billing_router
 from app.company.router import router as company_router
 from app.errors import DomainError
+from app.payments.router import router as payments_router
 from app.platform.router import router as platform_router
 from app.properties.router import router as properties_router
 from app.readings.router import router as readings_router
+from app.reports.router import router as reports_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
@@ -56,6 +58,8 @@ app.include_router(invitations_router)
 app.include_router(tenants_router)
 app.include_router(readings_router)
 app.include_router(billing_router)
+app.include_router(payments_router)
+app.include_router(reports_router)
 
 
 @app.get("/api/health")

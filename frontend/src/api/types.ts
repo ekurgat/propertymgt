@@ -252,3 +252,142 @@ export interface BillingRunDetail extends BillingRunSummary {
   invoices: BillingRunInvoice[]
   flag_count: number
 }
+
+// ---------------------------------------------------------------- payments (Task 4)
+
+export type PaymentMethod = 'mpesa' | 'bank' | 'cash' | 'other'
+export type PaymentStatus = 'matched' | 'unmatched' | 'reversed'
+export type PaymentSource = 'manual' | 'statement' | 'daraja' | 'import'
+
+export interface PaymentRow {
+  id: number
+  amount: string
+  paid_at: string
+  method: PaymentMethod
+  reference: string | null
+  /** Account number the payer typed (statement imports). */
+  account_ref: string | null
+  payer_name: string | null
+  payer_phone: string | null
+  source: PaymentSource
+  status: PaymentStatus
+  reversal_reason: string | null
+  statement_import_id: number | null
+  created_at: string
+  /** Null while unmatched (suspense). */
+  tenancy_id: number | null
+  account_number: string | null
+  tenant_id: number | null
+  tenant_name: string | null
+  unit_label: string | null
+  property_name: string | null
+  invoice_id: number | null
+  invoice_number: string | null
+}
+
+export interface PaymentIn {
+  tenancy_id: number
+  amount: string
+  /** Without a timezone: Nairobi local time. */
+  paid_at: string
+  method: PaymentMethod
+  reference?: string | null
+  payer_name?: string | null
+  payer_phone?: string | null
+}
+
+export type StatementRowStatus = 'matched' | 'unmatched' | 'duplicate' | 'invalid'
+export type StatementRowReason =
+  | 'reference_exists'
+  | 'repeated_in_file'
+  | 'missing_reference'
+  | 'invalid_date'
+  | 'invalid_amount'
+
+export interface StatementRow {
+  /** 1-based row number in the uploaded file. */
+  line: number
+  reference: string | null
+  paid_at: string | null
+  amount: string | null
+  account_ref: string | null
+  payer_name: string | null
+  payer_phone: string | null
+  details: string | null
+  status: StatementRowStatus
+  reason: StatementRowReason | null
+  tenancy_id: number | null
+  tenant_name: string | null
+  account_number: string | null
+  unit_label: string | null
+  /** Set after commit on rows that became payments. */
+  payment_id: number | null
+}
+
+export interface StatementImport {
+  id: number
+  filename: string
+  status: 'preview' | 'committed'
+  created_at: string
+  committed_at: string | null
+  counts: { total: number; matched: number; unmatched: number; duplicate: number; invalid: number }
+  rows: StatementRow[]
+}
+
+// ---------------------------------------------------------------- dashboard and reports
+
+export interface MonthFigures {
+  /** 1st of the month. */
+  month: string
+  billed: string
+  collected: string
+}
+
+export interface Dashboard {
+  collected_this_month: string
+  /** New charges of issued invoices for this month's period, deposits excluded. */
+  billed_this_month: string
+  arrears_total: string
+  occupancy: { occupied: number; total: number }
+  unmatched_payments: { count: number; amount: string }
+  next_billing_date: string
+  recent_payments: PaymentRow[]
+  /** Last 6 months, oldest first. */
+  collections_by_month: MonthFigures[]
+}
+
+export interface ArrearsRow {
+  tenancy_id: number
+  tenant_id: number
+  tenant_name: string
+  account_number: string
+  tenancy_status: 'active' | 'ended'
+  unit_id: number
+  unit_label: string
+  property_id: number
+  property_name: string
+  balance: string
+  days_0_30: string
+  days_31_60: string
+  days_61_90: string
+  days_90_plus: string
+  deposit_outstanding: string
+}
+
+export interface CollectionsRow {
+  month: string
+  property_id: number
+  property_name: string
+  billed: string
+  collected: string
+}
+
+export interface OccupancyRow {
+  property_id: number
+  property_name: string
+  total_units: number
+  occupied: number
+  vacant: number
+  /** Percent, 2 decimals. */
+  occupancy_rate: string
+}

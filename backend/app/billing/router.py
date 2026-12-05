@@ -80,6 +80,8 @@ def _rows_stmt() -> Select:
 def _row(inv, ty, tn, u, p, charges, paid, balance) -> InvoiceRow:
     """Drafts show a provisional B/F: the tenancy's current balance (fixed at issue)."""
     provisional = inv.status == "draft"
+    if inv.status == "closed" and inv.amount_paid_at_close is not None:
+        paid = inv.amount_paid_at_close  # closed figures never change (service.invoice_totals)
     charges, paid = money(charges), money(paid)
     bf = money(balance) if provisional else money(inv.balance_bf or 0)
     return InvoiceRow(

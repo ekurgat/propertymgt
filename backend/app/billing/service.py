@@ -147,8 +147,16 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
     return max(ZERO, min(charged, paid) - applied - refunded)
 
 
+def _matched_paid_sq():
+    """Correlated: matched payments of the Invoice row in the enclosing statement."""
+    return (select(func.coalesce(func.sum(Payment.amount), 0))
+            .where(Payment.invoice_id == Invoice.id, Payment.status == "matched")
+            .scalar_subquery())
+
+
 def invoice_totals(db: Session, invoice: Invoice) -> InvoiceTotals:
-    """Figures shown on an invoice (spec §8.2)."""
+    """Figures shown on an invoice (spec §8.2). A closed invoice's paid amount is the snapshot
+    taken when it was closed (`amount_paid_at_close`), so its figures never change."""
     charges = db.scalar(
         select(func.coalesce(func.sum(InvoiceLine.amount), 0)).where(
             InvoiceLine.invoice_id == invoice.id
@@ -159,6 +167,8 @@ def invoice_totals(db: Session, invoice: Invoice) -> InvoiceTotals:
             Payment.invoice_id == invoice.id, Payment.status == "matched"
         )
     )
+    if invoice.status == "closed" and invoice.amount_paid_at_close is not None:
+        paid = invoice.amount_paid_at_close  # snapshot: closed figures never change
     charges, paid = money(charges), money(paid)
     bf = money(invoice.balance_bf or 0)
     total = bf + charges
@@ -224,7 +234,8 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
     3. assign the next invoice number;
     4. post one `charge` ledger entry per line (category = line category, invoice_id set);
     5. status 'open' (billed_on defaults to today), previous 'open' invoice(s) → 'closed' with
-       `closed_by_invoice_id` = this invoice (void re-opens them);
+       `closed_by_invoice_id` = this invoice (void re-opens them) and `amount_paid_at_close`
+       = their matched payments (closed figures never change, even after a reversal);
     6. audit `invoice.issued` (data includes `closed_invoice_ids`).
 
     Raises DomainError(409, 'invoice_not_draft') if the invoice is not a draft.
@@ -259,7 +270,8 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
             update(Invoice)
             .where(Invoice.tenancy_id == invoice.tenancy_id, Invoice.status == "open",
                    Invoice.id != invoice.id)
-            .values(status="closed", closed_by_invoice_id=invoice.id)
+            .values(status="closed", closed_by_invoice_id=invoice.id,
+                    amount_paid_at_close=_matched_paid_sq())
             .returning(Invoice.id)
         )
     )
@@ -286,6 +298,97 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
     return invoice
 
 
+def _lock_tenancy(db: Session, tenancy_id: int) -> Tenancy:
+    tenancy = db.scalars(
+        select(Tenancy).where(Tenancy.id == tenancy_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if tenancy is None:
+        raise DomainError(404, "not_found")
+    return tenancy
+
+
+def _lock_payment(db: Session, payment_id: int) -> Payment:
+    payment = db.scalars(
+        select(Payment).where(Payment.id == payment_id).with_for_update()
+        .execution_options(populate_existing=True)
+    ).first()
+    if payment is None:
+        raise DomainError(404, "not_found")
+    return payment
+
+
+def reference_exists(db: Session, reference: str) -> bool:
+    """A payment with this reference exists in the company (any source or status, any case)."""
+    return db.scalar(
+        select(Payment.id).where(func.upper(Payment.reference) == reference.strip().upper())
+        .limit(1)
+    ) is not None
+
+
+def _new_payment(db: Session, *, status: str, tenancy_id: int | None, amount, paid_at, method,
+                 reference, account_ref, payer_name, payer_phone, source, statement_import_id,
+                 actor_user_id) -> Payment:
+    """Validate and INSERT a payment row with the duplicate guard: a reference already used in
+    the company (`uq_payments_company_reference`, case-insensitive, any source) → 409
+    duplicate_reference. The INSERT runs in a savepoint, so the caller's transaction stays
+    usable (statement commits skip such rows and carry on)."""
+    amount = money(amount)
+    if amount <= 0:
+        raise DomainError(422, "invalid_amount")
+    payment = Payment(
+        company_id=db.scalar(text("SELECT app_company_id()")), tenancy_id=tenancy_id,
+        amount=amount, paid_at=paid_at, method=method,
+        reference=(reference or "").strip() or None, account_ref=account_ref,
+        payer_name=payer_name, payer_phone=payer_phone, source=source, status=status,
+        entered_by=actor_user_id, statement_import_id=statement_import_id,
+    )
+    try:
+        with db.begin_nested():
+            db.add(payment)
+            db.flush()
+    except IntegrityError as e:
+        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+        if name != "uq_payments_company_reference":
+            raise
+        raise DomainError(409, "duplicate_reference") from e
+    return payment
+
+
+def _post_payment(db: Session, payment: Payment, tenancy: Tenancy,
+                  actor_user_id: int | None) -> None:
+    """Match a stored payment to a locked tenancy: link the tenancy's current `open` invoice
+    (null if none), status 'matched', and post the ledger `payment` entry of −amount dated on
+    the Nairobi date of `paid_at`."""
+    payment.tenancy_id = tenancy.id
+    payment.invoice_id = db.scalar(
+        select(Invoice.id).where(Invoice.tenancy_id == tenancy.id, Invoice.status == "open")
+        .order_by(Invoice.issued_at.desc(), Invoice.id.desc()).limit(1)
+    )
+    payment.status = "matched"
+    db.flush()
+    paid_at = payment.paid_at
+    entry_date = paid_at.astimezone(clock.TZ).date() if paid_at.tzinfo else paid_at.date()
+    db.add(LedgerEntry(
+        company_id=tenancy.company_id, tenancy_id=tenancy.id, entry_date=entry_date,
+        entry_type="payment", category="payment", amount=-payment.amount,
+        description=f"Payment {payment.reference}" if payment.reference else "Payment",
+        payment_id=payment.id, created_by=actor_user_id,
+    ))
+    db.flush()
+
+
+def _payment_audit(db: Session, payment: Payment, action: str, actor_user_id: int | None,
+                   **extra) -> None:
+    write_audit(
+        db, company_id=payment.company_id, actor_user_id=actor_user_id, action=action,
+        entity_type="payment", entity_id=payment.id,
+        data={"tenancy_id": payment.tenancy_id, "invoice_id": payment.invoice_id,
+              "amount": str(payment.amount), "method": payment.method,
+              "reference": payment.reference, "source": payment.source, **extra},
+    )
+
+
 def record_payment(
     db: Session,
     *,
@@ -297,6 +400,8 @@ def record_payment(
     payer_name: str | None = None,
     payer_phone: str | None = None,
     source: str = "manual",
+    account_ref: str | None = None,
+    statement_import_id: int | None = None,
     actor_user_id: int | None,
 ) -> Payment:
     """Record a matched payment (spec §8.2).
@@ -307,48 +412,95 @@ def record_payment(
     source, case-insensitive) → 409 duplicate_reference. 404 not_found if the tenancy is not
     visible; 422 invalid_amount unless amount > 0.
     """
-    tenancy = db.scalars(
-        select(Tenancy).where(Tenancy.id == tenancy_id).with_for_update()
-    ).first()
-    if tenancy is None:
+    tenancy = _lock_tenancy(db, tenancy_id)
+    payment = _new_payment(
+        db, status="matched", tenancy_id=tenancy.id, amount=amount, paid_at=paid_at,
+        method=method, reference=reference, account_ref=account_ref, payer_name=payer_name,
+        payer_phone=payer_phone, source=source, statement_import_id=statement_import_id,
+        actor_user_id=actor_user_id)
+    _post_payment(db, payment, tenancy, actor_user_id)
+    _payment_audit(db, payment, "payment.recorded", actor_user_id)
+    return payment
+
+
+def record_unmatched_payment(
+    db: Session,
+    *,
+    amount: Decimal,
+    paid_at: datetime,
+    method: str,
+    reference: str | None = None,
+    account_ref: str | None = None,
+    payer_name: str | None = None,
+    payer_phone: str | None = None,
+    source: str = "statement",
+    statement_import_id: int | None = None,
+    actor_user_id: int | None,
+) -> Payment:
+    """Money received that matches no tenancy (suspense): status 'unmatched', no tenancy, no
+    ledger entry until `assign_payment`. Same duplicate guard and amount check as
+    record_payment. Audits `payment.unmatched`."""
+    payment = _new_payment(
+        db, status="unmatched", tenancy_id=None, amount=amount, paid_at=paid_at, method=method,
+        reference=reference, account_ref=account_ref, payer_name=payer_name,
+        payer_phone=payer_phone, source=source, statement_import_id=statement_import_id,
+        actor_user_id=actor_user_id)
+    _payment_audit(db, payment, "payment.unmatched", actor_user_id, account_ref=account_ref)
+    return payment
+
+
+def assign_payment(db: Session, payment_id: int, *, tenancy_id: int,
+                   actor_user_id: int | None) -> Payment:
+    """Match an unmatched (suspense) payment to a tenancy. The invoice is the tenancy's open
+    invoice at assignment time; the ledger entry is dated on the payment's paid_at date.
+    Locks the tenancy, then the payment row. 404 not_found, 409 payment_not_unmatched.
+    Audits `payment.assigned`."""
+    if db.get(Payment, payment_id) is None:
         raise DomainError(404, "not_found")
-    amount = money(amount)
-    if amount <= 0:
-        raise DomainError(422, "invalid_amount")
-    reference = (reference or "").strip() or None
-    open_invoice_id = db.scalar(
-        select(Invoice.id).where(Invoice.tenancy_id == tenancy.id, Invoice.status == "open")
-        .order_by(Invoice.issued_at.desc(), Invoice.id.desc()).limit(1)
-    )
-    payment = Payment(
-        company_id=tenancy.company_id, tenancy_id=tenancy.id, invoice_id=open_invoice_id,
-        amount=amount, paid_at=paid_at, method=method, reference=reference,
-        payer_name=payer_name, payer_phone=payer_phone, source=source, status="matched",
-        entered_by=actor_user_id,
-    )
-    db.add(payment)
-    try:
-        with db.begin_nested():
-            db.flush()
-    except IntegrityError as e:
-        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
-        if name != "uq_payments_company_reference":
-            raise
-        raise DomainError(409, "duplicate_reference") from e
-    entry_date = paid_at.astimezone(clock.TZ).date() if paid_at.tzinfo else paid_at.date()
-    db.add(LedgerEntry(
-        company_id=tenancy.company_id, tenancy_id=tenancy.id, entry_date=entry_date,
-        entry_type="payment", category="payment", amount=-amount,
-        description=f"Payment {reference}" if reference else "Payment",
-        payment_id=payment.id, created_by=actor_user_id,
-    ))
+    tenancy = _lock_tenancy(db, tenancy_id)
+    payment = _lock_payment(db, payment_id)
+    if payment.status != "unmatched":
+        raise DomainError(409, "payment_not_unmatched")
+    _post_payment(db, payment, tenancy, actor_user_id)
+    _payment_audit(db, payment, "payment.assigned", actor_user_id)
+    return payment
+
+
+def reverse_payment(db: Session, payment_id: int, *, reason: str,
+                    actor_user_id: int | None) -> Payment:
+    """Reverse a payment (spec §8): status 'reversed' + reason; payments are never deleted.
+
+    A matched payment gets a ledger `adjustment` of +amount, category 'payment_reversal',
+    dated today, so it reaches the tenant's next invoice B/F. The payment keeps its
+    invoice_id. An invoice's paid amount counts matched payments only, so an open invoice's
+    paid drops, while a closed invoice keeps its snapshot (`amount_paid_at_close`). An
+    unmatched payment has no ledger entry and is only marked reversed. Locks the tenancy (if
+    any), then the payment row. 409 payment_already_reversed. Audits `payment.reversed`.
+    """
+    payment = db.get(Payment, payment_id)
+    if payment is None:
+        raise DomainError(404, "not_found")
+    tenancy_id = payment.tenancy_id
+    if tenancy_id is not None:
+        _lock_tenancy(db, tenancy_id)
+    payment = _lock_payment(db, payment_id)
+    if payment.status == "reversed":
+        raise DomainError(409, "payment_already_reversed")
+    if payment.tenancy_id != tenancy_id:  # assigned while we waited: lock order not kept
+        raise DomainError(409, "payment_changed")
+    was = payment.status
+    if was == "matched":
+        db.add(LedgerEntry(
+            company_id=payment.company_id, tenancy_id=payment.tenancy_id,
+            entry_date=clock.today(), entry_type="adjustment", category="payment_reversal",
+            amount=payment.amount,
+            description=f"Reversal of payment {payment.reference or payment.id}: {reason}",
+            payment_id=payment.id, created_by=actor_user_id,
+        ))
+    payment.status, payment.reversal_reason = "reversed", reason
     db.flush()
-    write_audit(
-        db, company_id=tenancy.company_id, actor_user_id=actor_user_id,
-        action="payment.recorded", entity_type="payment", entity_id=payment.id,
-        data={"tenancy_id": tenancy.id, "invoice_id": open_invoice_id, "amount": str(amount),
-              "method": method, "reference": reference, "source": source},
-    )
+    _payment_audit(db, payment, "payment.reversed", actor_user_id, previous_status=was,
+                   reason=reason)
     return payment
 
 
@@ -392,7 +544,7 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
     reopened = list(db.scalars(
         update(Invoice)
         .where(Invoice.closed_by_invoice_id == invoice.id, Invoice.status == "closed")
-        .values(status="open", closed_by_invoice_id=None)
+        .values(status="open", closed_by_invoice_id=None, amount_paid_at_close=None)
         .returning(Invoice.id)
     ))
     invoice.status, invoice.void_reason = "void", reason

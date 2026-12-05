@@ -63,6 +63,8 @@ class Invoice(IdMixin, CreatedMixin, Base):
     closed_by_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
     # 1st of the last month whose rent/recurring charges this invoice bills (final: None)
     covers_through: Mapped[date | None] = mapped_column(Date)
+    # matched payments when closed (closed figures never change; void re-open clears it)
+    amount_paid_at_close: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
 
 
 class InvoiceLine(IdMixin, CreatedMixin, Base):
