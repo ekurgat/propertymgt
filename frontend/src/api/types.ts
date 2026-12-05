@@ -48,6 +48,9 @@ export interface Unit {
   default_rent: string
   water_meter_number: string | null
   is_active: boolean
+  occupied: boolean
+  tenant_name: string | null
+  tenancy_id: number | null
 }
 
 export interface Company {

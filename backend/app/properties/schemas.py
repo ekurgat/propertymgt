@@ -96,6 +96,9 @@ class UnitOut(BaseModel):
     default_rent: Decimal
     water_meter_number: str | None
     is_active: bool
+    occupied: bool = False
+    tenant_name: str | None = None
+    tenancy_id: int | None = None
 
     @field_serializer("default_rent")
     def _rent(self, v: Decimal) -> str:

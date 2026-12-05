@@ -7,7 +7,7 @@ from sqlalchemy.exc import IntegrityError
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_role
 from app.errors import DomainError
-from app.models import Property, Unit
+from app.models import Property, Tenancy, Tenant, Unit
 from app.properties.schemas import (
     PropertyIn,
     PropertyOut,
@@ -48,12 +48,48 @@ def _flush_unique(ctx: CompanyContext, code: str) -> None:
         raise DomainError(409, code) from e
 
 
+def _occupied_counts():
+    """Per property: active units that have an active tenancy."""
+    return (
+        select(Unit.property_id, func.count().label("occ"))
+        .join(Tenancy, (Tenancy.unit_id == Unit.id) & (Tenancy.status == "active"))
+        .where(Unit.is_active)
+        .group_by(Unit.property_id)
+        .subquery()
+    )
+
+
 def _prop_out(ctx: CompanyContext, p: Property) -> PropertyOut:
     count = ctx.db.scalar(
         select(func.count()).where(Unit.property_id == p.id, Unit.is_active)
     )
+    occ = _occupied_counts()
     out = PropertyOut.model_validate(p, from_attributes=True)
     out.unit_count = count or 0
+    out.occupied_count = ctx.db.scalar(
+        select(occ.c.occ).where(occ.c.property_id == p.id)
+    ) or 0
+    return out
+
+
+def _units_out(ctx: CompanyContext, units: list[Unit]) -> list[UnitOut]:
+    """Units with vacancy info (active tenancy and its tenant's name)."""
+    ids = [u.id for u in units]
+    active = {
+        uid: (tid, name)
+        for uid, tid, name in ctx.db.execute(
+            select(Tenancy.unit_id, Tenancy.id, Tenant.full_name)
+            .join(Tenant, Tenant.id == Tenancy.tenant_id)
+            .where(Tenancy.unit_id.in_(ids), Tenancy.status == "active")
+        )
+    } if ids else {}
+    out = []
+    for u in units:
+        o = UnitOut.model_validate(u, from_attributes=True)
+        if u.id in active:
+            o.occupied = True
+            o.tenancy_id, o.tenant_name = active[u.id]
+        out.append(o)
     return out
 
 
@@ -82,15 +118,19 @@ def list_properties(ctx: Ctx, include_archived: bool = False) -> list[PropertyOu
         .group_by(Unit.property_id)
         .subquery()
     )
-    q = select(Property, func.coalesce(counts.c.n, 0)).outerjoin(
-        counts, counts.c.property_id == Property.id
+    occ = _occupied_counts()
+    q = (
+        select(Property, func.coalesce(counts.c.n, 0), func.coalesce(occ.c.occ, 0))
+        .outerjoin(counts, counts.c.property_id == Property.id)
+        .outerjoin(occ, occ.c.property_id == Property.id)
     )
     if not include_archived:
         q = q.where(Property.is_active)
     out = []
-    for p, n in ctx.db.execute(q.order_by(func.lower(Property.name))):
+    for p, n, occupied in ctx.db.execute(q.order_by(func.lower(Property.name))):
         o = PropertyOut.model_validate(p, from_attributes=True)
         o.unit_count = n
+        o.occupied_count = occupied
         out.append(o)
     return out
 
@@ -135,12 +175,12 @@ def archive_property(pid: int, ctx: Ctx) -> PropertyOut:
 
 
 @router.get("/properties/{pid}/units", response_model=list[UnitOut])
-def list_units(pid: int, ctx: Ctx, include_archived: bool = False) -> list[Unit]:
+def list_units(pid: int, ctx: Ctx, include_archived: bool = False) -> list[UnitOut]:
     _get_property(ctx, pid)
     q = select(Unit).where(Unit.property_id == pid)
     if not include_archived:
         q = q.where(Unit.is_active)
-    return list(ctx.db.scalars(q.order_by(Unit.id)))
+    return _units_out(ctx, list(ctx.db.scalars(q.order_by(Unit.id))))
 
 
 @router.post("/properties/{pid}/units", response_model=UnitOut, status_code=201)
@@ -154,7 +194,7 @@ def create_unit(pid: int, body: UnitIn, ctx: Ctx) -> Unit:
 
 
 @router.patch("/units/{uid}", response_model=UnitOut)
-def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> Unit:
+def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> UnitOut:
     u = _get_unit(ctx, uid)
     changes = body.model_dump(exclude_unset=True)
     for k, v in changes.items():
@@ -162,13 +202,13 @@ def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> Unit:
     if changes:
         _flush_unique(ctx, "duplicate_label")
         _audit(ctx, "unit.updated", "unit", u.id, _jsonable(changes))
-    return u
+    return _units_out(ctx, [u])[0]
 
 
 @router.post("/units/{uid}/archive", response_model=UnitOut)
-def archive_unit(uid: int, ctx: Ctx) -> Unit:
+def archive_unit(uid: int, ctx: Ctx) -> UnitOut:
     u = _get_unit(ctx, uid)
     u.is_active = False
     ctx.db.flush()
     _audit(ctx, "unit.archived", "unit", u.id)
-    return u
+    return _units_out(ctx, [u])[0]

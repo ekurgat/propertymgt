@@ -13,7 +13,8 @@ from sqlalchemy import text
 from app.main import app
 from tests.factories import add_membership, login, make_company, make_user
 
-# (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id}.
+# (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
+# {tenant_id}, {tenancy_id}.
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -27,6 +28,16 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("PATCH", "/api/units/{unit_id}", {"label": "Hijacked"}),
     ("POST", "/api/units/{unit_id}/archive", None),
     ("POST", "/api/staff/{membership_id}/deactivate", None),
+    ("GET", "/api/tenants/{tenant_id}", None),
+    ("PATCH", "/api/tenants/{tenant_id}", {"full_name": "Hijacked"}),
+    ("POST", "/api/tenants/{tenant_id}/invite", None),
+    ("PATCH", "/api/tenancies/{tenancy_id}", {"monthly_rent": "1"}),
+    ("POST", "/api/tenancies/{tenancy_id}/end", {"end_date": "2026-12-31", "apply_deposit": True}),
+    ("POST", "/api/tenancies/{tenancy_id}/refund", {"amount": "1", "reason": "x"}),
+    ("GET", "/api/tenancies/{tenancy_id}/ledger", None),
+    ("GET", "/api/tenancies/{tenancy_id}/invoices", None),
+    ("GET", "/api/tenancies/{tenancy_id}/payments", None),
+    ("GET", "/api/tenancies/{tenancy_id}/readings", None),
 ]
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
@@ -62,9 +73,24 @@ def world(owner_engine, client):
                 ),
                 {"c": co, "p": prop, "l": f"{key.upper()}-101"},
             ).scalar_one()
+            tenant = c.execute(
+                text(
+                    "insert into tenants (company_id, full_name, email) "
+                    "values (:c, :n, :e) returning id"
+                ),
+                {"c": co, "n": f"{name} Tenant", "e": f"tenant@{key}.co.ke"},
+            ).scalar_one()
+            tenancy = c.execute(
+                text(
+                    "insert into tenancies (company_id, tenant_id, unit_id, start_date, "
+                    "monthly_rent, account_number) values (:c, :t, :u, '2026-11-01', 5000, "
+                    ":a) returning id"
+                ),
+                {"c": co, "t": tenant, "u": unit, "a": f"ACC-{key.upper()}"},
+            ).scalar_one()
             ids[key] = {
                 "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
-                "property": prop, "unit": unit,
+                "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
             }
     login(client, "admin@a.co.ke")
     return ids
@@ -76,7 +102,9 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             t: [tuple(r) for r in c.execute(
                 text(f"select * from {t} where company_id = :c order by id"), {"c": company_id}
             )]
-            for t in ("properties", "units", "memberships")
+            for t in ("properties", "units", "memberships", "tenants", "tenancies",
+                      "tenancy_charges", "invoices", "ledger_entries", "meter_readings",
+                      "invitations")
         }
 
 
@@ -87,6 +115,7 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get("/api/properties?include_archived=true"),
         client.get(f"/api/properties/{a['property']}/units"),
         client.get("/api/staff"),
+        client.get("/api/tenants?status=all"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -101,6 +130,7 @@ def test_list_endpoints_never_show_other_company(client, world):
     assert not members & {b["admin_m"], b["staff_m"]}
     units = [u["id"] for u in responses[2].json()]
     assert units == [a["unit"]]
+    assert [t["id"] for t in responses[4].json()] == [a["tenant"]]
 
 
 @pytest.mark.parametrize(
@@ -111,7 +141,8 @@ def test_list_endpoints_never_show_other_company(client, world):
 def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, template, body):
     b = world["b"]
     path = template.format(
-        property_id=b["property"], unit_id=b["unit"], membership_id=b["staff_m"]
+        property_id=b["property"], unit_id=b["unit"], membership_id=b["staff_m"],
+        tenant_id=b["tenant"], tenancy_id=b["tenancy"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

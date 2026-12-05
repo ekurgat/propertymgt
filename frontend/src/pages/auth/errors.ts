@@ -23,6 +23,16 @@ const MESSAGES: Record<string, string> = {
   invalid_status: 'That company is no longer in the expected state. Refresh and try again.',
   not_found: 'That record could not be found.',
   already_member: 'That person is already a member of this company.',
+  unit_not_found: 'That unit could not be found.',
+  unit_occupied: 'That unit already has an active tenant.',
+  duplicate_account_number: 'That account number is already in use.',
+  duplicate_email: 'Another tenant already uses this email.',
+  tenant_email_required: 'Add an email address for this tenant to invite them.',
+  tenancy_ended: 'This tenancy has already ended.',
+  end_before_start: 'The move-out date cannot be before the move-in date.',
+  end_before_last_reading: 'The move-out date must be after the last billed meter reading.',
+  reading_below_previous: 'The meter reading is lower than the previous reading.',
+  invoice_not_draft: 'Only draft invoices can be changed.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

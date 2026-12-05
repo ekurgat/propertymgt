@@ -13,6 +13,7 @@ from app.properties.router import router as properties_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
+from app.tenants.router import router as tenants_router
 
 app = FastAPI(title="TenMS")
 
@@ -50,6 +51,7 @@ app.include_router(company_router)
 app.include_router(properties_router)
 app.include_router(staff_router)
 app.include_router(invitations_router)
+app.include_router(tenants_router)
 
 
 @app.get("/api/health")

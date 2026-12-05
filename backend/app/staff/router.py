@@ -3,7 +3,7 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response
 from pydantic import BaseModel, field_validator
-from sqlalchemy import func, select, text
+from sqlalchemy import func, select, text, update
 
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, DbDep, require_role
@@ -14,7 +14,7 @@ from app.config import get_settings
 from app.db import set_context
 from app.emailer import EmailSender, get_email_sender
 from app.errors import DomainError
-from app.models import Invitation, Membership, User
+from app.models import Invitation, Membership, Tenant, User
 
 router = APIRouter(prefix="/api/staff", tags=["staff"])
 public_router = APIRouter(prefix="/api/invitations", tags=["invitations"])
@@ -72,6 +72,29 @@ def list_staff(ctx: AnyStaff) -> dict:
     }
 
 
+def create_invitation(db, *, company_id: int, actor_user_id: int, email: str, full_name: str,
+                      role: str, sender: EmailSender) -> int:
+    """Create an invitation (staff or tenant role), audit it and email the accept link.
+
+    `email` must already be normalised (stripped, lower-case). Returns the invitation id.
+    """
+    raw, hashed = new_opaque_token()
+    inv = Invitation(company_id=company_id, email=email, full_name=full_name.strip(), role=role,
+                     token_hash=hashed, expires_at=datetime.now(UTC) + INVITE_TTL,
+                     invited_by_user_id=actor_user_id)
+    db.add(inv)
+    db.flush()
+    action = "tenant.invitation.created" if role == "tenant" else "staff.invitation.created"
+    write_audit(db, company_id=company_id, actor_user_id=actor_user_id, action=action,
+                entity_type="invitation", entity_id=inv.id, data={"email": email, "role": role})
+    link = f"{get_settings().frontend_base_url}/invite/{raw}"
+    what = "your tenant portal" if role == "tenant" else f"join as {role}"
+    sender.send(email, "You have been invited to TenMS",
+                f"Hello {inv.full_name},\n\nYou have been invited to {what}.\n"
+                f"Accept the invitation here (valid for 7 days):\n{link}\n")
+    return inv.id
+
+
 @router.post("/invitations", status_code=201)
 def invite(body: InviteIn, ctx: AdminOnly, sender: Sender) -> dict:
     db = ctx.db
@@ -83,20 +106,10 @@ def invite(body: InviteIn, ctx: AdminOnly, sender: Sender) -> dict:
     ).first()
     if existing is not None:
         raise DomainError(409, "already_member")
-    raw, hashed = new_opaque_token()
-    inv = Invitation(company_id=ctx.company_id, email=body.email,
-                     full_name=body.full_name.strip(), role=body.role, token_hash=hashed,
-                     expires_at=datetime.now(UTC) + INVITE_TTL, invited_by_user_id=ctx.user.id)
-    db.add(inv)
-    db.flush()
-    write_audit(db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
-                action="staff.invitation.created", entity_type="invitation", entity_id=inv.id,
-                data={"email": body.email, "role": body.role})
-    link = f"{get_settings().frontend_base_url}/invite/{raw}"
-    sender.send(body.email, "You have been invited to TenMS",
-                f"Hello {inv.full_name},\n\nYou have been invited to join as {body.role}.\n"
-                f"Accept the invitation here (valid for 7 days):\n{link}\n")
-    return {"invitation_id": inv.id}
+    inv_id = create_invitation(db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                               email=body.email, full_name=body.full_name, role=body.role,
+                               sender=sender)
+    return {"invitation_id": inv_id}
 
 
 @router.post("/{membership_id}/deactivate", status_code=204)
@@ -187,9 +200,14 @@ def accept_invitation(token: str, body: AcceptIn, response: Response, db: DbDep)
     else:
         membership.is_active = True
     row.accepted_at = datetime.now(UTC)
+    if inv.role == "tenant":
+        # Link the company's tenant record with this email to the user (portal login).
+        db.execute(update(Tenant).where(Tenant.company_id == inv.company_id,
+                                        Tenant.email == inv.email).values(user_id=user.id))
     db.flush()
+    kind = "tenant" if inv.role == "tenant" else "staff"
     write_audit(db, company_id=inv.company_id, actor_user_id=user.id,
-                action="staff.invitation.accepted", entity_type="invitation", entity_id=inv.id,
+                action=f"{kind}.invitation.accepted", entity_type="invitation", entity_id=inv.id,
                 data={"role": inv.role})
     db.flush()
     return start_session(db, response, user, active_company_id=inv.company_id)
