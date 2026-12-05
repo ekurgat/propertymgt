@@ -144,9 +144,10 @@ def is_latest(db: Session, run: BillingRun) -> bool:
 
 def missing_count(db: Session, run: BillingRun) -> int:
     """Tenancies the run should bill but that have no invoice in it yet (enrolled or imported
-    after it was generated, or whose draft was voided): what a refresh would add. Only the
-    latest run can be refreshed, so an earlier one reports 0."""
-    if not is_latest(db, run):
+    after it was generated, or whose draft was voided): what a refresh would add. An issued
+    run reports 0. A draft run that is not the latest cannot be refreshed, but still reports
+    its missing tenancies: `issue_run` refuses it while any are missing."""
+    if run.status != "draft":
         return 0
     return len(_unbilled_ids(db, run.period))
 
@@ -263,7 +264,8 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
     (the service's lock order), before issuing anything. Drafts whose tenancy is no longer
     active are voided ('tenancy ended') instead. 409 run_issued; 409 run_needs_refresh when
     a tenancy the run must bill has no draft in it (enrolled or imported after generation:
-    `missing_count`) — refresh first, so nobody silently goes unbilled for the month."""
+    `missing_count`, re-checked under the tenancy locks; also for a draft run that is not the
+    latest, which cannot be refreshed) — so nobody silently goes unbilled for the month."""
     db.refresh(run, with_for_update=True)
     if run.status != "draft":
         raise DomainError(409, "run_issued")
@@ -274,6 +276,9 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
         .order_by(Invoice.tenancy_id, Invoice.id)
     ).all()
     service.lock_tenancies(db, sorted({i.tenancy_id for i in drafts}))
+    # a tenancy enrolled/imported, or a draft voided, between the check above and the locks
+    if missing_count(db, run):
+        raise DomainError(409, "run_needs_refresh")
     issued, voided = [], []
     for inv in drafts:
         tenancy = db.get(Tenancy, inv.tenancy_id, populate_existing=True)

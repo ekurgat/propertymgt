@@ -5,7 +5,7 @@ Definitions (shared by the dashboard and the reports):
   excluding deposit lines (new charges only, never B/F; void and draft invoices excluded);
 - collected in a month = matched payments whose paid_at falls in that Nairobi month
   (unmatched and reversed payments excluded);
-- arrears = unpaid non-deposit charges by oldest-first allocation (`age_entries`).
+- arrears = unpaid non-deposit charges by oldest-debit-first allocation (`age_entries`).
 """
 
 import calendar
@@ -175,8 +175,13 @@ def _bucket(age_days: int) -> str:
             "days_61_90" if age_days <= 90 else "days_90_plus")
 
 
+def _is_deposit_application(category: str, amount: Decimal) -> bool:
+    """The apply-deposit adjustment, or a final invoice's negative "Deposit applied" line."""
+    return amount < 0 and category in ("deposit_applied", "deposit")
+
+
 def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
-    """Age one tenancy's balance by oldest-unpaid-first allocation.
+    """Age one tenancy's balance by oldest-debit-first (FIFO) allocation.
 
     `entries` are the tenancy's ledger entries as (entry_date, category, amount), ordered by
     (entry_date, id), already without (see `_aging_entries`):
@@ -187,29 +192,47 @@ def age_entries(entries: list[tuple[date, str, Decimal]], today: date) -> Aging:
     - `deposit_held` entries (a deposit held before TenMS, imported: +X and −X that cancel
       out); otherwise their −X would count as a credit against rent arrears.
 
-    1. Debits are the positive entries (charges, refunds, opening balances); credits are the
-       negative ones (payments, deposit applied, credit lines).
-    2. The total of all credits is applied oldest first to the NON-deposit debits, whatever
-       the date of each credit. Deposit charges are covered only after every non-deposit
-       debit is covered, so the result never depends on the order of same-date lines.
-    3. What remains unpaid of each non-deposit debit goes in the bucket of its age, measured
+    1. Debits are the positive entries (charges incl. deposit charges, refunds, opening
+       balances); credits are the negative ones.
+    2. The total of the ordinary credits (payments, credit lines, other adjustments) is
+       applied to the debits oldest first by entry_date, whatever the date of each credit.
+       Debits of the same date: deposit charges first, so a payment covers the deposit before
+       that date's rent — the same assumption as `billing.service.deposit_held`.
+    3. Deposit applications (the 'deposit_applied' adjustment and negative 'deposit' lines
+       of final invoices) then cover the deposit still unpaid first; any remainder covers the
+       other debits, oldest first.
+    4. What remains unpaid of each non-deposit debit goes in the bucket of its age, measured
        from its entry_date to `today`: 0–30, 31–60, 61–90, 90+ days. The deposit not yet
        covered is `deposit_outstanding`, reported separately (not arrears).
 
     With a non-negative balance, sum(buckets) + deposit_outstanding = balance. A tenancy in
     credit has nothing outstanding.
     """
-    credit = -sum((a for _, _, a in entries if a < 0), ZERO)
+    # [entry_date, is_deposit, unpaid]; stable sort keeps the id order within a date
+    debits = sorted(([on, c == "deposit", a] for on, c, a in entries if a > 0),
+                    key=lambda d: (d[0], not d[1]))
+    applications = -sum((a for _, c, a in entries if _is_deposit_application(c, a)), ZERO)
+    credit = -sum((a for _, c, a in entries
+                   if a < 0 and not _is_deposit_application(c, a)), ZERO)
+
+    def cover(pool: Decimal, deposit: bool | None) -> Decimal:
+        for d in debits:
+            if pool <= 0:
+                break
+            if deposit is None or d[1] == deposit:
+                take = min(pool, d[2])
+                d[2] -= take
+                pool -= take
+        return pool
+
+    cover(credit, None)
+    cover(cover(applications, True), False)
     out = Aging()
-    for on, category, amount in entries:
-        if amount <= 0 or category == "deposit":
-            continue
-        covered = min(credit, amount)
-        credit -= covered
-        if amount > covered:
-            out.buckets[_bucket((today - on).days)] += amount - covered
-    deposit = sum((a for _, c, a in entries if a > 0 and c == "deposit"), ZERO)
-    out.deposit_outstanding = max(ZERO, deposit - credit)
+    for on, is_deposit, unpaid in debits:
+        if is_deposit:
+            out.deposit_outstanding += unpaid
+        elif unpaid > 0:
+            out.buckets[_bucket((today - on).days)] += unpaid
     return out
 
 

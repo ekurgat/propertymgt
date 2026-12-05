@@ -760,6 +760,48 @@ def test_issue_refused_until_late_enrolment_is_refreshed(client, acme, sender):
     assert ("rent", "19000.00") in [(ln["category"], ln["amount"]) for ln in inv["lines"]]
 
 
+def test_issue_rechecks_missing_tenancies_under_the_locks(client, acme, sender, monkeypatch):
+    """A tenancy enrolled between issue's first missing-count check and the tenancy locks is
+    caught by the re-check made after locking: 409 run_needs_refresh, nothing issued."""
+    from app.billing import runs
+
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    _enrol(client, u509, email="b@x.com", start_date="2026-10-27")
+    real, calls = runs.missing_count, []
+
+    def racy(db, r):  # the first check runs before the enrolment "commits"
+        calls.append(1)
+        return 0 if len(calls) == 1 else real(db, r)
+
+    monkeypatch.setattr(runs, "missing_count", racy)
+    r = client.post(f"/api/billing-runs/{run['id']}/issue")
+    assert (r.status_code, r.json()) == (409, {"detail": "run_needs_refresh"})
+    assert len(calls) == 2
+    monkeypatch.undo()
+    detail = client.get(f"/api/billing-runs/{run['id']}").json()
+    assert detail["status"] == "draft"
+    assert {i["status"] for i in detail["invoices"]} == {"draft"}
+
+
+def test_non_latest_draft_run_with_missing_tenancies_is_not_issued(client, acme, sender):
+    """A draft run that is no longer the latest cannot be refreshed: it is refused while a
+    tenancy it must bill has no draft in it, rather than leaving that tenancy unbilled."""
+    u508, u509, _ = acme["units"]
+    _enrol(client, u508)
+    CLOCK["today"] = date(2026, 10, 27)
+    nov = client.post("/api/billing-runs", json={}).json()
+    CLOCK["today"] = date(2026, 11, 27)
+    assert client.post("/api/billing-runs", json={}).status_code == 201
+    _enrol(client, u509, email="b@x.com", start_date="2026-10-20")
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["missing_count"] == 1
+    r = client.post(f"/api/billing-runs/{nov['id']}/issue")
+    assert (r.status_code, r.json()) == (409, {"detail": "run_needs_refresh"})
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["status"] == "draft"
+
+
 def test_missing_count_is_zero_for_an_earlier_run(client, acme, sender):
     _enrol(client, acme["units"][0])
     CLOCK["today"] = date(2026, 10, 27)

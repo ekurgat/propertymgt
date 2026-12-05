@@ -438,7 +438,7 @@ def test_age_entries_allocation():
     entries = [
         (d(2026, 8, 1), "deposit", Decimal(5000)),
         (d(2026, 8, 1), "rent", Decimal(10000)),
-        (d(2026, 8, 2), "payment", Decimal(-7000)),  # rent first: 3000 of Aug rent unpaid
+        (d(2026, 8, 2), "payment", Decimal(-7000)),  # deposit first: 8000 of Aug rent unpaid
         (d(2026, 8, 27), "rent", Decimal(10000)),
         (d(2026, 9, 27), "rent", Decimal(10000)),
         (d(2026, 10, 27), "rent", Decimal(10000)),
@@ -446,23 +446,38 @@ def test_age_entries_allocation():
         (d(2026, 11, 25), "payment", Decimal(-3000)),  # later credits still pay oldest first
     ]
     a = age_entries(entries, d(2026, 11, 30))
-    assert a.deposit_outstanding == Decimal(5000)  # covered only after all other charges
+    assert a.deposit_outstanding == Decimal(0)  # oldest debit, covered first
     assert a.buckets == {"days_0_30": Decimal(500), "days_31_60": Decimal(10000),
-                         "days_61_90": Decimal(10000), "days_90_plus": Decimal(10000)}
-    # same-date line order does not matter: the deposit is always covered last
+                         "days_61_90": Decimal(10000), "days_90_plus": Decimal(15000)}
+    # same-date debits: the deposit is covered before that date's rent, whatever the order
     for lines in ([("deposit", 5000), ("rent", 1000)], [("rent", 1000), ("deposit", 5000)]):
         a = age_entries([(d(2026, 11, 1), c, Decimal(v)) for c, v in lines]
                         + [(d(2026, 11, 2), "payment", Decimal(-1500))], d(2026, 11, 30))
-        assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(4500), Decimal(0))
+        assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3500), Decimal(1000))
+    # an earlier rent is still covered before a later deposit
+    a = age_entries([(d(2026, 10, 1), "rent", Decimal(1000)),
+                     (d(2026, 11, 1), "deposit", Decimal(3000)),
+                     (d(2026, 11, 2), "payment", Decimal(-1500))], d(2026, 11, 30))
+    assert (a.deposit_outstanding, sum(a.buckets.values())) == (Decimal(2500), Decimal(0))
+    # a deposit application covers the unpaid deposit first ...
     a = age_entries([(d(2026, 11, 1), "deposit", Decimal(3000)),
                      (d(2026, 11, 1), "rent", Decimal(1000)),
                      (d(2026, 11, 2), "deposit_applied", Decimal(-500))], d(2026, 11, 30))
-    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3000), Decimal(500))
-    # a final invoice's negative "Deposit applied" line is a credit like the adjustment
+    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(2500), Decimal(1000))
+    # ... and so does a final invoice's negative "Deposit applied" line
     a = age_entries([(d(2026, 11, 1), "deposit", Decimal(3000)),
                      (d(2026, 11, 1), "rent", Decimal(1000)),
                      (d(2026, 11, 2), "deposit", Decimal(-500))], d(2026, 11, 30))
-    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(3000), Decimal(500))
+    assert (a.deposit_outstanding, a.buckets["days_0_30"]) == (Decimal(2500), Decimal(1000))
+    # the remainder of an application beyond the unpaid deposit falls on rent, oldest first
+    a = age_entries([(d(2026, 9, 1), "deposit", Decimal(3000)),
+                     (d(2026, 9, 1), "rent", Decimal(1000)),
+                     (d(2026, 9, 2), "payment", Decimal(-3500)),
+                     (d(2026, 11, 1), "rent", Decimal(1000)),
+                     (d(2026, 11, 2), "deposit_applied", Decimal(-1000))], d(2026, 11, 30))
+    assert a.deposit_outstanding == 0
+    assert a.buckets == {"days_0_30": Decimal(500), "days_31_60": Decimal(0),
+                         "days_61_90": Decimal(0), "days_90_plus": Decimal(0)}
     # a tenancy in credit has nothing outstanding
     a = age_entries([(d(2026, 1, 1), "rent", Decimal(1000)),
                      (d(2026, 1, 1), "deposit", Decimal(1000)),
@@ -522,15 +537,17 @@ def test_dashboard_arrears_equals_report_active_total(client, owner_engine):
     active = sum(Decimal(r[k]) for r in rows if r["tenancy_status"] == "active" for k in buckets)
     moved = sum(Decimal(r[k]) for r in rows if r["tenancy_status"] == "ended" for k in buckets)
     deposits = sum(Decimal(r["deposit_outstanding"]) for r in rows)
-    assert (active, moved, deposits) == (Decimal("6000.00"), Decimal("10000.00"),
-                                         Decimal("5000.00"))
+    # Stays On: the 4000 covers the deposit first (same date as the rent): 1000 deposit
+    # unpaid, 10000 rent arrears
+    assert (active, moved, deposits) == (Decimal("10000.00"), Decimal("10000.00"),
+                                         Decimal("1000.00"))
     assert Decimal(client.get("/api/dashboard").json()["arrears_total"]) == active
 
 
 def test_arrears_report_aging_buckets(client, owner_engine):
-    """Deposit 5000 + Aug rent 10000 on 1 Aug, 7000 paid (rent first, the deposit last), runs
-    on 27 Aug/Sep/Oct; on 30 Nov: 3000 + 10000 are 90+ days, 10000 is 61–90, 10000 is 31–60,
-    and the deposit 5000 is outstanding apart from the arrears."""
+    """Deposit 5000 + Aug rent 10000 on 1 Aug, 7000 paid (oldest debit first, the deposit
+    before same-date rent), runs on 27 Aug/Sep/Oct; on 30 Nov: 8000 + 10000 are 90+ days,
+    10000 is 61–90, 10000 is 31–60, and no deposit is outstanding."""
     with owner_engine.begin() as c:
         cid = make_company(c, "Aging Ltd")
         add_membership(c, cid, make_user(c, "ag@x.com"), "company_admin")
@@ -558,9 +575,9 @@ def test_arrears_report_aging_buckets(client, owner_engine):
             row["days_0_30"], row["days_31_60"], row["days_61_90"], row["days_90_plus"],
             row["deposit_outstanding"]) == (
         "Owing Tenant", "A1", "Hill View", "38000.00", "0.00", "10000.00", "10000.00",
-        "13000.00", "5000.00")
+        "18000.00", "0.00")
     # the dashboard total is the same allocation (non-deposit arrears of active tenancies)
-    assert client.get("/api/dashboard").json()["arrears_total"] == "33000.00"
+    assert client.get("/api/dashboard").json()["arrears_total"] == "38000.00"
 
     csv = client.get("/api/reports/arrears?format=csv")
     assert csv.status_code == 200
@@ -570,6 +587,47 @@ def test_arrears_report_aging_buckets(client, owner_engine):
     assert lines[0].startswith("tenancy_id,tenant_id,tenant_name,account_number")
     assert "Owing Tenant" in lines[1] and "38000.00" in lines[1]
     assert len(lines) == 2
+
+
+def test_paid_move_in_then_missed_rent_is_arrears_not_deposit(client, owner_engine):
+    """Move-in on 16 Nov: deposit 19000 + pro-rated rent 9500, paid 28500 in full.
+    B: Dec rent 19000 unpaid → 19000 arrears (0–30), no deposit outstanding.
+    A: the same, with 5000 of the deposit applied first → 14000 arrears, no deposit."""
+    with owner_engine.begin() as c:
+        cid = make_company(c, "Fifo Ltd")
+        add_membership(c, cid, make_user(c, "ff@x.com"), "company_admin")
+    login(client, "ff@x.com")
+    pid = client.post("/api/properties", json={"name": "Hill View"}).json()["id"]
+    ua, ub = [client.post(f"/api/properties/{pid}/units", json={
+        "label": lb, "unit_type": "studio", "default_rent": "19000"}).json()["id"]
+        for lb in ("A1", "B1")]
+    CLOCK["today"] = date(2026, 11, 16)
+    a = _enrol(client, ua, start_date="2026-11-16", deposit_amount="19000",
+               full_name="Applied Deposit", email="a@x.com")["tenancy_id"]
+    b = _enrol(client, ub, start_date="2026-11-16", deposit_amount="19000",
+               full_name="Missed Rent", email="b@x.com")["tenancy_id"]
+    for t in (a, b):
+        assert _balance(client, t) == "28500.00"
+        assert _pay(client, t, "28500", paid_at="2026-11-17T10:00:00").status_code == 201
+    CLOCK["today"] = date(2026, 11, 20)
+    r = client.post(f"/api/tenancies/{a}/apply-deposit", json={"amount": "5000"})
+    assert r.status_code == 201, r.text
+    _run(client, date(2026, 11, 27))  # Dec rent 19000 each, unpaid
+    CLOCK["today"] = date(2026, 12, 5)
+
+    rows = {r["tenancy_id"]: r for r in client.get("/api/reports/arrears").json()}
+    cols = ("balance", "days_0_30", "days_31_60", "days_61_90", "days_90_plus",
+            "deposit_outstanding")
+    assert tuple(rows[b][k] for k in cols) == (
+        "19000.00", "19000.00", "0.00", "0.00", "0.00", "0.00")
+    assert tuple(rows[a][k] for k in cols) == (
+        "14000.00", "14000.00", "0.00", "0.00", "0.00", "0.00")
+    assert client.get("/api/dashboard").json()["arrears_total"] == "33000.00"
+    # the deposit held agrees: both deposits were paid in full
+    detail = client.get(f"/api/tenants/{rows[b]['tenant_id']}").json()
+    assert detail["tenancies"][0]["deposit_held"] == "19000.00"
+    detail = client.get(f"/api/tenants/{rows[a]['tenant_id']}").json()
+    assert detail["tenancies"][0]["deposit_held"] == "14000.00"
 
 
 # ---------------------------------------------------------------- dashboard and reports
