@@ -74,6 +74,9 @@ export interface Company {
   billing_day: number
   due_day: number
   move_in_charge_mode: 'prorated' | 'full'
+  /** `{n}` is replaced by the next number, e.g. INV{n}KE → INV1001KE. */
+  invoice_number_format: string
+  account_number_format: string
 }
 
 export interface StaffMember {

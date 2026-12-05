@@ -168,7 +168,7 @@ export function BackOfficeShell() {
               allowDeselect={false}
               value={active ? String(active.id) : null}
               data={me.companies.map((c) => ({ value: String(c.id), label: c.name }))}
-              onChange={(v) => v && void switchCompany(Number(v)).then(() => navigate('/properties'))}
+              onChange={(v) => v && void switchCompany(Number(v)).then(() => navigate('/dashboard'))}
             />
           ) : (
             active && (

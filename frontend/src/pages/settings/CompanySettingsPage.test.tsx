@@ -14,6 +14,7 @@ const mocked = vi.mocked(api)
 const company = {
   id: 5, status: 'active', name: 'Co', email: null, phone: null, po_box: null, address: null,
   paybill: null, token_paybill: null, water_rate: '150.00', billing_day: 1, due_day: 5, move_in_charge_mode: 'prorated',
+  invoice_number_format: 'INV{n}KE', account_number_format: 'A{n}',
 }
 
 beforeEach(() => {
@@ -42,5 +43,36 @@ describe('CompanySettingsPage', () => {
     await userEvent.click(screen.getByRole('button', { name: /save/i }))
     expect(await screen.findByText(/between 1 and 28/i)).toBeInTheDocument()
     await waitFor(() => expect(mocked).not.toHaveBeenCalledWith('/company', expect.objectContaining({ method: 'PUT' })))
+  })
+
+  it('submits the paybills and number formats, and checks the {n} placeholder', async () => {
+    role = 'company_admin'
+    const user = userEvent.setup()
+    renderPage(<CompanySettingsPage />)
+    const invoiceFmt = await screen.findByLabelText(/invoice number format/i)
+    expect(invoiceFmt).toHaveValue('INV{n}KE')
+    expect(screen.getByText('Prints like INV1001KE')).toBeInTheDocument()
+
+    const accountFmt = screen.getByLabelText(/account number format/i)
+    await user.clear(accountFmt)
+    await user.type(accountFmt, 'ACC')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    expect(await screen.findByText(/Include \{n\} exactly once/)).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/company', expect.objectContaining({ method: 'PUT' }))
+
+    await user.type(accountFmt, '-{{n}')
+    await user.clear(invoiceFmt)
+    await user.type(invoiceFmt, ' INV/{{n}/KE ')
+    await user.type(screen.getByLabelText(/^paybill/i), '400200')
+    await user.type(screen.getByLabelText(/token paybill/i), '888880')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/company', {
+        method: 'PUT',
+        json: expect.objectContaining({
+          paybill: '400200', token_paybill: '888880', invoice_number_format: 'INV/{n}/KE', account_number_format: 'ACC-{n}',
+        }),
+      }),
+    )
   })
 })

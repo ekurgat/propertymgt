@@ -59,6 +59,21 @@ def test_update_settings_roundtrip(client, owner_engine):
     assert g["status"] == "active"
 
 
+def test_number_formats_roundtrip_and_validation(client, owner_engine):
+    _setup(owner_engine, client)
+    g = client.get("/api/company").json()
+    assert (g["invoice_number_format"], g["account_number_format"]) == ("INV{n}KE", "A{n}")
+    body = {**SETTINGS, "invoice_number_format": " INV-{n} ", "account_number_format": "ACC{n}"}
+    r = client.put("/api/company", json=body)
+    assert r.status_code == 200, r.text
+    assert (r.json()["invoice_number_format"], r.json()["account_number_format"]) == ("INV-{n}", "ACC{n}")
+    # omitted keeps the current formats
+    assert client.put("/api/company", json=SETTINGS).json()["account_number_format"] == "ACC{n}"
+    for bad in ("INV", "{n}-{n}", "", "X" * 40 + "{n}"):
+        r = client.put("/api/company", json={**SETTINGS, "invoice_number_format": bad})
+        assert r.status_code == 422, bad
+
+
 def test_billing_day_29_rejected(client, owner_engine):
     _setup(owner_engine, client)
     assert client.put("/api/company", json={**SETTINGS, "billing_day": 29}).status_code == 422

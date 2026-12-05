@@ -24,7 +24,7 @@ export function LoginPage() {
     setBusy(true)
     try {
       await login(values.email.trim(), values.password)
-      navigate('/properties', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (e) {
       setError(friendlyError(e))
     } finally {

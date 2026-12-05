@@ -45,7 +45,7 @@ export function AcceptInvitePage() {
         : { full_name: values.full_name.trim(), password: values.password }
       const me = await api<MeOut>(`/invitations/${encodeURIComponent(token)}/accept`, { method: 'POST', json: body })
       setMe(me)
-      navigate('/properties', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (e) {
       setError(friendlyError(e))
     } finally {

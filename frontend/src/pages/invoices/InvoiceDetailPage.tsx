@@ -12,13 +12,13 @@ import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { InvoiceLines } from './InvoiceLines'
 import { KIND_LABELS } from './lines'
+import { methodLabel } from '../payments/payments'
 
-const METHOD_LABELS: Record<string, string> = { mpesa: 'M-Pesa', bank: 'Bank', cash: 'Cash', other: 'Other' }
 
 const paymentColumns: DataColumn<InvoicePaymentRef>[] = [
   { key: 'date', label: 'Date', render: (p) => <RowKey>{formatDate(p.paid_at)}</RowKey> },
   { key: 'reference', label: 'Reference', render: (p) => p.reference ?? <Dash /> },
-  { key: 'method', label: 'Method', render: (p) => METHOD_LABELS[p.method] ?? p.method },
+  { key: 'method', label: 'Method', render: (p) => methodLabel(p.method) },
   { key: 'status', label: 'Status', render: (p) => <StatusBadge status={p.status} /> },
   { key: 'amount', label: 'Amount', numeric: true, render: (p) => <Money value={p.amount} /> },
 ]

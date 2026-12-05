@@ -9,6 +9,14 @@ import { toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
 
+/** `{n}` is the only placeholder: it becomes the next number. */
+const formatCheck = (v: string) => {
+  const t = v.trim()
+  if (t.split('{n}').length !== 2) return 'Include {n} exactly once, where the number goes'
+  return t.length > 40 ? 'Keep it to 40 characters or fewer' : null
+}
+const example = (fmt: string, n: number) => (formatCheck(fmt) ? undefined : `Prints like ${fmt.trim().replace('{n}', String(n))}`)
+
 const dayCheck = (v: number | string) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 28 ? null : 'Must be between 1 and 28'
 
@@ -61,12 +69,15 @@ export function CompanySettingsPage() {
       name: '', email: '', phone: '', po_box: '', address: '', paybill: '', token_paybill: '',
       water_rate: '', billing_day: 1 as number | string, due_day: 1 as number | string,
       move_in_charge_mode: 'prorated' as string,
+      invoice_number_format: '', account_number_format: '',
     },
     validate: {
       name: (v) => (v.trim() ? null : 'Name is required'),
       water_rate: (v) => (toMoneyString(v) ? null : 'Enter an amount like 150 or 150.50'),
       billing_day: dayCheck,
       due_day: dayCheck,
+      invoice_number_format: formatCheck,
+      account_number_format: formatCheck,
     },
   })
   const { setValues, resetDirty } = form
@@ -77,6 +88,7 @@ export function CompanySettingsPage() {
       address: data.address ?? '', paybill: data.paybill ?? '', token_paybill: data.token_paybill ?? '',
       water_rate: data.water_rate, billing_day: data.billing_day, due_day: data.due_day,
       move_in_charge_mode: data.move_in_charge_mode,
+      invoice_number_format: data.invoice_number_format, account_number_format: data.account_number_format,
     }
     setValues(v)
     resetDirty(v)
@@ -90,6 +102,7 @@ export function CompanySettingsPage() {
           name: v.name.trim(), email: v.email, phone: v.phone, po_box: v.po_box, address: v.address,
           paybill: v.paybill, token_paybill: v.token_paybill, water_rate: toMoneyString(v.water_rate),
           billing_day: Number(v.billing_day), due_day: Number(v.due_day), move_in_charge_mode: v.move_in_charge_mode,
+          invoice_number_format: v.invoice_number_format.trim(), account_number_format: v.account_number_format.trim(),
         },
       }),
     onSuccess: (c) => {
@@ -135,10 +148,26 @@ export function CompanySettingsPage() {
                 </SimpleGrid>
               </Stack>
             </SectionCard>
-            <SectionCard title="M-Pesa" description="PayBill numbers tenants pay into.">
+            <SectionCard title="M-Pesa" description="PayBill numbers tenants pay into. Both print on invoices and in the tenant portal.">
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
-                <TextInput label="Paybill" disabled={ro} {...form.getInputProps('paybill')} />
-                <TextInput label="Token paybill" disabled={ro} {...form.getInputProps('token_paybill')} />
+                <TextInput label="PayBill" description="Rent and charges, paid with the account number" inputMode="numeric" disabled={ro} {...form.getInputProps('paybill')} />
+                <TextInput label="Token PayBill" description="Prepaid electricity tokens" inputMode="numeric" disabled={ro} {...form.getInputProps('token_paybill')} />
+              </SimpleGrid>
+            </SectionCard>
+            <SectionCard title="Numbering" description="Write {n} where the running number goes. Changing a format only affects numbers issued from now on.">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                <TextInput
+                  label="Invoice number format"
+                  description={example(form.values.invoice_number_format, 1001) ?? 'For example INV{n}KE'}
+                  disabled={ro}
+                  {...form.getInputProps('invoice_number_format')}
+                />
+                <TextInput
+                  label="Account number format"
+                  description={example(form.values.account_number_format, 1001) ?? 'For example A{n}'}
+                  disabled={ro}
+                  {...form.getInputProps('account_number_format')}
+                />
               </SimpleGrid>
             </SectionCard>
             <SectionCard title="Billing">

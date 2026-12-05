@@ -27,3 +27,11 @@ export function formatMonth(value: string): string {
 export function nextMonthISO(): string {
   return dayjs(todayISO()).add(1, 'month').startOf('month').format('YYYY-MM-DD')
 }
+
+/**
+ * A payment date as the API's naive Nairobi timestamp: today at the current Nairobi time,
+ * an earlier day at midday (only its Nairobi date matters for the ledger).
+ */
+export function paidAtFor(date: string): string {
+  return date === todayISO() ? `${date}T${dayjs().tz(BUSINESS_TZ).format('HH:mm:ss')}` : `${date}T12:00:00`
+}

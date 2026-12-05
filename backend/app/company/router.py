@@ -40,6 +40,9 @@ class CompanySettingsIn(BaseModel):
     billing_day: int = Field(ge=1, le=28)
     due_day: int = Field(ge=1, le=28)
     move_in_charge_mode: Literal["prorated", "full"]
+    # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
+    invoice_number_format: str | None = None
+    account_number_format: str | None = None
 
     @field_validator("name")
     @classmethod
@@ -55,9 +58,25 @@ class CompanySettingsIn(BaseModel):
         return _clean(v)
 
 
+    @field_validator("invoice_number_format", "account_number_format")
+    @classmethod
+    def _fmt(cls, v: str | None) -> str | None:
+        if v is None:
+            return None
+        v = v.strip()
+        if v.count("{n}") != 1 or len(v) > 40:
+            raise ValueError("format must contain {n} exactly once")
+        return v
+
+
+FORMAT_FIELDS = {"invoice_number_format", "account_number_format"}
+
+
 class CompanyOut(CompanySettingsIn):
     id: int
     status: str
+    invoice_number_format: str
+    account_number_format: str
 
     @field_serializer("water_rate")
     def _wr(self, v: Decimal) -> str:
@@ -78,6 +97,8 @@ def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
     c = ctx.db.get(Company, ctx.company_id)
     changed: dict[str, dict] = {}
     for field, new in body.model_dump().items():
+        if new is None and field in FORMAT_FIELDS:
+            continue
         old = getattr(c, field)
         if old != new:
             changed[field] = {

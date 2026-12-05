@@ -8,10 +8,10 @@ import type { LedgerEntry, TenancyInvoice, TenancyPayment, TenancyReading } from
 import { formatDate, formatMonth } from '../../dates'
 import { Dash, DataTable, EmptyState, Money, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { categoryLabel } from './chargeDrafts'
+import { methodLabel } from '../payments/payments'
 import { fromCents, toCents } from './moveIn'
 
 const KIND_LABELS: Record<string, string> = { move_in: 'Move-in', monthly: 'Monthly', final: 'Final' }
-const METHOD_LABELS: Record<string, string> = { mpesa: 'M-Pesa', bank: 'Bank', cash: 'Cash', other: 'Other' }
 
 /** Loading, error and empty handling shared by the tenancy record tabs. */
 function Records<T>(props: {
@@ -103,7 +103,7 @@ function paymentColumns(invoiceNumbers: Map<number, string | null>): DataColumn<
   return [
     { key: 'date', label: 'Date', render: (p) => <RowKey>{formatDate(p.paid_at)}</RowKey> },
     { key: 'reference', label: 'Reference', render: (p) => p.reference ?? <Dash /> },
-    { key: 'method', label: 'Method', render: (p) => METHOD_LABELS[p.method] ?? p.method },
+    { key: 'method', label: 'Method', render: (p) => methodLabel(p.method) },
     {
       key: 'invoice',
       label: 'Invoice',

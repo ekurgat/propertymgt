@@ -10,6 +10,9 @@ const STATUSES = {
   matched: { label: 'Matched', color: 'green' },
   unmatched: { label: 'Unmatched', color: 'orange' },
   reversed: { label: 'Reversed', color: 'red' },
+  // statement import rows (matched / unmatched as above)
+  duplicate: { label: 'Duplicate', color: 'gray' },
+  invalid: { label: 'Invalid', color: 'red' },
   // tenancies, staff and companies
   active: { label: 'Active', color: 'green' },
   ended: { label: 'Ended', color: 'gray' },

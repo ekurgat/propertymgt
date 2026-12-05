@@ -287,6 +287,8 @@ The single badge vocabulary for record states: light variant, 3px corners, conde
 | matched | Matched | green |
 | unmatched | Unmatched | orange |
 | reversed | Reversed | red |
+| duplicate | Duplicate | gray |
+| invalid | Invalid | red |
 | active | Active | green |
 | ended | Ended | gray |
 | inactive | Inactive | gray |
@@ -299,7 +301,7 @@ The single badge vocabulary for record states: light variant, 3px corners, conde
 | lower_than_previous | Lower than previous | orange |
 | unusual_jump | Unusual jump | orange |
 
-The states group into invoices (draft, open, closed, void), payments (matched, unmatched, reversed), tenancies, staff and companies (active, ended, inactive, pending, suspended), properties and units (archived), and billing runs (draft, issued). The orange flags (no_reading, no_previous_reading, lower_than_previous, unusual_jump) mark a meter reading or water line for staff to check before issuing. To add a state, extend the map in `StatusBadge.tsx`. Never style a one-off badge.
+The states group into invoices (draft, open, closed, void), payments (matched, unmatched, reversed), statement import rows (matched, unmatched, duplicate, invalid), tenancies, staff and companies (active, ended, inactive, pending, suspended), properties and units (archived), and billing runs (draft, issued). The orange flags (no_reading, no_previous_reading, lower_than_previous, unusual_jump) mark a meter reading or water line for staff to check before issuing. To add a state, extend the map in `StatusBadge.tsx`. Never style a one-off badge.
 ```tsx
 <StatusBadge status={payment.status} />
 ```

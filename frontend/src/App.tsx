@@ -11,8 +11,10 @@ import { SignupPage } from './pages/auth/SignupPage'
 import { PendingApprovalPage } from './pages/PendingApprovalPage'
 import { RequirePlatformAdmin } from './auth/RequirePlatformAdmin'
 import { BackOfficeShell } from './layout/BackOfficeShell'
-import { ComingSoonPage } from './pages/ComingSoonPage'
-import { DashboardPlaceholder } from './pages/DashboardPlaceholder'
+import { DashboardPage } from './pages/dashboard/DashboardPage'
+import { PaymentsPage } from './pages/payments/PaymentsPage'
+import { StatementPage } from './pages/payments/StatementPage'
+import { ReportsPage } from './pages/reports/ReportsPage'
 import { BillingRunPage } from './pages/billing/BillingRunPage'
 import { BillingRunsPage } from './pages/billing/BillingRunsPage'
 import { InvoiceDetailPage } from './pages/invoices/InvoiceDetailPage'
@@ -48,15 +50,10 @@ function Home() {
   if (loading) return null
   if (!me) return <Navigate to="/login" replace />
   const hasCompany = me.companies.some((c) => c.id === me.active_company_id)
-  return <Navigate to={!hasCompany && me.user.is_platform_admin ? '/platform/companies' : '/properties'} replace />
+  return <Navigate to={!hasCompany && me.user.is_platform_admin ? '/platform/companies' : '/dashboard'} replace />
 }
 
 const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/reports', '/settings', '/platform']
-
-const COMING_SOON = [
-  { path: '/payments', title: 'Payments' },
-  { path: '/reports', title: 'Reports' },
-]
 
 export default function App() {
   const { pathname } = useLocation()
@@ -80,7 +77,7 @@ export default function App() {
         </Route>
         <Route element={<RequireAuth />}>
           <Route element={<BackOfficeShell />}>
-            <Route path="/dashboard" element={<DashboardPlaceholder />} />
+            <Route path="/dashboard" element={<DashboardPage />} />
             <Route path="/properties" element={<PropertiesPage />} />
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
             <Route path="/tenants" element={<TenantsPage />} />
@@ -93,9 +90,9 @@ export default function App() {
             <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
-            {COMING_SOON.map((r) => (
-              <Route key={r.path} path={`${r.path}/*`} element={<ComingSoonPage title={r.title} />} />
-            ))}
+            <Route path="/payments" element={<PaymentsPage />} />
+            <Route path="/payments/statements/:id" element={<StatementPage />} />
+            <Route path="/reports" element={<ReportsPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Home />} />
