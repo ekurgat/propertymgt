@@ -55,4 +55,21 @@ describe('TenantDetailPage', () => {
     )
     expect(await screen.findByText(/final invoice INV1002KE issued/i)).toBeInTheDocument()
   })
+  it('offers the portal invite only to a tenant who has not signed up', async () => {
+    const view = (t: TenantDetail) => {
+      mocked.mockImplementation(async (path: string) => (path === '/tenants/42' ? t : []))
+      return renderPage(
+        <Routes>
+          <Route path="/tenants/:id" element={<TenantDetailPage />} />
+        </Routes>,
+        '/tenants/42',
+      )
+    }
+    const first = view(tenant)
+    expect(await screen.findByRole('button', { name: 'Invite to portal' })).toBeInTheDocument()
+    first.unmount()
+    view({ ...tenant, has_portal_account: true })
+    expect(await screen.findByRole('heading', { name: 'Mr Steve Otieno' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Invite to portal' })).not.toBeInTheDocument()
+  })
 })

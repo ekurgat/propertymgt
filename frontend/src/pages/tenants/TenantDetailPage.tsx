@@ -11,6 +11,8 @@ import { Money, PageHeader, SectionCard, StatCard, StatusBadge } from '../../ui'
 import { toCents } from './moveIn'
 import { InvoicesTab, PaymentsTab, StatementTab, WaterTab } from './TenancyRecords'
 import { TenancyTab } from './TenancyTab'
+import { RecordPaymentModal } from '../payments/PaymentModals'
+import { IconCash } from '@tabler/icons-react'
 
 const PROFILE_FIELDS = ['title', 'full_name', 'email', 'phone', 'id_number', 'emergency_name', 'emergency_phone'] as const
 type Profile = Record<(typeof PROFILE_FIELDS)[number], string>
@@ -85,6 +87,7 @@ export function TenantDetailPage() {
   const id = Number(useParams().id)
   const [picked, setPicked] = useState<number | null>(null)
   const [tab, setTab] = useState<string | null>('tenancy')
+  const [paying, setPaying] = useState(false)
   const { data: tenant, isError, isLoading } = useQuery({ queryKey: ['tenant', id], queryFn: () => api<TenantDetail>(`/tenants/${id}`) })
 
   if (isError)
@@ -109,17 +112,24 @@ export function TenantDetailPage() {
         title={name ?? <Skeleton height={28} width={240} radius="sm" />}
         description={tenancy ? `${tenancy.unit_label}, ${tenancy.property_name} · Account ${tenancy.account_number}` : tenant?.phone ?? undefined}
         actions={
-          tenancies.length > 1 && (
-            <Select
-              aria-label="Tenancy"
-              allowDeselect={false}
-              w={320}
-              maw="100%"
-              value={tenancy ? String(tenancy.id) : null}
-              onChange={(v) => setPicked(Number(v))}
-              data={tenancies.map((t) => ({ value: String(t.id), label: tenancyLabel(t) }))}
-            />
-          )
+          <>
+            {tenancies.length > 1 && (
+              <Select
+                aria-label="Tenancy"
+                allowDeselect={false}
+                w={320}
+                maw="100%"
+                value={tenancy ? String(tenancy.id) : null}
+                onChange={(v) => setPicked(Number(v))}
+                data={tenancies.map((t) => ({ value: String(t.id), label: tenancyLabel(t) }))}
+              />
+            )}
+            {tenancy && (
+              <Button leftSection={<IconCash size={16} stroke={2} />} onClick={() => setPaying(true)}>
+                Record payment
+              </Button>
+            )}
+          </>
         }
       />
       {isLoading && <Skeleton height={88} mb="lg" />}
@@ -180,6 +190,16 @@ export function TenantDetailPage() {
             </>
           )}
         </Tabs>
+      )}
+      {paying && tenant && tenancy && (
+        <RecordPaymentModal
+          tenancy={{
+            tenancyId: tenancy.id,
+            label: `${tenant.full_name} · ${tenancy.account_number}`,
+            amount: toCents(tenancy.balance) > 0 ? tenancy.balance : undefined,
+          }}
+          onClose={() => setPaying(false)}
+        />
       )}
     </>
   )

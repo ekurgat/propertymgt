@@ -233,9 +233,9 @@ export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy:
         description={active ? `Since ${formatDate(tenancy.start_date)}` : `${formatDate(tenancy.start_date)} to ${tenancy.end_date ? formatDate(tenancy.end_date) : '—'}`}
         actions={
           <>
-            {tenant.email && (
+            {tenant.email && !tenant.has_portal_account && (
               <Button variant="default" size="xs" leftSection={<IconMailForward size={14} stroke={2} />} loading={invite.isPending} onClick={() => invite.mutate()}>
-                {tenant.has_portal_account ? 'Resend invite' : 'Send invite'}
+                Invite to portal
               </Button>
             )}
             <Button variant="default" size="xs" leftSection={<IconCash size={14} stroke={2} />} onClick={() => setRefunding(true)}>
