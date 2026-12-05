@@ -22,3 +22,34 @@ export const portalKeys = {
   payments: ['portal', 'payments'] as const,
   water: ['portal', 'water'] as const,
 }
+
+/**
+ * Copy text for M-Pesa entry. The async Clipboard API is missing on older Android browsers and
+ * on plain-http origins, and may reject; fall back to a hidden textarea + execCommand('copy').
+ * Resolves false when neither works, so the caller can ask the user to copy by hand.
+ */
+export async function copyText(value: string): Promise<boolean> {
+  try {
+    if (navigator.clipboard?.writeText) {
+      await navigator.clipboard.writeText(value)
+      return true
+    }
+  } catch {
+    /* fall through to the textarea */
+  }
+  const ta = document.createElement('textarea')
+  try {
+    ta.value = value
+    ta.setAttribute('readonly', '')
+    ta.style.position = 'fixed'
+    ta.style.top = '0'
+    ta.style.opacity = '0'
+    document.body.appendChild(ta)
+    ta.select()
+    return typeof document.execCommand === 'function' && document.execCommand('copy')
+  } catch {
+    return false
+  } finally {
+    ta.remove()
+  }
+}

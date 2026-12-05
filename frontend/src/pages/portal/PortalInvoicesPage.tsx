@@ -9,7 +9,7 @@ import { formatDate, formatMonth } from '../../dates'
 import { formatKsh } from '../../format'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
 import { InvoiceSummary } from '../invoices/InvoiceLines'
-import { KIND_LABELS, lineCategoryLabel } from '../invoices/lines'
+import { kindLabel, lineCategoryLabel } from '../invoices/lines'
 import { methodLabel, plural } from '../payments/payments'
 import { balanceTone, invoiceHref, matches, portalKeys } from './portal'
 import { CopyValue, Pair } from './shared'
@@ -20,7 +20,7 @@ type InvoicePayment = PortalInvoiceDetail['payments'][number] & { n: number }
 const numbered = <T,>(xs: T[]) => xs.map((x, n) => ({ ...x, n }))
 
 const periodLabel = (i: { period: string; kind: PortalInvoiceRow['kind'] }) =>
-  `${formatMonth(i.period)}${i.kind === 'monthly' ? '' : ` · ${KIND_LABELS[i.kind]}`}`
+  `${formatMonth(i.period)}${i.kind === 'monthly' ? '' : ` · ${kindLabel(i.kind)}`}`
 
 const columns: DataColumn<PortalInvoiceRow>[] = [
   { key: 'number', label: 'Invoice', render: (i) => <RowKey to={invoiceHref(i.id)}>{i.number}</RowKey> },

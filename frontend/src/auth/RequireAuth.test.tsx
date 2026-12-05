@@ -89,4 +89,24 @@ describe('RequireAuth', () => {
     renderAt(withRoles('company_admin', 'company_staff'), '/portal')
     expect(screen.getByText('back office')).toBeInTheDocument()
   })
+  it('portal: pending company -> /pending', () => {
+    const m = withRoles('tenant')
+    m.companies[0].status = 'pending'
+    renderAt(m, '/portal')
+    expect(screen.getByText('pending page')).toBeInTheDocument()
+  })
+  it('portal: suspended company -> suspended notice', () => {
+    const m = withRoles('tenant')
+    m.companies[0].status = 'suspended'
+    renderAt(m, '/portal')
+    expect(screen.getByText('suspended page')).toBeInTheDocument()
+  })
+  it('portal: platform admin without a company -> /platform/companies', () => {
+    renderAt(me(null, true), '/portal')
+    expect(screen.getByText('platform page')).toBeInTheDocument()
+  })
+  it('portal: no session -> /login', () => {
+    renderAt(null, '/portal')
+    expect(screen.getByText('login page')).toBeInTheDocument()
+  })
 })

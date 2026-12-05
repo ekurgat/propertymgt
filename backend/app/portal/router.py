@@ -7,6 +7,7 @@ from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Response
+from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -15,6 +16,7 @@ from app.billing import service
 from app.billing.invoice_view import invoice_detail
 from app.billing.pdf import pdf_filename, render_invoice_pdf
 from app.billing.service import ZERO, money
+from app.company.router import find_logo, logo_response
 from app.db import set_context
 from app.errors import DomainError
 from app.models import (
@@ -175,7 +177,8 @@ def overview(ctx: Ctx) -> PortalOverview:
                             emergency_name=t.emergency_name,
                             emergency_phone=t.emergency_phone),
         company=PortalCompany(name=company.name, email=company.email, phone=company.phone,
-                              paybill=company.paybill, token_paybill=company.token_paybill),
+                              paybill=company.paybill, token_paybill=company.token_paybill,
+                              has_logo=find_logo(company.id) is not None),
         tenancies=[PortalTenancy(
             id=ty.id, property_id=p.id, property_name=p.name, unit_id=u.id,
             unit_label=u.label, monthly_rent=ty.monthly_rent, start_date=ty.start_date,
@@ -186,6 +189,12 @@ def overview(ctx: Ctx) -> PortalOverview:
         open_invoices=_invoice_rows(ctx, Invoice.status == "open"),
         recent_payments=_payments(ctx, RECENT_PAYMENTS),
     )
+
+
+@router.get("/company/logo")
+def company_logo(ctx: Ctx) -> FileResponse:
+    """The active company's logo for the portal masthead; 404 when none was uploaded."""
+    return logo_response(ctx.company_id)
 
 
 @router.get("/invoices", response_model=PortalInvoices)

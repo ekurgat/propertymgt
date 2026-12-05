@@ -391,7 +391,8 @@ a.tenms-rowkey:focus-visible {
 }
 .tenms-tabbar {
   border-top: 1px solid var(--tenms-rail);
-  padding: 7px 6px;
+  /* The AppShell footer height adds the same inset, so main content clears the bar. */
+  padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
 }
 [data-mantine-color-scheme='dark'] .tenms-portal-bar {
   border-bottom-color: var(--tenms-rule);
@@ -400,6 +401,9 @@ a.tenms-rowkey:focus-visible {
   border-top-color: var(--tenms-rule);
 }
 .tenms-portal-company {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
   font-stretch: var(--tenms-wdth-condensed);
   font-weight: 750;
   font-size: 1.0625rem;
@@ -472,10 +476,28 @@ a.tenms-rowkey:focus-visible {
   border-top: 1px solid var(--tenms-rule);
 }
 
+.tenms-portal-logo {
+  display: inline-flex;
+  align-items: center;
+  /* A white plate keeps a dark logo legible on the ink masthead in both schemes. */
+  background: #ffffff;
+  border-radius: var(--mantine-radius-sm);
+  padding: 3px 6px;
+}
+.tenms-portal-logo img {
+  display: block;
+  max-height: 30px;
+  max-width: 160px;
+  object-fit: contain;
+}
+
 /* Phones: anything pressable on its own is at least 44px square. */
 @media (max-width: 48em) {
   .tenms-tap {
     min-width: 44px;
+    min-height: 44px;
+  }
+  .tenms-portal-menu-item {
     min-height: 44px;
   }
 }

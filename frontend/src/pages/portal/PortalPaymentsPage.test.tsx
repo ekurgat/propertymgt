@@ -4,7 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { PortalPayments } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
-import { portalPayment } from './fixtures'
+import { novPayment, portalPayment } from './fixtures'
 import { PortalPaymentsPage } from './PortalPaymentsPage'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
@@ -14,9 +14,9 @@ const mocked = vi.mocked(api)
 let data: PortalPayments
 beforeEach(() => {
   data = {
-    total: '41600.00',
+    total: '43400.00',
     count: 2,
-    payments: [portalPayment(), portalPayment({ id: 89, paid_at: '2026-11-03T08:00:00', amount: '21500.00', reference: 'RKT9XYZ001', invoice_id: 29, invoice_number: 'INV1004KE', for_month: '2026-11-01' })],
+    payments: [portalPayment(), novPayment],
   }
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
@@ -32,7 +32,7 @@ describe('PortalPaymentsPage', () => {
     const user = userEvent.setup()
     renderPage(<PortalPaymentsPage />, '/portal/payments')
     expect(await screen.findByText('SLK4ABC123')).toBeInTheDocument()
-    expect(stat('Total paid')).toHaveTextContent('KSh 41,600.00')
+    expect(stat('Total paid')).toHaveTextContent('KSh 43,400.00')
     expect(stat('Payments')).toHaveTextContent('2')
     expect(stat('Payments')).toHaveTextContent('2 payments received')
     expect(screen.getByRole('link', { name: 'INV1004KE' })).toHaveAttribute('href', '/portal/invoices?invoice=29')

@@ -362,3 +362,43 @@ def test_second_tenant_record_cannot_link_same_user(owner_engine, client, estate
     with pytest.raises(Exception, match="uq_tenants_company_user"), owner_engine.begin() as c:
         c.execute(text("update tenants set user_id = :u where id = :t"),
                   {"u": estate["steve_user"], "t": out["tenant_id"]})
+
+
+PNG = b"\x89PNG\r\n\x1a\n" + b"\x00" * 32
+
+
+@pytest.fixture
+def storage(tmp_path, monkeypatch):
+    from app.config import get_settings
+
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    yield tmp_path
+    get_settings.cache_clear()
+
+
+def test_portal_company_logo(owner_engine, client, estate, storage):
+    tc = _client("steve@x.com")
+    assert tc.get("/api/portal/overview").json()["company"]["has_logo"] is False
+    assert tc.get("/api/portal/company/logo").json() == {"detail": "not_found"}
+
+    # The admin (client) uploads the logo; the tenant now sees it.
+    assert client.post("/api/company/logo",
+                       files={"file": ("l.png", PNG, "image/png")}).status_code == 200
+    assert tc.get("/api/portal/overview").json()["company"]["has_logo"] is True
+    g = tc.get("/api/portal/company/logo")
+    assert g.status_code == 200
+    assert g.headers["content-type"] == "image/png"
+    assert g.content == PNG
+
+    # Staff are not tenants; the route is tenant-scoped like the rest of the portal.
+    assert client.get("/api/portal/company/logo").json() == {"detail": "forbidden"}
+
+    # A tenant of another company (no logo) gets that company's answer, never Palasy's logo.
+    other = TestClient(app)
+    co2, (v1, _) = _company(owner_engine, other, "Zebra", "a@zebra.co.ke")
+    z = _enrol(other, v1, "Zed Tenant", "zed@x.com", account_number="ZEB-9")
+    _portal_user(owner_engine, co2, z["tenant_id"], "zed@x.com")
+    zc = _client("zed@x.com")
+    assert zc.get("/api/portal/overview").json()["company"]["has_logo"] is False
+    assert zc.get("/api/portal/company/logo").status_code == 404

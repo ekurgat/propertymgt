@@ -422,6 +422,8 @@ export interface PortalCompany {
   phone: string | null
   paybill: string | null
   token_paybill: string | null
+  /** GET /api/portal/company/logo serves it. */
+  has_logo: boolean
 }
 
 export interface PortalTenancy {

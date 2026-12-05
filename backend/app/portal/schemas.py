@@ -24,6 +24,7 @@ class PortalCompany(BaseModel):
     phone: str | None
     paybill: str | None
     token_paybill: str | None
+    has_logo: bool  # GET /api/portal/company/logo serves it
 
 
 class PortalTenancy(BaseModel):

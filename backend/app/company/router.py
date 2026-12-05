@@ -160,10 +160,23 @@ async def upload_logo(file: UploadFile, ctx: AdminOnly) -> dict[str, str]:
     return {"logo_path": c.logo_path}
 
 
+def find_logo(company_id: int) -> tuple[Path, str] | None:
+    """The company's stored logo file and its media type, if one was uploaded."""
+    for ext, mime in LOGO_TYPES.items():
+        p = _logo_dir() / f"{company_id}.{ext}"
+        if p.exists():
+            return p, mime
+    return None
+
+
+def logo_response(company_id: int) -> FileResponse:
+    """Serve the company's logo (staff settings and the tenant portal), or 404 not_found."""
+    found = find_logo(company_id)
+    if found is None:
+        raise DomainError(404, "not_found")
+    return FileResponse(found[0], media_type=found[1])
+
+
 @router.get("/logo")
 def get_logo(ctx: AnyStaff) -> FileResponse:
-    for ext, mime in LOGO_TYPES.items():
-        p = _logo_dir() / f"{ctx.company_id}.{ext}"
-        if p.exists():
-            return FileResponse(p, media_type=mime)
-    raise DomainError(404, "not_found")
+    return logo_response(ctx.company_id)

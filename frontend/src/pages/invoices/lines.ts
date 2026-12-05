@@ -17,6 +17,9 @@ export const lineCategoryLabel = (v: string) => LINE_CATEGORIES.find((c) => c.va
 
 export const KIND_LABELS: Record<InvoiceKind, string> = { move_in: 'Move-in', monthly: 'Monthly', final: 'Final' }
 
+/** Kind label; an unknown kind (a newer backend) prints as sent rather than blank. */
+export const kindLabel = (kind: string) => KIND_LABELS[kind as InvoiceKind] ?? kind
+
 /** Credits and discounts: the only categories whose amount may be negative (backend rule G2). */
 const NEGATIVE_OK: LineCategory[] = ['other', 'damages']
 

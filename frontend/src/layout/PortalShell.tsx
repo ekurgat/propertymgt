@@ -1,8 +1,13 @@
 import { ActionIcon, AppShell, Box, Group, Menu, Text, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core'
-import { IconBuilding, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconMoon, IconReceipt2, IconSun, IconUserCircle, type Icon } from '@tabler/icons-react'
+import { IconBuilding, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconMoon, IconReceipt2, IconSun, IconUserCircle, type Icon } from '@tabler/icons-react'
+import { useQuery } from '@tanstack/react-query'
+import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { api } from '../api/client'
+import type { PortalOverview } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { activeMembership, homePath, isTenantOnly } from '../auth/home'
+import { portalKeys } from '../pages/portal/portal'
 import { useIsPhone } from '../ui'
 
 interface PortalNavItem {
@@ -31,8 +36,12 @@ export function PortalShell() {
   const phone = useIsPhone()
   const { setColorScheme } = useMantineColorScheme()
   const computed = useComputedColorScheme('light', { getInitialValueInEffect: true })
+  // Shares the overview page's cache entry: has_logo decides between the logo and the name.
+  const overview = useQuery({ queryKey: portalKeys.overview, queryFn: () => api<PortalOverview>('/portal/overview'), enabled: Boolean(me) })
+  const [logoFailed, setLogoFailed] = useState(false)
   if (!me) return null
   const active = activeMembership(me)
+  const companyName = active?.name ?? 'TenMS'
   const navLinks = (className: string, withIcon: boolean) =>
     PORTAL_NAV.map(({ to, label, icon: I }) => {
       const current = isCurrent(pathname, to)
@@ -45,12 +54,18 @@ export function PortalShell() {
     })
 
   return (
-    <AppShell header={{ height: 56 }} footer={{ height: 64, collapsed: !phone }} padding={{ base: 'md', sm: 'lg' }}>
+    <AppShell header={{ height: 56 }} footer={{ height: 'calc(64px + env(safe-area-inset-bottom, 0px))', collapsed: !phone }} padding={{ base: 'md', sm: 'lg' }}>
       <AppShell.Header className="tenms-portal-bar" withBorder={false}>
         <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap" gap="md" maw={1248} mx="auto">
           <Group gap="lg" wrap="nowrap" miw={0}>
             <Text component={Link} to="/portal" className="tenms-portal-company" truncate maw={{ base: 200, sm: 220 }}>
-              {active?.name ?? 'TenMS'}
+              {overview.data?.company.has_logo && !logoFailed ? (
+                <span className="tenms-portal-logo">
+                  <img src="/api/portal/company/logo" alt={companyName} onError={() => setLogoFailed(true)} />
+                </span>
+              ) : (
+                companyName
+              )}
             </Text>
             {!phone && (
               <nav aria-label="Portal" className="tenms-portal-nav">
@@ -67,7 +82,7 @@ export function PortalShell() {
             >
               {computed === 'light' ? <IconMoon size={18} stroke={1.75} /> : <IconSun size={18} stroke={1.75} />}
             </ActionIcon>
-            <Menu position="bottom-end" width={260}>
+            <Menu position="bottom-end" width={260} classNames={{ item: 'tenms-portal-menu-item' }}>
               <Menu.Target>
                 <UnstyledButton aria-label="Account menu" className="tenms-portal-icon tenms-tap" px={6} py={4}>
                   <Group gap={8} wrap="nowrap" justify="center">
@@ -100,6 +115,11 @@ export function PortalShell() {
                 {active && !isTenantOnly(active) && (
                   <Menu.Item component={Link} to="/dashboard" leftSection={<IconLayoutDashboard size={14} />}>
                     Back office
+                  </Menu.Item>
+                )}
+                {me.user.is_platform_admin && (
+                  <Menu.Item component={Link} to="/platform/companies" leftSection={<IconBuildingSkyscraper size={14} />}>
+                    Platform
                   </Menu.Item>
                 )}
                 <Menu.Item leftSection={<IconLogout size={14} />} onClick={() => void logout().then(() => navigate('/login'))}>
