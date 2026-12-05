@@ -165,8 +165,8 @@ class TenantDetail(BaseModel):
 
 class EndOut(BaseModel):
     tenancy: TenancyOut
-    final_invoice_id: int
-    final_invoice_number: str
+    final_invoice_id: int | None  # None when the final invoice would have had no lines
+    final_invoice_number: str | None
     deposit_applied: MoneyOut
 
 

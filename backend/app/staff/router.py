@@ -73,20 +73,22 @@ def list_staff(ctx: AnyStaff) -> dict:
 
 
 def create_invitation(db, *, company_id: int, actor_user_id: int, email: str, full_name: str,
-                      role: str, sender: EmailSender) -> int:
+                      role: str, sender: EmailSender, tenant_id: int | None = None) -> int:
     """Create an invitation (staff or tenant role), audit it and email the accept link.
 
-    `email` must already be normalised (stripped, lower-case). Returns the invitation id.
+    `email` must already be normalised (stripped, lower-case). For role 'tenant' pass
+    `tenant_id`: accepting links that tenant record to the user. Returns the invitation id.
     """
     raw, hashed = new_opaque_token()
     inv = Invitation(company_id=company_id, email=email, full_name=full_name.strip(), role=role,
                      token_hash=hashed, expires_at=datetime.now(UTC) + INVITE_TTL,
-                     invited_by_user_id=actor_user_id)
+                     invited_by_user_id=actor_user_id, tenant_id=tenant_id)
     db.add(inv)
     db.flush()
     action = "tenant.invitation.created" if role == "tenant" else "staff.invitation.created"
     write_audit(db, company_id=company_id, actor_user_id=actor_user_id, action=action,
-                entity_type="invitation", entity_id=inv.id, data={"email": email, "role": role})
+                entity_type="invitation", entity_id=inv.id,
+                data={"email": email, "role": role, "tenant_id": tenant_id})
     link = f"{get_settings().frontend_base_url}/invite/{raw}"
     what = "your tenant portal" if role == "tenant" else f"join as {role}"
     sender.send(email, "You have been invited to TenMS",
@@ -200,10 +202,11 @@ def accept_invitation(token: str, body: AcceptIn, response: Response, db: DbDep)
     else:
         membership.is_active = True
     row.accepted_at = datetime.now(UTC)
-    if inv.role == "tenant":
-        # Link the company's tenant record with this email to the user (portal login).
-        db.execute(update(Tenant).where(Tenant.company_id == inv.company_id,
-                                        Tenant.email == inv.email).values(user_id=user.id))
+    if row.tenant_id is not None:
+        # Link the invited tenant record to the user (portal login).
+        db.execute(update(Tenant).where(Tenant.id == row.tenant_id,
+                                        Tenant.company_id == inv.company_id)
+                   .values(user_id=user.id))
     db.flush()
     kind = "tenant" if inv.role == "tenant" else "staff"
     write_audit(db, company_id=inv.company_id, actor_user_id=user.id,

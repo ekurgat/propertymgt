@@ -33,6 +33,9 @@ const MESSAGES: Record<string, string> = {
   end_before_last_reading: 'The move-out date must be after the last billed meter reading.',
   reading_below_previous: 'The meter reading is lower than the previous reading.',
   invoice_not_draft: 'Only draft invoices can be changed.',
+  reading_already_billed: 'A different reading on that date has already been billed.',
+  no_previous_reading: 'There is no earlier meter reading to bill water from.',
+  tenancy_overlap: "The move-in date is before the previous tenancy's move-out date.",
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

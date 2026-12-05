@@ -1,5 +1,5 @@
 import calendar
-from datetime import date, timedelta
+from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
@@ -94,9 +94,11 @@ def _flush_tenancy(ctx: CompanyContext) -> None:
             ctx.db.flush()
     except IntegrityError as e:
         name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
-        code = "unit_occupied" if name == "uq_tenancies_active_unit" else (
-            "duplicate_account_number")
-        raise DomainError(409, code) from e
+        codes = {"uq_tenancies_active_unit": "unit_occupied",
+                 "uq_tenancies_company_account": "duplicate_account_number"}
+        if name not in codes:
+            raise
+        raise DomainError(409, codes[name]) from e
 
 
 def _account_taken(ctx: CompanyContext, account: str) -> bool:
@@ -110,20 +112,42 @@ def _month_label(d: date) -> str:
     return d.strftime("%B %Y")
 
 
-def _next_month(d: date) -> date:
-    return (d.replace(day=1) + timedelta(days=32)).replace(day=1)
+def _reading_billed(ctx: CompanyContext, reading_id: int) -> bool:
+    """True if a non-void invoice's water line references this reading (meta.reading_id)."""
+    return ctx.db.scalar(
+        select(InvoiceLine.id)
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+        .where(Invoice.status != "void", InvoiceLine.category == "water",
+               InvoiceLine.meta["reading_id"].astext == str(reading_id))
+        .limit(1)
+    ) is not None
 
 
-def _upsert_reading(ctx: CompanyContext, unit_id: int, on: date, value: Decimal) -> MeterReading:
+def _save_reading(ctx: CompanyContext, unit_id: int, on: date, value: Decimal) -> MeterReading:
+    """Record the unit's reading on a date (insert, or correct an unbilled one).
+
+    A reading already billed is never changed: the same value is accepted as is, a different
+    one is 409 reading_already_billed. A value below the unit's previous reading is 422.
+    """
+    prev = ctx.db.scalars(
+        select(MeterReading)
+        .where(MeterReading.unit_id == unit_id, MeterReading.reading_date < on)
+        .order_by(MeterReading.reading_date.desc())
+    ).first()
+    if prev is not None and value < prev.value:
+        raise DomainError(422, "reading_below_previous")
     r = ctx.db.scalars(
         select(MeterReading).where(MeterReading.unit_id == unit_id,
                                    MeterReading.reading_date == on)
+        .with_for_update()
     ).first()
     if r is None:
         r = MeterReading(company_id=ctx.company_id, unit_id=unit_id, reading_date=on,
                          value=value, entered_by=ctx.user.id)
         ctx.db.add(r)
-    else:
+    elif r.value != value:
+        if _reading_billed(ctx, r.id):
+            raise DomainError(409, "reading_already_billed")
         r.value, r.entered_by = value, ctx.user.id
     ctx.db.flush()
     return r
@@ -197,7 +221,8 @@ def _move_in_lines(ctx: CompanyContext, company: Company, t: Tenancy,
                    charges: list[ChargeIn]) -> list[LineSpec]:
     """Spec §8.5: deposit + rent and recurring charges for the rest of the move-in month,
     pro-rated (days remaining incl. move-in day ÷ days in month, 2dp half-up) unless the
-    company charges the full first month; plus next month in full if its run is issued."""
+    company charges the full first month; plus, in full, every later month whose billing run
+    is already issued (the tenant joins the normal cycle; covers backdated move-ins)."""
     start = t.start_date
     dim = calendar.monthrange(start.year, start.month)[1]
     days = dim - start.day + 1
@@ -219,12 +244,13 @@ def _move_in_lines(ctx: CompanyContext, company: Company, t: Tenancy,
     for c in charges:
         lines.append(LineSpec(c.category, f"{c.name} {label}{suffix}", part(c.amount)))
 
-    nxt = _next_month(start)
-    issued = ctx.db.scalar(
-        select(BillingRun.id).where(BillingRun.period == nxt, BillingRun.status == "issued")
-    )
-    if issued is not None:
-        note = f"{_month_label(nxt)} (billing run already issued)"
+    issued_periods = ctx.db.scalars(
+        select(BillingRun.period)
+        .where(BillingRun.period > start.replace(day=1), BillingRun.status == "issued")
+        .order_by(BillingRun.period)
+    ).all()
+    for period in issued_periods:
+        note = f"{_month_label(period)} (billing run already issued)"
         lines.append(LineSpec("rent", f"Rent {note}", t.monthly_rent))
         for c in charges:
             lines.append(LineSpec(c.category, f"{c.name} {note}", c.amount))
@@ -244,7 +270,7 @@ def _invite_tenant(ctx: CompanyContext, tenant: Tenant, sender: EmailSender) -> 
             raise DomainError(409, "already_member")
     return create_invitation(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
                              email=tenant.email, full_name=tenant.full_name, role="tenant",
-                             sender=sender)
+                             sender=sender, tenant_id=tenant.id)
 
 
 # ---------------------------------------------------------------- tenants
@@ -305,6 +331,9 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
     )
     if occupied is not None:
         raise DomainError(409, "unit_occupied")
+    last_end = db.scalar(select(func.max(Tenancy.end_date)).where(Tenancy.unit_id == unit.id))
+    if last_end is not None and body.start_date < last_end:
+        raise DomainError(409, "tenancy_overlap")
     if body.invite and not body.email:
         raise DomainError(422, "tenant_email_required")
     if body.account_number and _account_taken(ctx, body.account_number):
@@ -329,7 +358,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
     _flush_tenancy(ctx)
     _set_charges(ctx, tenancy, body.charges)
     if body.opening_reading is not None:
-        _upsert_reading(ctx, unit.id, body.start_date, body.opening_reading)
+        _save_reading(ctx, unit.id, body.start_date, body.opening_reading)
 
     company = db.get(Company, ctx.company_id)
     invoice = service.create_invoice(
@@ -399,7 +428,9 @@ def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: Ctx) -> TenancyOut:
 @router.post("/tenancies/{tenancy_id}/end", response_model=EndOut)
 def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
     """Move-out (spec §8.4): final invoice (water from the final reading; no rent
-    pro-rating), optional deposit application, tenancy ended (unit becomes vacant)."""
+    pro-rating; none if it would have no lines), optional deposit application (the whole
+    deposit held is credited; any excess is a credit that /refund pays out), tenancy ended
+    (unit becomes vacant)."""
     db = ctx.db
     t = _get_tenancy(ctx, tenancy_id, lock=True)
     if t.status != "active":
@@ -410,36 +441,41 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
     lines: list[LineSpec] = []
     if body.final_reading is not None:
         prev = _last_billed_reading(ctx, t)
-        if prev is not None:
-            prev_value, prev_date = prev
-            if body.end_date <= prev_date:
-                raise DomainError(422, "end_before_last_reading")
-            if body.final_reading < prev_value:
-                raise DomainError(422, "reading_below_previous")
-        reading = _upsert_reading(ctx, t.unit_id, body.end_date, body.final_reading)
-        if prev is not None:
-            unit = db.get(Unit, t.unit_id)
-            prop = db.get(Property, unit.property_id)
-            company = db.get(Company, ctx.company_id)
-            rate = (prop.water_rate_override if prop.water_rate_override is not None
-                    else company.water_rate)
-            qty = body.final_reading - prev_value
-            lines.append(LineSpec(
-                "water", f"Water {qty} m³ × {rate} (final reading)", qty * rate,
-                quantity=qty, rate=rate,
-                meta={"prev_value": str(prev_value), "prev_date": prev_date.isoformat(),
-                      "curr_value": str(body.final_reading),
-                      "curr_date": body.end_date.isoformat(), "reading_id": reading.id},
-            ))
+        if prev is None:
+            raise DomainError(422, "no_previous_reading")
+        prev_value, prev_date = prev
+        if body.end_date <= prev_date:
+            raise DomainError(422, "end_before_last_reading")
+        if body.final_reading < prev_value:
+            raise DomainError(422, "reading_below_previous")
+        reading = _save_reading(ctx, t.unit_id, body.end_date, body.final_reading)
+        unit = db.get(Unit, t.unit_id)
+        prop = db.get(Property, unit.property_id)
+        company = db.get(Company, ctx.company_id)
+        rate = (prop.water_rate_override if prop.water_rate_override is not None
+                else company.water_rate)
+        qty = body.final_reading - prev_value
+        lines.append(LineSpec(
+            "water", f"Water {qty} m³ × {rate} (final reading)", qty * rate,
+            quantity=qty, rate=rate,
+            meta={"prev_value": str(prev_value), "prev_date": prev_date.isoformat(),
+                  "curr_value": str(body.final_reading),
+                  "curr_date": body.end_date.isoformat(), "reading_id": reading.id},
+        ))
 
     today = clock.today()
-    invoice = service.create_invoice(db, t, kind="final", period=body.end_date.replace(day=1),
-                                     lines=lines, billed_on=today, due_on=today)
-    service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
+    invoice = None
+    if lines:
+        invoice = service.create_invoice(db, t, kind="final",
+                                         period=body.end_date.replace(day=1), lines=lines,
+                                         billed_on=today, due_on=today)
+        service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
 
     applied = Decimal("0.00")
     if body.apply_deposit:
-        applied = min(service.deposit_held(db, t.id), service.tenancy_balance(db, t.id))
+        # Credit the whole deposit held; any excess over the balance leaves a credit that
+        # POST /tenancies/{id}/refund pays out.
+        applied = service.deposit_held(db, t.id)
         if applied > 0:
             db.add(LedgerEntry(company_id=ctx.company_id, tenancy_id=t.id, entry_date=today,
                                entry_type="adjustment", category="deposit_applied",
@@ -447,18 +483,17 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
                                created_by=ctx.user.id))
             db.flush()
             _audit(ctx, "tenancy.deposit_applied", "tenancy", t.id, {"amount": str(applied)})
-        else:
-            applied = Decimal("0.00")
 
     t.status, t.end_date = "ended", body.end_date
     db.flush()
     _audit(ctx, "tenancy.ended", "tenancy", t.id, {
-        "end_date": body.end_date.isoformat(), "final_invoice_id": invoice.id,
+        "end_date": body.end_date.isoformat(),
+        "final_invoice_id": invoice and invoice.id,
         "final_reading": None if body.final_reading is None else str(body.final_reading),
         "deposit_applied": str(applied),
     })
-    return EndOut(tenancy=_tenancy_out(ctx, t), final_invoice_id=invoice.id,
-                  final_invoice_number=invoice.number, deposit_applied=applied)
+    return EndOut(tenancy=_tenancy_out(ctx, t), final_invoice_id=invoice and invoice.id,
+                  final_invoice_number=invoice and invoice.number, deposit_applied=applied)
 
 
 @router.post("/tenancies/{tenancy_id}/refund", response_model=LedgerEntryOut, status_code=201)

@@ -2,6 +2,10 @@
 
 Every function runs inside the caller's request transaction with the RLS context already set
 (`set_context`), so all reads/writes are scoped to the current company. Nothing here commits.
+
+Lock order (avoid deadlocks): tenancy rows (ascending id) → invoice row → company row. The
+company row is locked by the number allocators, so take tenancy locks *before* allocating any
+number. Batch callers (billing runs) call `lock_tenancies(db, ids)` once up front.
 """
 
 from dataclasses import dataclass
@@ -9,7 +13,7 @@ from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
-from sqlalchemy import func, select, text, update
+from sqlalchemy import func, or_, select, text, update
 from sqlalchemy.orm import Session
 
 from app import clock
@@ -88,6 +92,15 @@ def allocate_account_number(db: Session) -> str:
             return candidate
 
 
+def lock_tenancies(db: Session, tenancy_ids: list[int]) -> None:
+    """Row-lock tenancies in ascending id order (the documented lock order for batches)."""
+    if tenancy_ids:
+        db.execute(
+            select(Tenancy.id).where(Tenancy.id.in_(tenancy_ids)).order_by(Tenancy.id)
+            .with_for_update()
+        ).all()
+
+
 def tenancy_balance(db: Session, tenancy_id: int) -> Decimal:
     """What the tenant owes on this tenancy: sum of its ledger entries (negative = credit)."""
     return _ledger_sum(db, tenancy_id)
@@ -111,12 +124,15 @@ def deposit_held(db: Session, tenancy_id: int) -> Decimal:
 
         min(deposit charged, total matched payments) − deposit applied − refunds
 
-    where deposit charged = `charge` ledger entries with category 'deposit', deposit applied =
+    where deposit charged = `charge` ledger entries with category 'deposit' (except those of
+    void invoices), deposit applied =
     −(adjustment entries with category 'deposit_applied'), refunds = `refund` entries. Refunds
     of plain overpayments therefore also reduce it; the result is clamped at 0.
     """
+    not_void = or_(LedgerEntry.invoice_id.is_(None),
+                   LedgerEntry.invoice_id.in_(select(Invoice.id).where(Invoice.status != "void")))
     charged = _ledger_sum(db, tenancy_id, LedgerEntry.entry_type == "charge",
-                          LedgerEntry.category == "deposit")
+                          LedgerEntry.category == "deposit", not_void)
     paid = money(
         db.scalar(
             select(func.coalesce(func.sum(Payment.amount), 0)).where(
@@ -197,7 +213,8 @@ def create_invoice(
 def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -> Invoice:
     """Issue a draft invoice (spec §8 "Issuing an invoice").
 
-    1. lock the tenancy (serialises issuing per tenancy);
+    1. lock the tenancy, then the invoice row, and re-check it is still a draft (so two
+       concurrent issuers cannot post it twice);
     2. balance_bf = tenancy balance *before* posting this invoice;
     3. assign the next invoice number;
     4. post one `charge` ledger entry per line (category = line category, invoice_id set);
@@ -206,9 +223,10 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
 
     Raises DomainError(409, 'invoice_not_draft') if the invoice is not a draft.
     """
+    lock_tenancies(db, [invoice.tenancy_id])
+    db.refresh(invoice, with_for_update=True)
     if invoice.status != "draft":
         raise DomainError(409, "invoice_not_draft")
-    db.execute(select(Tenancy.id).where(Tenancy.id == invoice.tenancy_id).with_for_update())
     invoice.balance_bf = tenancy_balance(db, invoice.tenancy_id)
     invoice.number = allocate_invoice_number(db)
     if invoice.billed_on is None:

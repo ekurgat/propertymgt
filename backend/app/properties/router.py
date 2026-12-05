@@ -48,6 +48,16 @@ def _flush_unique(ctx: CompanyContext, code: str) -> None:
         raise DomainError(409, code) from e
 
 
+def _ensure_vacant(ctx: CompanyContext, *conds) -> None:
+    """409 unit_occupied if any unit matching `conds` has an active tenancy."""
+    busy = ctx.db.scalar(
+        select(Tenancy.id).join(Unit, Unit.id == Tenancy.unit_id)
+        .where(Tenancy.status == "active", *conds).limit(1)
+    )
+    if busy is not None:
+        raise DomainError(409, "unit_occupied")
+
+
 def _occupied_counts():
     """Per property: active units that have an active tenancy."""
     return (
@@ -164,6 +174,7 @@ def update_property(pid: int, body: PropertyPatch, ctx: Ctx) -> PropertyOut:
 @router.post("/properties/{pid}/archive", response_model=PropertyOut)
 def archive_property(pid: int, ctx: Ctx) -> PropertyOut:
     p = _get_property(ctx, pid)
+    _ensure_vacant(ctx, Unit.property_id == p.id)
     p.is_active = False
     ctx.db.execute(
         update(Unit).where(Unit.property_id == p.id, Unit.is_active).values(is_active=False)
@@ -208,6 +219,7 @@ def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> UnitOut:
 @router.post("/units/{uid}/archive", response_model=UnitOut)
 def archive_unit(uid: int, ctx: Ctx) -> UnitOut:
     u = _get_unit(ctx, uid)
+    _ensure_vacant(ctx, Unit.id == u.id)
     u.is_active = False
     ctx.db.flush()
     _audit(ctx, "unit.archived", "unit", u.id)

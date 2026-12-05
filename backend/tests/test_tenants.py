@@ -116,6 +116,31 @@ def test_prorating_rounds_half_up(client, owner_engine):
     assert _lines(owner_engine, out["invoice_id"])[0][1] == "677.42"
 
 
+def test_february_leap_year_prorating(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    # 2028-02-15 in a 29-day February: 15/29 × 19000 = 9827.586… → 9827.59
+    out = _enrol(client, uid, start_date="2028-02-15", deposit_amount="0").json()
+    rent = _lines(owner_engine, out["invoice_id"])[0]
+    assert rent[1] == "9827.59"
+    assert rent[2] == "Rent February 2028 (15–29 Feb, 15/29 days)"
+
+
+def test_backdated_move_in_adds_every_issued_month(client, owner_engine):
+    co, _, uid = _setup(owner_engine, client)
+    with owner_engine.begin() as c:
+        c.execute(text("insert into billing_runs (company_id, period, status) values "
+                       "(:c, '2026-11-01', 'issued'), (:c, '2026-12-01', 'issued'), "
+                       "(:c, '2027-01-01', 'draft')"), {"c": co})
+    out = _enrol(client, uid, start_date="2026-10-16", deposit_amount="0").json()
+    lines = _lines(owner_engine, out["invoice_id"])
+    # October: 16/31 × 19000 = 9806.45…; Nov and Dec in full; Jan's run is only a draft
+    assert [(c, a) for c, a, _ in lines] == [
+        ("rent", "9806.45"), ("rent", "19000.00"), ("rent", "19000.00")]
+    assert [d for _, _, d in lines[1:]] == [
+        "Rent November 2026 (billing run already issued)",
+        "Rent December 2026 (billing run already issued)"]
+
+
 def test_next_month_added_when_its_run_is_issued(client, owner_engine):
     co, _, uid = _setup(owner_engine, client)
     with owner_engine.begin() as c:
@@ -196,12 +221,13 @@ def test_end_tenancy_final_invoice_and_deposit_application(client, owner_engine)
     end = r.json()
     lines = _lines(owner_engine, end["final_invoice_id"])
     assert [(c, a) for c, a, _ in lines] == [("water", "1800.00")]  # 10 m³ × 180
-    # balance before deposit: 8500 + 1800 = 10300 → deposit applied = min(19000, 10300)
-    assert end["deposit_applied"] == "10300.00"
+    # balance before deposit: 8500 + 1800 = 10300; the whole deposit held (19000) is
+    # credited, leaving a tenant credit of 8700
+    assert end["deposit_applied"] == "19000.00"
     assert end["tenancy"]["status"] == "ended"
     assert end["tenancy"]["end_date"] == "2026-11-30"
-    assert end["tenancy"]["balance"] == "0.00"
-    assert end["tenancy"]["deposit_held"] == "8700.00"
+    assert end["tenancy"]["balance"] == "-8700.00"
+    assert end["tenancy"]["deposit_held"] == "0.00"
     invs = {i["kind"]: i for i in client.get(f"/api/tenancies/{tid}/invoices").json()}
     assert invs["move_in"]["status"] == "closed"
     assert invs["final"]["status"] == "open"
@@ -209,7 +235,7 @@ def test_end_tenancy_final_invoice_and_deposit_application(client, owner_engine)
     assert invs["final"]["number"] == "INV1002KE"
     ledger = client.get(f"/api/tenancies/{tid}/ledger").json()
     assert (ledger[-1]["entry_type"], ledger[-1]["category"], ledger[-1]["amount"]) == (
-        "adjustment", "deposit_applied", "-10300.00")
+        "adjustment", "deposit_applied", "-19000.00")
     readings = client.get(f"/api/tenancies/{tid}/readings").json()
     assert [(x["reading_date"], x["value"]) for x in readings] == [
         ("2026-11-16", "100.00"), ("2026-11-30", "110.00")]
@@ -221,12 +247,129 @@ def test_end_tenancy_final_invoice_and_deposit_application(client, owner_engine)
     assert {"invoice.issued", "tenancy.enrolled", "tenancy.deposit_applied",
             "tenancy.ended"} <= actions
 
+    # the credit is paid back to the tenant
+    r = client.post(f"/api/tenancies/{tid}/refund",
+                    json={"amount": "8700", "reason": "Deposit balance refunded"})
+    assert r.status_code == 201, r.text
+    assert r.json()["balance"] == "0.00"
+
     # unit is vacant again; the tenancy cannot be ended twice
     assert client.get(f"/api/properties/{pid}/units").json()[0]["occupied"] is False
     assert client.post(f"/api/tenancies/{tid}/end",
                        json={"end_date": "2026-11-30"}).json() == {"detail": "tenancy_ended"}
-    assert _enrol(client, uid, email="next@x.com").status_code == 201
+    assert _enrol(client, uid, email="next@x.com", start_date="2026-11-30").status_code == 201
     assert client.get("/api/tenants?status=ended").json()[0]["tenancy_id"] == tid
+
+
+def test_end_without_lines_issues_no_final_invoice(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    r = client.post(f"/api/tenancies/{tid}/end", json={"end_date": "2026-11-30"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["final_invoice_id"], r.json()["final_invoice_number"]) == (None, None)
+    assert [i["kind"] for i in client.get(f"/api/tenancies/{tid}/invoices").json()] == [
+        "move_in"]
+
+
+def test_final_reading_needs_a_previous_reading(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]  # no opening reading
+    r = client.post(f"/api/tenancies/{tid}/end",
+                    json={"end_date": "2026-11-30", "final_reading": "110"})
+    assert r.status_code == 422
+    assert r.json() == {"detail": "no_previous_reading"}
+
+
+def test_billed_reading_is_never_overwritten(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid, opening_reading="100").json()["tenancy_id"]
+    end = client.post(f"/api/tenancies/{tid}/end",
+                      json={"end_date": "2026-11-30", "final_reading": "110"})
+    assert end.status_code == 200, end.text
+    # B moves in the same day; A's final reading (110) is billed and must not change
+    r = _enrol(client, uid, email="b@x.com", start_date="2026-11-30", opening_reading="112")
+    assert r.status_code == 409
+    assert r.json() == {"detail": "reading_already_billed"}
+    # below the unit's previous reading
+    r = _enrol(client, uid, email="b@x.com", start_date="2026-12-01", opening_reading="105")
+    assert r.status_code == 422
+    assert r.json() == {"detail": "reading_below_previous"}
+    # the same value is accepted and the billed reading is kept
+    r = _enrol(client, uid, email="b@x.com", start_date="2026-11-30", opening_reading="110")
+    assert r.status_code == 201, r.text
+    with owner_engine.begin() as c:
+        rows = c.execute(text("select reading_date, value::text from meter_readings "
+                              "order by reading_date")).all()
+    assert [tuple(x) for x in rows] == [(date(2026, 11, 16), "100.00"),
+                                        (date(2026, 11, 30), "110.00")]
+
+
+def test_enrol_before_previous_tenancy_ended_is_409(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    client.post(f"/api/tenancies/{tid}/end", json={"end_date": "2026-11-30"})
+    r = _enrol(client, uid, email="b@x.com", start_date="2026-11-20")
+    assert r.status_code == 409
+    assert r.json() == {"detail": "tenancy_overlap"}
+
+
+def test_archiving_occupied_unit_or_property_is_409(client, owner_engine):
+    _, pid, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    assert client.post(f"/api/units/{uid}/archive").json() == {"detail": "unit_occupied"}
+    assert client.post(f"/api/properties/{pid}/archive").json() == {"detail": "unit_occupied"}
+    client.post(f"/api/tenancies/{tid}/end", json={"end_date": "2026-11-30"})
+    assert client.post(f"/api/units/{uid}/archive").status_code == 200
+
+
+def test_deposit_held_ignores_void_invoices(client, owner_engine):
+    co, _, uid = _setup(owner_engine, client)
+    out = _enrol(client, uid).json()
+    tid = out["tenancy_id"]
+    _pay(owner_engine, co, tid, 30000)
+    assert client.get(f"/api/tenants/{out['tenant_id']}").json()["tenancies"][0][
+        "deposit_held"] == "19000.00"
+    with owner_engine.begin() as c:  # Task 3's void does this through the API
+        c.execute(text("update payments set invoice_id = null"))
+        c.execute(text("update invoices set status = 'void' where id = :i"),
+                  {"i": out["invoice_id"]})
+    assert client.get(f"/api/tenants/{out['tenant_id']}").json()["tenancies"][0][
+        "deposit_held"] == "0.00"
+
+
+def test_issue_invoice_twice_is_409(client, owner_engine):
+    """A stale draft object (another request issued it meanwhile) cannot be posted again."""
+    from app.billing import service
+    from app.db import AppSession, set_context
+    from app.errors import DomainError
+    from app.models import Invoice, Tenancy
+
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    with owner_engine.begin() as c:
+        user = c.execute(text("select id from users")).scalar()
+    with AppSession() as s1:
+        set_context(s1, company_id=co, user_id=user)
+        draft = service.create_invoice(s1, s1.get(Tenancy, tid), kind="monthly",
+                                       period=date(2026, 12, 1),
+                                       lines=[service.LineSpec("rent", "Rent", 19000)])
+        s1.commit()
+        draft_id = draft.id
+        set_context(s1, company_id=co, user_id=user)
+        stale = s1.get(Invoice, draft_id)
+        with AppSession() as s2:
+            set_context(s2, company_id=co, user_id=user)
+            service.issue_invoice(s2, s2.get(Invoice, draft_id), actor_user_id=user)
+            s2.commit()
+        assert stale.status == "draft"  # in-memory copy is stale
+        with pytest.raises(DomainError) as e:
+            service.issue_invoice(s1, stale, actor_user_id=user)
+        assert e.value.code == "invoice_not_draft"
+        s1.rollback()
+    with owner_engine.begin() as c:
+        n = c.execute(text("select count(*) from ledger_entries where invoice_id = :i"),
+                      {"i": draft_id}).scalar()
+    assert n == 1
 
 
 def test_final_reading_below_previous_rejected(client, owner_engine):
@@ -308,6 +451,25 @@ def test_enrol_with_invite_and_accept_links_user(client, owner_engine, sender):
     assert detail["has_portal_account"] is True
     r = client.post(f"/api/tenants/{out['tenant_id']}/invite")
     assert r.json() == {"detail": "already_member"}
+
+
+def test_accept_tenant_invite_as_existing_user(client, owner_engine, sender):
+    _, _, uid = _setup(owner_engine, client)
+    with owner_engine.begin() as c:
+        existing = make_user(c, "steve@x.com", password="hunter2hunter2")
+    out = _enrol(client, uid, invite=True).json()
+    token = sender.sent[-1].body.split("/invite/")[1].split()[0]
+    anon = client.__class__(client.app)
+    assert anon.post(f"/api/invitations/{token}/accept",
+                     json={"password": "wrong-password"}).status_code == 401
+    r = anon.post(f"/api/invitations/{token}/accept", json={"password": "hunter2hunter2"})
+    assert r.status_code == 200, r.text
+    with owner_engine.begin() as c:
+        linked = c.execute(text("select user_id from tenants where id = :t"),
+                           {"t": out["tenant_id"]}).scalar()
+        inv_tenant = c.execute(text("select tenant_id from invitations")).scalar()
+    assert linked == existing
+    assert inv_tenant == out["tenant_id"]
 
 
 def test_invite_requires_email(client, owner_engine, sender):

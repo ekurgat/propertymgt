@@ -38,6 +38,8 @@ class Invitation(IdMixin, CreatedMixin, Base):
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     invited_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    # role 'tenant' only: the tenant record linked to the user on accept (FK with company_id)
+    tenant_id: Mapped[int | None] = mapped_column(BigInteger)
 
 
 class RefreshToken(IdMixin, CreatedMixin, Base):
