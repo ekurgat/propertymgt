@@ -18,6 +18,9 @@ import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
 import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
 import { StaffPage } from './pages/settings/StaffPage'
+import { EnrolTenantPage } from './pages/tenants/EnrolTenantPage'
+import { TenantDetailPage } from './pages/tenants/TenantDetailPage'
+import { TenantsPage } from './pages/tenants/TenantsPage'
 
 function ColorSchemeToggle() {
   const { setColorScheme } = useMantineColorScheme()
@@ -46,7 +49,6 @@ function Home() {
 const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/reports', '/settings', '/platform']
 
 const COMING_SOON = [
-  { path: '/tenants', title: 'Tenants' },
   { path: '/readings', title: 'Meter readings' },
   { path: '/billing', title: 'Billing' },
   { path: '/invoices', title: 'Invoices' },
@@ -79,6 +81,9 @@ export default function App() {
             <Route path="/dashboard" element={<DashboardPlaceholder />} />
             <Route path="/properties" element={<PropertiesPage />} />
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
+            <Route path="/tenants" element={<TenantsPage />} />
+            <Route path="/tenants/new" element={<EnrolTenantPage />} />
+            <Route path="/tenants/:id" element={<TenantDetailPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
             {COMING_SOON.map((r) => (

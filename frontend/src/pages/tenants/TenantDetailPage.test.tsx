@@ -1,0 +1,58 @@
+import { screen, waitFor } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api } from '../../api/client'
+import type { TenantDetail } from '../../api/types'
+import { todayISO } from '../../dates'
+import { makeMe, renderPage } from '../../test/render'
+import { TenantDetailPage } from './TenantDetailPage'
+
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
+
+const mocked = vi.mocked(api)
+const tenant: TenantDetail = {
+  id: 42, title: 'Mr', full_name: 'Steve Otieno', email: 'steve@example.com', phone: '0712000000', id_number: null,
+  emergency_name: null, emergency_phone: null, has_portal_account: false,
+  tenancies: [{
+    id: 7, tenant_id: 42, unit_id: 10, unit_label: 'A1', property_id: 1, property_name: 'Elim Springs',
+    start_date: '2026-11-16', end_date: null, monthly_rent: '19000.00', deposit_amount: '19000.00', account_number: 'A1001',
+    status: 'active', charges: [{ id: 1, category: 'internet', name: 'Internet', amount: '2000.00' }], balance: '-500.00', deposit_held: '19000.00',
+  }],
+}
+
+beforeEach(() => {
+  mocked.mockReset()
+  mocked.mockImplementation(async (path: string) => {
+    if (path === '/tenants/42') return tenant
+    if (path === '/tenancies/7/end') return { tenancy: { ...tenant.tenancies[0], status: 'ended' }, final_invoice_id: 3, final_invoice_number: 'INV1002KE', deposit_applied: '19000.00' }
+    return []
+  })
+})
+
+describe('TenantDetailPage', () => {
+  it('shows the balance as credit and ends the tenancy', async () => {
+    const user = userEvent.setup()
+    renderPage(
+      <Routes>
+        <Route path="/tenants/:id" element={<TenantDetailPage />} />
+      </Routes>,
+      '/tenants/42',
+    )
+    expect(await screen.findByRole('heading', { name: 'Mr Steve Otieno' })).toBeInTheDocument()
+    expect(screen.getAllByText('KSh 500.00 CR')[0]).toHaveAttribute('data-tone', 'credit')
+
+    await user.click(screen.getByRole('button', { name: /end tenancy/i }))
+    await user.type(await screen.findByLabelText(/final water reading/i), '130')
+    await user.click(screen.getByRole('switch', { name: /apply the deposit/i }))
+    await user.click(screen.getAllByRole('button', { name: 'End tenancy' }).at(-1)!)
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/tenancies/7/end', {
+        method: 'POST',
+        json: { end_date: todayISO(), final_reading: '130.00', apply_deposit: true },
+      }),
+    )
+    expect(await screen.findByText(/final invoice INV1002KE issued/i)).toBeInTheDocument()
+  })
+})

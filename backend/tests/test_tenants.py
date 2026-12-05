@@ -93,6 +93,7 @@ def test_enrol_prorated_move_in_invoice(client, owner_engine):
     units = client.get(f"/api/properties/{pid}/units").json()
     assert units[0]["occupied"] is True
     assert units[0]["tenant_name"] == "Steve Otieno"
+    assert units[0]["tenant_id"] == out["tenant_id"]
     assert units[0]["tenancy_id"] == out["tenancy_id"]
     assert client.get(f"/api/properties/{pid}").json()["occupied_count"] == 1
     assert client.get("/api/properties").json()[0]["occupied_count"] == 1

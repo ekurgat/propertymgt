@@ -1,4 +1,4 @@
-import { ActionIcon, Alert, Button, Group, Modal, Stack, Switch, Table, Text, TextInput, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Modal, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
 import { IconArchive, IconBuildingCommunity, IconPlus } from '@tabler/icons-react'
@@ -7,7 +7,7 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import type { Property } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
-import { DataTable, EmptyState, NumTd, NumTh, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton } from '../../ui'
+import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 
 function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const qc = useQueryClient()
@@ -71,6 +71,41 @@ export function PropertiesPage() {
       onConfirm: () => archive.mutate(p.id),
     })
 
+  const columns: DataColumn<Property>[] = [
+    {
+      key: 'name',
+      label: 'Name',
+      render: (p) => (
+        <>
+          <RowKey to={`/properties/${p.id}`}>{p.name}</RowKey>
+          {!p.is_active && (
+            <>
+              {' '}
+              <StatusBadge status="archived" />
+            </>
+          )}
+        </>
+      ),
+    },
+    { key: 'location', label: 'Location', render: (p) => p.location ?? <Dash /> },
+    { key: 'units', label: 'Units', numeric: true, render: (p) => p.unit_count },
+    { key: 'occupied', label: 'Occupied', numeric: true, render: (p) => p.occupied_count },
+    {
+      key: 'actions',
+      label: 'Actions',
+      hideLabel: true,
+      width: 56,
+      render: (p) =>
+        p.is_active && (
+          <Tooltip label="Archive">
+            <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
+              <IconArchive size={18} stroke={1.75} />
+            </ActionIcon>
+          </Tooltip>
+        ),
+    },
+  ]
+
   const newButton = (variant: 'filled' | 'default') => (
     <Button variant={variant} leftSection={<IconPlus size={16} stroke={2} />} onClick={() => setCreating(true)}>
       New property
@@ -105,46 +140,7 @@ export function PropertiesPage() {
           />
         )}
         {data && data.length > 0 && (
-          <DataTable minWidth={560}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Location</Table.Th>
-                <NumTh>Units</NumTh>
-                <NumTh>Occupied</NumTh>
-                <Table.Th w={56}>
-                  <VisuallyHidden>Actions</VisuallyHidden>
-                </Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.map((p) => (
-                <Table.Tr key={p.id}>
-                  <Table.Td>
-                    <RowKey to={`/properties/${p.id}`}>{p.name}</RowKey>
-                    {!p.is_active && (
-                      <>
-                        {' '}
-                        <StatusBadge status="archived" />
-                      </>
-                    )}
-                  </Table.Td>
-                  <Table.Td c={p.location ? undefined : 'dimmed'}>{p.location ?? '—'}</Table.Td>
-                  <NumTd>{p.unit_count}</NumTd>
-                  <NumTd>{p.occupied_count}</NumTd>
-                  <Table.Td ta="right">
-                    {p.is_active && (
-                      <Tooltip label="Archive">
-                        <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
-                          <IconArchive size={18} stroke={1.75} />
-                        </ActionIcon>
-                      </Tooltip>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </DataTable>
+          <DataTable caption="Properties" minWidth={560} rows={data} rowKey={(p) => p.id} columns={columns} />
         )}
       </SectionCard>
       <NewPropertyModal opened={creating} onClose={() => setCreating(false)} />

@@ -86,9 +86,9 @@ def _units_out(ctx: CompanyContext, units: list[Unit]) -> list[UnitOut]:
     """Units with vacancy info (active tenancy and its tenant's name)."""
     ids = [u.id for u in units]
     active = {
-        uid: (tid, name)
-        for uid, tid, name in ctx.db.execute(
-            select(Tenancy.unit_id, Tenancy.id, Tenant.full_name)
+        uid: (tid, tenant_id, name)
+        for uid, tid, tenant_id, name in ctx.db.execute(
+            select(Tenancy.unit_id, Tenancy.id, Tenant.id, Tenant.full_name)
             .join(Tenant, Tenant.id == Tenancy.tenant_id)
             .where(Tenancy.unit_id.in_(ids), Tenancy.status == "active")
         )
@@ -98,7 +98,7 @@ def _units_out(ctx: CompanyContext, units: list[Unit]) -> list[UnitOut]:
         o = UnitOut.model_validate(u, from_attributes=True)
         if u.id in active:
             o.occupied = True
-            o.tenancy_id, o.tenant_name = active[u.id]
+            o.tenancy_id, o.tenant_id, o.tenant_name = active[u.id]
         out.append(o)
     return out
 

@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Modal, Select, Stack, Table, Text, TextInput, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
 import { IconMailPlus, IconUserOff } from '@tabler/icons-react'
@@ -8,7 +8,8 @@ import { api } from '../../api/client'
 import type { StaffInvitation, StaffMember } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { notifyError, notifyOk, ROLE_LABELS } from '../../lib'
-import { DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton } from '../../ui'
+import { formatDate } from '../../dates'
+import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 
 function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const qc = useQueryClient()
@@ -82,6 +83,34 @@ export function StaffPage() {
       onConfirm: () => deactivate.mutate(m.membership_id),
     })
 
+  const memberColumns: DataColumn<StaffMember>[] = [
+    { key: 'name', label: 'Name', render: (m) => <RowKey>{m.full_name}</RowKey> },
+    { key: 'email', label: 'Email', render: (m) => m.email },
+    { key: 'role', label: 'Role', render: (m) => ROLE_LABELS[m.role] ?? m.role },
+    { key: 'status', label: 'Status', render: (m) => <StatusBadge status={m.is_active ? 'active' : 'inactive'} /> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      hideLabel: true,
+      width: 56,
+      render: (m) =>
+        isAdmin &&
+        m.is_active && (
+          <Tooltip label="Deactivate">
+            <ActionIcon aria-label={`Deactivate ${m.full_name}`} onClick={() => confirmDeactivate(m)}>
+              <IconUserOff size={18} stroke={1.75} />
+            </ActionIcon>
+          </Tooltip>
+        ),
+    },
+  ]
+  const inviteColumns: DataColumn<StaffInvitation>[] = [
+    { key: 'name', label: 'Name', render: (i) => (i.full_name ? <RowKey>{i.full_name}</RowKey> : <Dash />) },
+    { key: 'email', label: 'Email', render: (i) => i.email },
+    { key: 'role', label: 'Role', render: (i) => ROLE_LABELS[i.role] ?? i.role },
+    { key: 'expires', label: 'Expires', numeric: true, render: (i) => formatDate(i.expires_at) },
+  ]
+
   return (
     <>
       <PageHeader
@@ -99,42 +128,7 @@ export function StaffPage() {
         <SectionCard flush title="Members">
           {isLoading && <TableSkeleton cols={5} />}
           {data && (
-            <DataTable minWidth={620}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Name</Table.Th>
-                  <Table.Th>Email</Table.Th>
-                  <Table.Th>Role</Table.Th>
-                  <Table.Th>Status</Table.Th>
-                  <Table.Th w={56}>
-                    <VisuallyHidden>Actions</VisuallyHidden>
-                  </Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {data.members.map((m) => (
-                  <Table.Tr key={m.membership_id}>
-                    <Table.Td>
-                      <RowKey>{m.full_name}</RowKey>
-                    </Table.Td>
-                    <Table.Td>{m.email}</Table.Td>
-                    <Table.Td>{ROLE_LABELS[m.role] ?? m.role}</Table.Td>
-                    <Table.Td>
-                      <StatusBadge status={m.is_active ? 'active' : 'inactive'} />
-                    </Table.Td>
-                    <Table.Td ta="right">
-                      {isAdmin && m.is_active && (
-                        <Tooltip label="Deactivate">
-                          <ActionIcon aria-label={`Deactivate ${m.full_name}`} onClick={() => confirmDeactivate(m)}>
-                            <IconUserOff size={18} stroke={1.75} />
-                          </ActionIcon>
-                        </Tooltip>
-                      )}
-                    </Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </DataTable>
+            <DataTable caption="Members" minWidth={620} rows={data.members} rowKey={(m) => m.membership_id} columns={memberColumns} />
           )}
         </SectionCard>
         <SectionCard flush title="Pending invitations">
@@ -146,26 +140,7 @@ export function StaffPage() {
             />
           )}
           {data && data.invitations.length > 0 && (
-            <DataTable minWidth={560}>
-              <Table.Thead>
-                <Table.Tr>
-                  <Table.Th>Name</Table.Th>
-                  <Table.Th>Email</Table.Th>
-                  <Table.Th>Role</Table.Th>
-                  <Table.Th>Expires</Table.Th>
-                </Table.Tr>
-              </Table.Thead>
-              <Table.Tbody>
-                {data.invitations.map((i) => (
-                  <Table.Tr key={i.invitation_id}>
-                    <Table.Td c={i.full_name ? undefined : 'dimmed'}>{i.full_name ? <RowKey>{i.full_name}</RowKey> : '—'}</Table.Td>
-                    <Table.Td>{i.email}</Table.Td>
-                    <Table.Td>{ROLE_LABELS[i.role] ?? i.role}</Table.Td>
-                    <Table.Td style={{ fontVariantNumeric: 'tabular-nums' }}>{new Date(i.expires_at).toLocaleDateString()}</Table.Td>
-                  </Table.Tr>
-                ))}
-              </Table.Tbody>
-            </DataTable>
+            <DataTable caption="Pending invitations" minWidth={560} rows={data.invitations} rowKey={(i) => i.invitation_id} columns={inviteColumns} />
           )}
         </SectionCard>
       </Stack>

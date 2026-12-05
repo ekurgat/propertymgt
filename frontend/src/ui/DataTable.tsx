@@ -1,23 +1,80 @@
-import { Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
-import type { ReactNode } from 'react'
+import { Box, Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
+import type { Key, ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { useIsPhone } from './useIsPhone'
 
-export interface DataTableProps {
+export interface DataColumn<T> {
+  /** Stable id for React keys. */
+  key: string
+  /** Header text; on phones it is the label of the label: value pair. */
+  label: string
+  render: (row: T) => ReactNode
+  /** Money, counts, readings: right-aligned, tabular. */
+  numeric?: boolean
+  /** Leave the column out of the stacked phone layout. */
+  hideOnMobile?: boolean
+  /** Visually hide the header (row actions). On phones the cell renders unlabelled at the foot of the row block. */
+  hideLabel?: boolean
+  /** Column width on the table layout. */
+  width?: number | string
+}
+
+export interface DataTableProps<T> {
+  columns: DataColumn<T>[]
+  rows: T[]
+  rowKey: (row: T) => Key
+  /** Accessible name for the table (visually hidden) and the phone list. */
+  caption?: string
   /** Below this width the table scrolls sideways inside its panel instead of squeezing. */
   minWidth?: number
   /** Cap the height and keep the header row stuck while rows scroll. */
   maxHeight?: number
-  /** Accessible table name for screen readers (visually hidden). */
-  caption?: string
-  children: ReactNode
+  /** Force a layout. Default: stacked below the `sm` breakpoint, table from `sm` up. */
+  layout?: 'auto' | 'table' | 'stacked'
 }
 
 /**
- * Standard list table: sticky header, hairline rows, tabular figures.
- * Below minWidth it scrolls sideways with edge shadows and, on phones, a sticky first column.
- * Put it in <SectionCard flush>. Numeric columns use NumTh/NumTd; the row's identity uses RowKey.
+ * Standard list: a table from `sm` up (sticky header, hairline rows, tabular figures; it scrolls
+ * sideways below minWidth), and below `sm` a stack of row blocks: the first column as the
+ * row's run-in key, then label: value pairs, then the unlabelled action cells.
+ * Put it in <SectionCard flush>. The first column should hold the row's identity (RowKey).
  */
-export function DataTable({ minWidth = 640, maxHeight, caption, children }: DataTableProps) {
+export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, maxHeight, layout = 'auto' }: DataTableProps<T>) {
+  const phone = useIsPhone()
+  const stacked = layout === 'stacked' || (layout === 'auto' && phone)
+
+  if (stacked) {
+    const [lead, ...rest] = columns.filter((c) => !c.hideOnMobile)
+    const pairs = rest.filter((c) => !c.hideLabel)
+    const tail = rest.filter((c) => c.hideLabel)
+    return (
+      <Box component="ul" className="tenms-stack" aria-label={caption}>
+        {rows.map((row) => (
+          <li key={rowKey(row)} className="tenms-stack-row">
+            {lead && <div className="tenms-stack-lead">{lead.render(row)}</div>}
+            {pairs.length > 0 && (
+              <dl className="tenms-stack-pairs">
+                {pairs.map((c) => (
+                  <div key={c.key} className="tenms-stack-pair">
+                    <dt>{c.label}</dt>
+                    <dd className={c.numeric ? 'tenms-num' : undefined}>{c.render(row)}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {tail.length > 0 && (
+              <div className="tenms-stack-actions">
+                {tail.map((c) => (
+                  <div key={c.key}>{c.render(row)}</div>
+                ))}
+              </div>
+            )}
+          </li>
+        ))}
+      </Box>
+    )
+  }
+
   return (
     <Table.ScrollContainer minWidth={minWidth} maxHeight={maxHeight} type="native" className="tenms-scroll">
       <Table stickyHeader>
@@ -26,7 +83,37 @@ export function DataTable({ minWidth = 640, maxHeight, caption, children }: Data
             <VisuallyHidden>{caption}</VisuallyHidden>
           </caption>
         )}
-        {children}
+        <Table.Thead>
+          <Table.Tr>
+            {columns.map((c) => {
+              const label = c.hideLabel ? <VisuallyHidden>{c.label}</VisuallyHidden> : c.label
+              return c.numeric ? (
+                <NumTh key={c.key} w={c.width}>
+                  {label}
+                </NumTh>
+              ) : (
+                <Table.Th key={c.key} w={c.width}>
+                  {label}
+                </Table.Th>
+              )
+            })}
+          </Table.Tr>
+        </Table.Thead>
+        <Table.Tbody>
+          {rows.map((row) => (
+            <Table.Tr key={rowKey(row)}>
+              {columns.map((c) =>
+                c.numeric ? (
+                  <NumTd key={c.key}>{c.render(row)}</NumTd>
+                ) : (
+                  <Table.Td key={c.key} ta={c.hideLabel ? 'right' : undefined}>
+                    {c.render(row)}
+                  </Table.Td>
+                ),
+              )}
+            </Table.Tr>
+          ))}
+        </Table.Tbody>
       </Table>
     </Table.ScrollContainer>
   )
@@ -54,6 +141,15 @@ export function RowKey({ children, to }: { children: ReactNode; to?: string }) {
   return (
     <Text span className="tenms-rowkey">
       {children}
+    </Text>
+  )
+}
+
+/** A dimmed em dash for an empty cell. */
+export function Dash() {
+  return (
+    <Text span c="dimmed" inherit>
+      —
     </Text>
   )
 }

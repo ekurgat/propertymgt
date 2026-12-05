@@ -202,7 +202,7 @@ The page is ink on newsprint. Marigold is the only spot colour, and state hues a
 - **Spacing rhythm:** 8 / 12 / 16 / 24 / 32px (xs to xl). Panel padding is 16px and section heads are 12px × 16px.
 - **Stat grids:** `SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg"`. Cells reflow whole and never shrink a figure.
 - **Forms:** `SimpleGrid cols={{ base: 1, sm: 2 }}` (or 3) inside a SectionCard.
-- **Below 48em (`sm`):** the rail collapses behind a burger, and the header shows the wordmark at 20px. DataTables keep their `minWidth` (default 640) and scroll sideways inside the panel. Edge shadows appear only where content is hidden, and the first column becomes sticky on column white with a hairline right edge. Auth pages stack the ink aside (compact) above the form.
+- **Below 48em (`sm`):** the rail collapses behind a burger, and the header shows the wordmark at 20px. DataTables switch to stacked rows: one block per row, the first column as its run-in key, then label: value pairs, then the row actions, so nothing scrolls sideways at 360px. From `sm` up a table narrower than its `minWidth` (default 640) scrolls sideways inside the panel, with edge shadows only where content is hidden. Steppers drop their step labels and show "Step 2 of 4: …" instead. Auth pages stack the ink aside (compact) above the form.
 
 ## Elevation & Depth
 
@@ -211,7 +211,7 @@ The system is flat. Depth is tonal: a white panel on the newsprint ground, held 
 ### Shadow Vocabulary
 - **Overlay md** (`0 4px 12px rgb(21 23 26 / 0.10), 0 1px 3px rgb(21 23 26 / 0.06)`): menus and popovers.
 - **Overlay xl** (`0 18px 44px rgb(21 23 26 / 0.18), 0 4px 10px rgb(21 23 26 / 0.08)`): modals, over a 45% overlay with no blur.
-- **Scroll edge** (a 10px radial ink gradient at 18%): the hidden-content cue on sideways-scrolling tables.
+- **Scroll edge** (a 10px radial ink gradient at 18%): the hidden-content cue on sideways-scrolling tables (`sm` and up).
 
 ### Named Rules
 **The Flat Column Rule.** Panels never lift. If a surface needs separation, use the ground and panel tones and a hairline, not a shadow.
@@ -265,9 +265,9 @@ An unboxed headline figure under a 2px ink rule, on the ground. It holds a conde
 ```
 
 ### Money
-A KSh figure on the tabular grid. `value` is the API's 2-decimal string and never a float. With `kind="amount"` (the default), negatives print `-KSh 500.00` in the debit tone. With `kind="balance"`, a positive value is owed (ink) and a negative value is credit, printed `KSh 500.00 CR` in the credit tone. It is inline by default and accepts any Mantine `TextProps`. Formatting goes through `formatKsh(value: string)` from `frontend/src/format.ts`; `toMoneyString(input)` normalises user input.
+A KSh figure on the tabular grid. `value` is the API's 2-decimal string and never a float. With `kind="amount"` (the default), negatives print `-KSh 500.00` in the debit tone. With `kind="balance"`, a positive value is owed (ink) and a negative value is credit, printed `KSh 500.00 CR` in the credit tone. `kind="arrears"` is a balance whose owed amounts also print in the debit tone: use it in lists where arrears must stand out (the tenants list). It is inline by default and accepts any Mantine `TextProps`. Formatting goes through `formatKsh(value: string)` from `frontend/src/format.ts`; `toMoneyString(input)` normalises user input.
 ```ts
-{ value: string; kind?: 'amount' | 'balance'; inline?: boolean } & Omit<TextProps, 'children'>
+{ value: string; kind?: 'amount' | 'balance' | 'arrears'; inline?: boolean } & Omit<TextProps, 'children'>
 ```
 ```tsx
 <NumTd><Money value={inv.balance} kind="balance" /></NumTd>
@@ -308,27 +308,38 @@ A centred empty list or empty filter result that teaches the next step. It shows
 <EmptyState icon={<IconUsers size={20} stroke={1.75} />} title="No tenants yet" description="Enrol a tenant into a vacant unit to start billing." action={<Button variant="default">New tenant</Button>} />
 ```
 
-### DataTable, NumTh, NumTd, RowKey, TableSkeleton
-The standard list table. It has a sticky header, condensed dimmed head text over a 1px ink rule, hairline rows, a hover tint (gray-0, dark-5 at night), and tabular figures throughout. Below `minWidth` it scrolls sideways with edge shadows, and on phones the first column is sticky. Place it in `<SectionCard flush>`.
+### DataTable, RowKey, Dash, TableSkeleton
+The standard list. Pages describe columns once; DataTable renders them two ways.
+- **Table (`sm` and up):** sticky header, condensed dimmed head text over a 1px ink rule, hairline rows, a hover tint (gray-0, dark-5 at night), tabular figures. Numeric columns are right-aligned (NumTh/NumTd, used internally). Below `minWidth` it scrolls sideways with edge shadows.
+- **Stacked rows (below `sm`):** a `<ul>` of row blocks split by hairlines. The first column leads, unlabelled (put the RowKey there). Every other column is a `dt`/`dd` pair: the label in condensed 650 dimmed ink on the left, the value right-aligned on the right. Columns with `hideOnMobile` are left out. Columns with `hideLabel` (row actions) sit unlabelled, right-aligned, at the foot of the block.
+
+Place it in `<SectionCard flush>`. Order columns by importance: identity first, then the figure that matters (balance, amount), then context, then actions.
 ```ts
-DataTable: { minWidth?: number /* 640 */; maxHeight?: number; caption?: string; children: ReactNode }
-NumTh: TableThProps      // right-aligned numeric header
-NumTd: TableTdProps      // right-aligned, tabular, nowrap
+DataColumn<T>: { key: string; label: string; render: (row: T) => ReactNode; numeric?: boolean; hideOnMobile?: boolean; hideLabel?: boolean; width?: number | string }
+DataTable<T>: { columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => Key; caption?: string; minWidth?: number /* 640 */; maxHeight?: number; layout?: 'auto' | 'table' | 'stacked' /* auto */ }
 RowKey: { children: ReactNode; to?: string }   // condensed 700; with `to` a Link whose marigold underline grows on hover
+Dash: {}                                       // dimmed em dash for an empty cell
 TableSkeleton: { rows?: number /* 4 */; cols?: number /* 4 */ }
+useIsPhone(): boolean                          // below `sm`; the same switch DataTable uses
 ```
+`caption` names the table (visually hidden) and the stacked list (`aria-label`); always pass it. `layout="table"` forces the table for small fixed lists that already fit a phone (a two-column invoice preview).
 ```tsx
+const columns: DataColumn<InvoiceRow>[] = [
+  { key: 'number', label: 'Invoice', render: (i) => <RowKey to={`/invoices/${i.id}`}>{i.number}</RowKey> },
+  { key: 'tenant', label: 'Tenant', render: (i) => i.tenant_name },
+  { key: 'status', label: 'Status', render: (i) => <StatusBadge status={i.status} /> },
+  { key: 'total', label: 'Amount', numeric: true, render: (i) => <Money value={i.total} />, hideOnMobile: true },
+  { key: 'due', label: 'Balance', numeric: true, render: (i) => <Money value={i.balance_due} kind="balance" /> },
+]
 <SectionCard title="Invoices" flush>
   {isLoading ? <TableSkeleton cols={5} /> : rows.length === 0 ? <EmptyState title="No invoices this period" /> : (
-    <DataTable caption="Invoices" minWidth={720}>
-      <Table.Thead><Table.Tr><Table.Th>Invoice</Table.Th><Table.Th>Tenant</Table.Th><Table.Th>Status</Table.Th><NumTh>Amount</NumTh><NumTh>Balance</NumTh></Table.Tr></Table.Thead>
-      <Table.Tbody>{rows.map((i) => (
-        <Table.Tr key={i.id}><Table.Td><RowKey to={`/invoices/${i.id}`}>{i.number}</RowKey></Table.Td><Table.Td>{i.tenant}</Table.Td><Table.Td><StatusBadge status={i.status} /></Table.Td><NumTd><Money value={i.total} /></NumTd><NumTd><Money value={i.balance} kind="balance" /></NumTd></Table.Tr>
-      ))}</Table.Tbody>
-    </DataTable>
+    <DataTable caption="Invoices" minWidth={720} rows={rows} rowKey={(i) => i.id} columns={columns} />
   )}
 </SectionCard>
 ```
+
+### Stepper
+Multi-step forms (enrol tenant) sit in one SectionCard: a `Stepper` in `color="control"`, the step's fields, then Back (`variant="default"`) and Next or the final submit (the screen's one filled button) in a row at the foot. Validate each step before moving on, and only allow clicking back to earlier steps.
 
 ### ComingSoonPage
 `<ComingSoonPage title="Payments" />` is a PageHeader over a SectionCard holding an hourglass EmptyState. Every rail route that is not built yet uses it until its page ships.
@@ -345,7 +356,7 @@ A two-column grid: an ink aside (minmax 320px, 5fr) holding the wordmark, the di
 - **Do** lead every row with its identity in `RowKey` (unit, invoice no., account no.), and give it `to` when the row has a detail page.
 - **Do** show loading lists with `TableSkeleton` sized to the coming table.
 - **Do** use `color="control"` (the theme default for Checkbox, Switch and Tabs) for selection controls.
-- **Do** check every screen at 360px: tables scroll sideways inside their panel with a sticky first column, and stat grids reflow in whole cells.
+- **Do** check every screen at 360px: DataTables become stacked rows with nothing scrolling sideways, and stat grids reflow in whole cells.
 
 ### Don't:
 - **Don't** nest a SectionCard inside another SectionCard.
@@ -355,4 +366,4 @@ A two-column grid: an ink aside (minmax 320px, 5fr) holding the wordmark, the di
 - **Don't** add uppercase tracked kickers or eyebrows above titles.
 - **Don't** format money by hand or through floats. Use `Money` or `formatKsh` only.
 - **Don't** invent badge colours outside the StatusBadge map.
-- **Don't** rely on a sideways-scrolling DataTable for phone-first work (tenant portal) or for any row whose money or action must be visible at 360px. Render those lists as stacked rows: a RowKey line, then Money, StatusBadge and the action, all in one row block. Back-office tables may scroll, but keep their most important figure in the first two columns.
+- **Don't** hand-build tables with `<Table>` for lists: use DataTable columns so the phone layout comes for free. Use `hideOnMobile` sparingly, for secondary context, never for the row's deciding figure (balance, amount due) or its action.

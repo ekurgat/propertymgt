@@ -7,8 +7,9 @@ export interface MoneyProps extends Omit<TextProps, 'children'> {
   /**
    * amount (default): negatives print in the debit colour with a minus sign.
    * balance: positive = owed (ink); negative = credit, printed as "KSh 500.00 CR" in the credit colour.
+   * arrears: as balance, but an amount owed prints in the debit colour (lists where arrears must stand out).
    */
-  kind?: 'amount' | 'balance'
+  kind?: 'amount' | 'balance' | 'arrears'
   /** Inline inside running text instead of a block. */
   inline?: boolean
 }
@@ -20,9 +21,12 @@ export function Money({ value, kind = 'amount', inline = true, ...rest }: MoneyP
   const negative = signed && /[1-9]/.test(trimmed)
   let label = formatKsh(signed && !negative ? trimmed.slice(1) : trimmed)
   let tone: 'debit' | 'credit' | undefined
-  if (kind === 'balance' && negative) {
+  const owed = !signed && /[1-9]/.test(trimmed)
+  if (kind !== 'amount' && negative) {
     label = `${formatKsh(trimmed.slice(1))} CR`
     tone = 'credit'
+  } else if (kind === 'arrears' && owed) {
+    tone = 'debit'
   } else if (negative) {
     tone = 'debit'
   }

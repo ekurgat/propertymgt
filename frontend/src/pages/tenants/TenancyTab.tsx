@@ -1,0 +1,259 @@
+import { Button, Group, Modal, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { DateInput } from '@mantine/dates'
+import { useForm } from '@mantine/form'
+import { IconCash, IconDoorExit, IconMailForward } from '@tabler/icons-react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState, type ReactNode } from 'react'
+import { api } from '../../api/client'
+import type { EndOut, TenancyOut, TenantDetail } from '../../api/types'
+import { formatDate, todayISO } from '../../dates'
+import { formatKsh, toMoneyString } from '../../format'
+import { notifyError, notifyOk } from '../../lib'
+import { Money, SectionCard } from '../../ui'
+import { chargeErrors, toChargesIn, toDraft, type ChargeDraft } from './chargeDrafts'
+import { ChargesEditor } from './charges'
+import { fromCents, toCents } from './moveIn'
+
+const KSH = (
+  <Text size="xs" c="dimmed">
+    KSh
+  </Text>
+)
+
+function Pair({ label, children }: { label: string; children: ReactNode }) {
+  return (
+    <div className="tenms-stack-pair">
+      <dt>{label}</dt>
+      <dd>{children}</dd>
+    </div>
+  )
+}
+
+function useInvalidateTenant(tenantId: number, tenancyId: number) {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: ['tenant', tenantId] })
+    void qc.invalidateQueries({ queryKey: ['tenancy', tenancyId] })
+    void qc.invalidateQueries({ queryKey: ['tenants'] })
+  }
+}
+
+function TermsForm({ tenancy }: { tenancy: TenancyOut }) {
+  const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
+  const form = useForm<{ monthly_rent: string; charges: ChargeDraft[] }>({
+    initialValues: { monthly_rent: tenancy.monthly_rent, charges: tenancy.charges.map(toDraft) },
+    validate: (v) => ({
+      monthly_rent: toMoneyString(v.monthly_rent) ? null : 'Enter an amount like 19000',
+      ...chargeErrors(v.charges),
+    }),
+  })
+  const { setValues, resetDirty } = form
+  useEffect(() => {
+    setValues({ monthly_rent: tenancy.monthly_rent, charges: tenancy.charges.map(toDraft) })
+    resetDirty()
+  }, [tenancy, setValues, resetDirty])
+
+  const save = useMutation({
+    mutationFn: (v: typeof form.values) =>
+      api<TenancyOut>(`/tenancies/${tenancy.id}`, {
+        method: 'PATCH',
+        json: { monthly_rent: toMoneyString(v.monthly_rent), charges: toChargesIn(v.charges) },
+      }),
+    onSuccess: () => {
+      invalidate()
+      notifyOk('Rent and charges saved. They apply from the next billing run.')
+    },
+    onError: notifyError,
+  })
+
+  return (
+    <SectionCard title="Rent and recurring charges" description="Changes apply from the next billing run. Issued invoices are not changed.">
+      <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+        <Stack gap="md">
+          <TextInput label="Monthly rent" required inputMode="decimal" leftSection={KSH} leftSectionWidth={44} maw={240} {...form.getInputProps('monthly_rent')} />
+          <ChargesEditor value={form.values.charges} onChange={(c) => form.setFieldValue('charges', c)} errors={form.errors} />
+          <Group justify="flex-end">
+            <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
+              Save changes
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </SectionCard>
+  )
+}
+
+function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened: boolean; onClose: () => void }) {
+  const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
+  const form = useForm({
+    initialValues: { end_date: todayISO() as string | null, final_reading: '', apply_deposit: false },
+    validate: {
+      end_date: (v) => (v ? null : 'Choose the move-out date'),
+      final_reading: (v) => (!v.trim() || toMoneyString(v) ? null : 'Enter a reading like 1250 or 1250.5'),
+    },
+  })
+  const end = useMutation({
+    mutationFn: (v: typeof form.values) =>
+      api<EndOut>(`/tenancies/${tenancy.id}/end`, {
+        method: 'POST',
+        json: {
+          end_date: v.end_date,
+          ...(v.final_reading.trim() ? { final_reading: toMoneyString(v.final_reading) } : {}),
+          apply_deposit: v.apply_deposit,
+        },
+      }),
+    onSuccess: (out) => {
+      invalidate()
+      const parts = ['Tenancy ended.']
+      if (out.final_invoice_number) parts.push(`Final invoice ${out.final_invoice_number} issued.`)
+      if (toCents(out.deposit_applied) > 0) parts.push(`Deposit of ${formatKsh(out.deposit_applied)} applied.`)
+      notifyOk(parts.join(' '))
+      onClose()
+    },
+    onError: notifyError,
+  })
+  const held = toCents(tenancy.deposit_held) > 0
+  return (
+    <Modal opened={opened} onClose={onClose} title="End tenancy">
+      <form onSubmit={form.onSubmit((v) => end.mutate(v))}>
+        <Stack gap="md">
+          <Text size="sm">
+            Moves the tenant out of {tenancy.unit_label} and marks the unit vacant. A final water reading is billed on a final invoice.
+          </Text>
+          <DateInput label="Move-out date" required valueFormat="D MMM YYYY" minDate={tenancy.start_date} data-autofocus {...form.getInputProps('end_date')} />
+          <TextInput label="Final water reading" inputMode="decimal" rightSection={<Text size="xs" c="dimmed">m³</Text>} description="Optional. Leave blank to skip the final water bill." {...form.getInputProps('final_reading')} />
+          <Switch
+            label="Apply the deposit to the balance"
+            description={
+              held ? (
+                <>
+                  Credits the <Money value={tenancy.deposit_held} /> deposit held. Any excess becomes a credit you can refund.
+                </>
+              ) : (
+                'No deposit is held for this tenancy.'
+              )
+            }
+            disabled={!held}
+            {...form.getInputProps('apply_deposit', { type: 'checkbox' })}
+          />
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" color="red" loading={end.isPending}>
+              End tenancy
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+function RefundModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened: boolean; onClose: () => void }) {
+  const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
+  const credit = toCents(tenancy.balance) < 0 ? fromCents(-toCents(tenancy.balance)) : ''
+  const form = useForm({
+    initialValues: { amount: credit, reason: '' },
+    validate: {
+      amount: (v) => (toMoneyString(v) && toCents(v) > 0 ? null : 'Enter an amount greater than zero'),
+      reason: (v) => (v.trim() ? null : 'Say why the money was paid back'),
+    },
+  })
+  const { setValues } = form
+  useEffect(() => {
+    if (opened) setValues({ amount: credit, reason: '' })
+  }, [opened, credit, setValues])
+  const refund = useMutation({
+    mutationFn: (v: typeof form.values) =>
+      api(`/tenancies/${tenancy.id}/refund`, { method: 'POST', json: { amount: toMoneyString(v.amount), reason: v.reason.trim() } }),
+    onSuccess: () => {
+      invalidate()
+      notifyOk('Refund recorded')
+      onClose()
+    },
+    onError: notifyError,
+  })
+  return (
+    <Modal opened={opened} onClose={onClose} title="Record refund">
+      <form onSubmit={form.onSubmit((v) => refund.mutate(v))}>
+        <Stack gap="md">
+          <Text size="sm">
+            Money paid back to the tenant. It raises the balance, so it clears a credit. Current balance:{' '}
+            <Money value={tenancy.balance} kind="balance" fw={600} />.
+          </Text>
+          <TextInput label="Amount" required inputMode="decimal" leftSection={KSH} leftSectionWidth={44} data-autofocus {...form.getInputProps('amount')} />
+          <TextInput label="Reason" required placeholder="Deposit balance refunded by M-Pesa" {...form.getInputProps('reason')} />
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={refund.isPending}>
+              Record refund
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy: TenancyOut }) {
+  const [ending, setEnding] = useState(false)
+  const [refunding, setRefunding] = useState(false)
+  const invite = useMutation({
+    mutationFn: () => api(`/tenants/${tenant.id}/invite`, { method: 'POST' }),
+    onSuccess: () => notifyOk(`Invitation sent to ${tenant.email}`),
+    onError: notifyError,
+  })
+  const active = tenancy.status === 'active'
+  const chargesTotal = fromCents(tenancy.charges.reduce((s, c) => s + toCents(c.amount), 0))
+
+  return (
+    <Stack gap="lg">
+      <SectionCard
+        title={`${tenancy.unit_label} · ${tenancy.property_name}`}
+        description={active ? `Since ${formatDate(tenancy.start_date)}` : `${formatDate(tenancy.start_date)} to ${tenancy.end_date ? formatDate(tenancy.end_date) : '—'}`}
+        actions={
+          <>
+            {tenant.email && (
+              <Button variant="default" size="xs" leftSection={<IconMailForward size={14} stroke={2} />} loading={invite.isPending} onClick={() => invite.mutate()}>
+                {tenant.has_portal_account ? 'Resend invite' : 'Send invite'}
+              </Button>
+            )}
+            <Button variant="default" size="xs" leftSection={<IconCash size={14} stroke={2} />} onClick={() => setRefunding(true)}>
+              Refund
+            </Button>
+            {active && (
+              <Button variant="default" size="xs" leftSection={<IconDoorExit size={14} stroke={2} />} onClick={() => setEnding(true)}>
+                End tenancy
+              </Button>
+            )}
+          </>
+        }
+      >
+        <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="lg">
+          <dl className="tenms-stack-pairs">
+            <Pair label="Account number">{tenancy.account_number}</Pair>
+            <Pair label="Monthly rent">
+              <Money value={tenancy.monthly_rent} />
+            </Pair>
+            <Pair label="Recurring charges">{tenancy.charges.length ? <Money value={chargesTotal} /> : 'None'}</Pair>
+          </dl>
+          <dl className="tenms-stack-pairs">
+            <Pair label="Deposit charged">
+              <Money value={tenancy.deposit_amount} />
+            </Pair>
+            <Pair label="Deposit held">
+              <Money value={tenancy.deposit_held} />
+            </Pair>
+            <Pair label="Tenant portal">{tenant.has_portal_account ? 'Signed up' : tenant.email ? 'Not signed up' : 'No email on file'}</Pair>
+          </dl>
+        </SimpleGrid>
+      </SectionCard>
+      {active && <TermsForm tenancy={tenancy} />}
+      <EndTenancyModal tenancy={tenancy} opened={ending} onClose={() => setEnding(false)} />
+      <RefundModal tenancy={tenancy} opened={refunding} onClose={() => setRefunding(false)} />
+    </Stack>
+  )
+}

@@ -109,14 +109,62 @@ body {
 .tenms-scroll .tenms-table tbody td {
   background: transparent;
 }
+
+/* Phones: each DataTable row is a block — the run-in key, then label: value pairs, then actions. */
+.tenms-stack {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  font-size: var(--mantine-font-size-sm);
+  font-variant-numeric: tabular-nums;
+}
+.tenms-stack-row {
+  padding: 0.75rem 1rem;
+  border-bottom: 1px solid var(--tenms-rule);
+}
+.tenms-stack-row:last-child {
+  border-bottom: 0;
+}
+.tenms-stack-lead {
+  margin-bottom: 0.375rem;
+  overflow-wrap: anywhere;
+}
+.tenms-stack-pairs {
+  margin: 0;
+  display: grid;
+  gap: 0.25rem;
+}
+.tenms-stack-pair {
+  display: flex;
+  justify-content: space-between;
+  align-items: baseline;
+  gap: 1rem;
+}
+.tenms-stack-pair dt {
+  flex: none;
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 650;
+  color: var(--mantine-color-dimmed);
+}
+.tenms-stack-pair dd {
+  margin: 0;
+  min-width: 0;
+  text-align: right;
+  overflow-wrap: anywhere;
+}
+.tenms-stack-actions {
+  display: flex;
+  justify-content: flex-end;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+/* Recurring-charge rows wrap on phones: rule them apart so each charge reads as one group. */
 @media (max-width: 48em) {
-  .tenms-scroll .tenms-table th:first-child,
-  .tenms-scroll .tenms-table td:first-child {
-    position: sticky;
-    left: 0;
-    z-index: 1;
-    background: var(--tenms-panel);
-    box-shadow: 1px 0 0 var(--tenms-rule);
+  .tenms-charge-row + .tenms-charge-row {
+    border-top: 1px solid var(--tenms-rule);
+    padding-top: 0.75rem;
   }
 }
 

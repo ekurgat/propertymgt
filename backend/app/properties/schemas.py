@@ -99,6 +99,7 @@ class UnitOut(BaseModel):
     occupied: bool = False
     tenant_name: str | None = None
     tenancy_id: int | None = None
+    tenant_id: int | None = None
 
     @field_serializer("default_rent")
     def _rent(self, v: Decimal) -> str:

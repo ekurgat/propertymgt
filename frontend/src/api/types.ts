@@ -57,6 +57,7 @@ export interface Unit {
   occupied: boolean
   tenant_name: string | null
   tenancy_id: number | null
+  tenant_id: number | null
 }
 
 export interface Company {
@@ -558,4 +559,156 @@ export interface PortalWater {
   tenancies: PortalWaterTenancy[]
   /** Sum of positive consumption (a lower reading is a replaced meter, not negative use). */
   total_consumption: string
+}
+
+// ---------------------------------------------------------------- tenants (back office)
+
+export type ChargeCategory = 'internet' | 'service_charge' | 'power' | 'garbage' | 'other'
+
+export interface ChargeIn {
+  category: ChargeCategory
+  name: string
+  amount: string
+}
+
+/** POST /api/tenants/enrol. Optional text fields are omitted when blank. */
+export interface EnrolIn {
+  title?: string
+  full_name: string
+  email?: string
+  phone?: string
+  id_number?: string
+  emergency_name?: string
+  emergency_phone?: string
+  unit_id: number
+  start_date: string
+  monthly_rent: string
+  deposit_amount: string
+  /** Omitted: allocated from the company format. */
+  account_number?: string
+  charges: ChargeIn[]
+  opening_reading?: string
+  invite: boolean
+}
+
+export interface EnrolOut {
+  tenant_id: number
+  tenancy_id: number
+  account_number: string
+  invoice_id: number
+  invoice_number: string
+  invitation_id: number | null
+}
+
+/** GET /api/tenants?q=&status=active|ended|all, one row per tenant (current tenancy). */
+export interface TenantListItem {
+  id: number
+  full_name: string
+  email: string | null
+  phone: string | null
+  tenancy_id: number | null
+  tenancy_status: 'active' | 'ended' | null
+  account_number: string | null
+  unit_id: number | null
+  unit_label: string | null
+  property_id: number | null
+  property_name: string | null
+  /** Ledger balance; negative = credit. Null without a tenancy. */
+  balance: string | null
+}
+
+export interface TenancyCharge {
+  id: number
+  category: ChargeCategory
+  name: string
+  amount: string
+}
+
+export interface TenancyOut {
+  id: number
+  tenant_id: number
+  unit_id: number
+  unit_label: string
+  property_id: number
+  property_name: string
+  start_date: string
+  end_date: string | null
+  monthly_rent: string
+  deposit_amount: string
+  account_number: string
+  status: 'active' | 'ended'
+  charges: TenancyCharge[]
+  balance: string
+  deposit_held: string
+}
+
+/** GET /api/tenants/{id} */
+export interface TenantDetail {
+  id: number
+  title: string | null
+  full_name: string
+  email: string | null
+  phone: string | null
+  id_number: string | null
+  emergency_name: string | null
+  emergency_phone: string | null
+  has_portal_account: boolean
+  /** Newest first. */
+  tenancies: TenancyOut[]
+}
+
+export interface EndOut {
+  tenancy: TenancyOut
+  final_invoice_id: number | null
+  final_invoice_number: string | null
+  deposit_applied: string
+}
+
+/** GET /api/tenancies/{id}/ledger, oldest first. Amount + increases what the tenant owes. */
+export interface LedgerEntry {
+  id: number
+  entry_date: string
+  entry_type: 'charge' | 'payment' | 'adjustment' | 'refund' | 'opening_balance' | 'deposit_held'
+  category: string
+  amount: string
+  description: string | null
+  invoice_id: number | null
+  payment_id: number | null
+  /** Running balance after this entry. */
+  balance: string
+}
+
+/** GET /api/tenancies/{id}/invoices */
+export interface TenancyInvoice {
+  id: number
+  number: string | null
+  kind: InvoiceKind
+  period: string
+  billed_on: string | null
+  due_on: string | null
+  status: InvoiceStatus
+  charges: string
+  balance_bf: string
+  total: string
+  paid: string
+  balance_due: string
+}
+
+/** GET /api/tenancies/{id}/payments */
+export interface TenancyPayment {
+  id: number
+  amount: string
+  paid_at: string
+  method: PaymentMethod
+  reference: string | null
+  payer_name: string | null
+  status: PaymentStatus
+  invoice_id: number | null
+}
+
+/** GET /api/tenancies/{id}/readings, oldest first. */
+export interface TenancyReading {
+  id: number
+  reading_date: string
+  value: string
 }

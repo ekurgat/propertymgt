@@ -1,10 +1,11 @@
-import { Button, Group, Table, Tabs, VisuallyHidden } from '@mantine/core'
+import { Button, Tabs } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
 import type { PlatformCompany } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
-import { DataTable, EmptyState, PageHeader, RowKey, SectionCard, TableSkeleton } from '../../ui'
+import { formatDate } from '../../dates'
+import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, TableSkeleton, type DataColumn } from '../../ui'
 
 const TABS = [
   { value: 'pending', label: 'Pending', action: 'approve', actionLabel: 'Approve' },
@@ -28,6 +29,23 @@ export function CompaniesPage() {
     },
     onError: notifyError,
   })
+  const columns: DataColumn<PlatformCompany>[] = [
+    { key: 'name', label: 'Company', render: (c) => <RowKey>{c.name}</RowKey> },
+    { key: 'admin', label: 'Admin', render: (c) => c.admin_email ?? <Dash /> },
+    { key: 'phone', label: 'Phone', render: (c) => c.phone ?? <Dash /> },
+    { key: 'signed_up', label: 'Signed up', numeric: true, render: (c) => formatDate(c.created_at) },
+    {
+      key: 'actions',
+      label: 'Actions',
+      hideLabel: true,
+      render: (c) => (
+        <Button size="xs" variant="default" loading={act.isPending && act.variables === c.id} onClick={() => act.mutate(c.id)}>
+          {current.actionLabel}
+        </Button>
+      ),
+    },
+  ]
+
   return (
     <>
       <PageHeader title="Companies" description="Approve new sign-ups, and suspend or reactivate company access." />
@@ -44,45 +62,7 @@ export function CompaniesPage() {
         {isLoading && <TableSkeleton cols={5} />}
         {data && data.length === 0 && <EmptyState title={`No ${current.label.toLowerCase()} companies.`} />}
         {data && data.length > 0 && (
-          <DataTable minWidth={680}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Company</Table.Th>
-                <Table.Th>Admin</Table.Th>
-                <Table.Th>Phone</Table.Th>
-                <Table.Th>Signed up</Table.Th>
-                <Table.Th>
-                  <VisuallyHidden>Actions</VisuallyHidden>
-                </Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.map((c) => (
-                <Table.Tr key={c.id}>
-                  <Table.Td>
-                    <RowKey>{c.name}</RowKey>
-                  </Table.Td>
-                  <Table.Td c={c.admin_email ? undefined : 'dimmed'}>{c.admin_email ?? '—'}</Table.Td>
-                  <Table.Td c={c.phone ? undefined : 'dimmed'} style={{ fontVariantNumeric: 'tabular-nums' }}>
-                    {c.phone ?? '—'}
-                  </Table.Td>
-                  <Table.Td style={{ fontVariantNumeric: 'tabular-nums' }}>{new Date(c.created_at).toLocaleDateString()}</Table.Td>
-                  <Table.Td>
-                    <Group justify="flex-end">
-                      <Button
-                        size="xs"
-                        variant="default"
-                        loading={act.isPending && act.variables === c.id}
-                        onClick={() => act.mutate(c.id)}
-                      >
-                        {current.actionLabel}
-                      </Button>
-                    </Group>
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </DataTable>
+          <DataTable caption={`${current.label} companies`} minWidth={680} rows={data} rowKey={(c) => c.id} columns={columns} />
         )}
       </SectionCard>
     </>

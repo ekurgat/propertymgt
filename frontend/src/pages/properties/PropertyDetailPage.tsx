@@ -1,13 +1,13 @@
-import { ActionIcon, Alert, Button, Group, Skeleton, Switch, Table, Text, Tooltip, VisuallyHidden } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Button, Group, Skeleton, Switch, Text, Tooltip } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconArchive, IconDoor, IconPencil, IconPlus } from '@tabler/icons-react'
+import { IconArchive, IconDoor, IconPencil, IconPlus, IconUserPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useParams } from 'react-router-dom'
+import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { Property, Unit } from '../../api/types'
 import { notifyError, notifyOk, unitTypeLabel } from '../../lib'
-import { DataTable, EmptyState, Money, NumTd, NumTh, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { UnitModal } from './UnitModal'
 
 export function PropertyDetailPage() {
@@ -38,6 +38,84 @@ export function PropertyDetailPage() {
       confirmProps: { color: 'red' },
       onConfirm: () => archive.mutate(u.id),
     })
+
+  const columns: DataColumn<Unit>[] = [
+    {
+      key: 'unit',
+      label: 'Unit',
+      render: (u) => (
+        <>
+          <RowKey>{u.label}</RowKey>
+          {!u.is_active && (
+            <>
+              {' '}
+              <StatusBadge status="archived" />
+            </>
+          )}
+        </>
+      ),
+    },
+    {
+      key: 'tenant',
+      label: 'Tenant',
+      render: (u) =>
+        u.tenant_id && u.tenant_name ? (
+          <Anchor component={Link} to={`/tenants/${u.tenant_id}`} className="tenms-anchor" inherit>
+            {u.tenant_name}
+          </Anchor>
+        ) : u.is_active ? (
+          <Text span c="dimmed" inherit>
+            Vacant
+          </Text>
+        ) : (
+          <Dash />
+        ),
+    },
+    { key: 'type', label: 'Type', render: (u) => unitTypeLabel(u.unit_type), hideOnMobile: true },
+    { key: 'rent', label: 'Rent', numeric: true, render: (u) => <Money value={u.default_rent} /> },
+    { key: 'meter', label: 'Water meter', render: (u) => u.water_meter_number ?? <Dash /> },
+    {
+      key: 'actions',
+      label: 'Actions',
+      hideLabel: true,
+      width: 168,
+      render: (u) =>
+        u.is_active && (
+          <Group gap={4} justify="flex-end" wrap="nowrap">
+            {!u.occupied && (
+              <Button
+                component={Link}
+                to={`/tenants/new?property=${id}&unit=${u.id}`}
+                size="xs"
+                variant="default"
+                leftSection={<IconUserPlus size={14} stroke={2} />}
+                aria-label={`Enrol a tenant in ${u.label}`}
+              >
+                Enrol
+              </Button>
+            )}
+            <Tooltip label="Edit">
+              <ActionIcon
+                aria-label={`Edit ${u.label}`}
+                onClick={() => {
+                  setEditing(u)
+                  setOpen(true)
+                }}
+              >
+                <IconPencil size={18} stroke={1.75} />
+              </ActionIcon>
+            </Tooltip>
+            <Tooltip label="Archive">
+              <ActionIcon aria-label={`Archive ${u.label}`} onClick={() => confirmArchive(u)}>
+                <IconArchive size={18} stroke={1.75} />
+              </ActionIcon>
+            </Tooltip>
+          </Group>
+        ),
+    },
+  ]
+  const occupied = units.data?.filter((u) => u.is_active && u.occupied).length ?? 0
+  const active = units.data?.filter((u) => u.is_active).length ?? 0
 
   if (property.isError)
     return (
@@ -73,7 +151,7 @@ export function PropertyDetailPage() {
           </>
         }
       />
-      <SectionCard flush title="Units">
+      <SectionCard flush title="Units" description={units.data && active > 0 ? `${active} units, ${occupied} occupied, ${active - occupied} vacant` : undefined}>
         {units.isLoading && <TableSkeleton cols={5} />}
         {units.data && units.data.length === 0 && (
           <EmptyState
@@ -84,61 +162,7 @@ export function PropertyDetailPage() {
           />
         )}
         {units.data && units.data.length > 0 && (
-          <DataTable minWidth={600}>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Unit</Table.Th>
-                <Table.Th>Type</Table.Th>
-                <NumTh>Rent</NumTh>
-                <Table.Th>Water meter</Table.Th>
-                <Table.Th w={96}>
-                  <VisuallyHidden>Actions</VisuallyHidden>
-                </Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {units.data.map((u) => (
-                <Table.Tr key={u.id}>
-                  <Table.Td>
-                    <RowKey>{u.label}</RowKey>
-                    {!u.is_active && (
-                      <>
-                        {' '}
-                        <StatusBadge status="archived" />
-                      </>
-                    )}
-                  </Table.Td>
-                  <Table.Td>{unitTypeLabel(u.unit_type)}</Table.Td>
-                  <NumTd>
-                    <Money value={u.default_rent} />
-                  </NumTd>
-                  <Table.Td c={u.water_meter_number ? undefined : 'dimmed'}>{u.water_meter_number ?? '—'}</Table.Td>
-                  <Table.Td>
-                    {u.is_active && (
-                      <Group gap={2} justify="flex-end" wrap="nowrap">
-                        <Tooltip label="Edit">
-                          <ActionIcon
-                            aria-label={`Edit ${u.label}`}
-                            onClick={() => {
-                              setEditing(u)
-                              setOpen(true)
-                            }}
-                          >
-                            <IconPencil size={18} stroke={1.75} />
-                          </ActionIcon>
-                        </Tooltip>
-                        <Tooltip label="Archive">
-                          <ActionIcon aria-label={`Archive ${u.label}`} onClick={() => confirmArchive(u)}>
-                            <IconArchive size={18} stroke={1.75} />
-                          </ActionIcon>
-                        </Tooltip>
-                      </Group>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </DataTable>
+          <DataTable caption="Units" minWidth={760} rows={units.data} rowKey={(u) => u.id} columns={columns} />
         )}
       </SectionCard>
       <UnitModal propertyId={id} unit={editing} opened={open} onClose={() => setOpen(false)} />

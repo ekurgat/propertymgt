@@ -1,4 +1,5 @@
-export { DataTable, NumTd, NumTh, RowKey, TableSkeleton } from './DataTable'
+export { Dash, DataTable, NumTd, NumTh, RowKey, TableSkeleton, type DataColumn } from './DataTable'
+export { useIsPhone } from './useIsPhone'
 export { EmptyState } from './EmptyState'
 export { Money } from './Money'
 export { PageHeader } from './PageHeader'
