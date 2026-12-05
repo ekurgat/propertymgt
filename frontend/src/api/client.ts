@@ -1,11 +1,14 @@
 export class ApiError extends Error {
   status: number
   code: string
-  constructor(status: number, code: string) {
+  /** Other fields of the error body besides `detail`, e.g. `unit_id` on bulk reading errors. */
+  extra: Record<string, unknown>
+  constructor(status: number, code: string, extra: Record<string, unknown> = {}) {
     super(code)
     this.name = 'ApiError'
     this.status = status
     this.code = code
+    this.extra = extra
   }
 }
 
@@ -39,13 +42,18 @@ async function send(path: string, init: ApiInit): Promise<Response> {
 
 async function toError(res: Response): Promise<ApiError> {
   let code = 'unknown_error'
+  let extra: Record<string, unknown> = {}
   try {
     const body = await res.json()
     code = typeof body?.detail === 'string' ? body.detail : 'validation_error'
+    if (body && typeof body === 'object' && !Array.isArray(body)) {
+      const { detail: _detail, ...rest } = body as Record<string, unknown>
+      extra = rest
+    }
   } catch {
     /* non-JSON body */
   }
-  return new ApiError(res.status, code)
+  return new ApiError(res.status, code, extra)
 }
 
 /** Session-level failures that the auth layer must react to, whichever query hit them. */

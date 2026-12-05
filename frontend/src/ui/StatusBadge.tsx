@@ -18,6 +18,13 @@ const STATUSES = {
   suspended: { label: 'Suspended', color: 'red' },
   // properties and units
   archived: { label: 'Archived', color: 'gray' },
+  // billing runs
+  issued: { label: 'Issued', color: 'green' },
+  // meter-reading and billing flags: something for staff to check before issuing
+  no_reading: { label: 'No new reading', color: 'orange' },
+  no_previous_reading: { label: 'No previous reading', color: 'orange' },
+  lower_than_previous: { label: 'Lower than previous', color: 'orange' },
+  unusual_jump: { label: 'Unusual jump', color: 'orange' },
 } as const
 
 export type KnownStatus = keyof typeof STATUSES

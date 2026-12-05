@@ -64,6 +64,12 @@ describe('api client', () => {
     expect(err.code).toBe('validation_error')
   })
 
+  it('keeps extra error body fields', async () => {
+    fetchMock.mockResolvedValueOnce(res(422, { detail: 'reading_below_previous', unit_id: 12 }))
+    const err = await api('/readings/bulk', { method: 'POST' }).catch((e) => e)
+    expect(err).toMatchObject({ code: 'reading_below_previous', extra: { unit_id: 12 } })
+  })
+
   it('does not refresh on 401 from login', async () => {
     fetchMock.mockResolvedValueOnce(res(401, { detail: 'invalid_credentials' }))
     await expect(api('/auth/login', { method: 'POST', json: {} })).rejects.toMatchObject({

@@ -1,18 +1,8 @@
 import dayjs from 'dayjs'
 import type { ChargeIn, LineCategory } from '../../api/types'
+import { fromCents, toCents } from '../../format'
 
-/** Money as integer cents: exact for 2-decimal strings, no float drift. */
-export function toCents(value: string): number {
-  const neg = value.trim().startsWith('-')
-  const [i = '0', f = ''] = value.trim().replace(/^[-+]/, '').split('.')
-  const cents = Number(i || '0') * 100 + Number((f + '00').slice(0, 2))
-  return neg ? -cents : cents
-}
-
-export function fromCents(cents: number): string {
-  const abs = Math.abs(cents)
-  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`
-}
+export { fromCents, toCents }
 
 export interface PreviewLine {
   /** Position in the invoice, a stable React key. */

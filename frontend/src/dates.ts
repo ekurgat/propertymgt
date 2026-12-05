@@ -22,3 +22,8 @@ export function formatDate(value: string): string {
 export function formatMonth(value: string): string {
   return dayjs(value).format('MMMM YYYY')
 }
+
+/** The 1st of next month in Nairobi: the default billing-run period. */
+export function nextMonthISO(): string {
+  return dayjs(todayISO()).add(1, 'month').startOf('month').format('YYYY-MM-DD')
+}

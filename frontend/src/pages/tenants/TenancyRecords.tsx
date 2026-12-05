@@ -2,6 +2,7 @@ import { Alert, Anchor } from '@mantine/core'
 import { IconDroplet, IconFileInvoice, IconReceipt, IconReportMoney } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import type { ReactNode } from 'react'
+import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { LedgerEntry, TenancyInvoice, TenancyPayment, TenancyReading } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
@@ -62,7 +63,7 @@ export function StatementTab({ tenancyId }: { tenancyId: number }) {
 }
 
 const invoiceColumns: DataColumn<TenancyInvoice>[] = [
-  { key: 'number', label: 'Invoice', render: (i) => <RowKey>{i.number ?? 'Draft'}</RowKey> },
+  { key: 'number', label: 'Invoice', render: (i) => <RowKey to={`/invoices/${i.id}`}>{i.number ?? 'Draft'}</RowKey> },
   { key: 'period', label: 'Period', render: (i) => formatMonth(i.period) },
   { key: 'kind', label: 'Kind', render: (i) => KIND_LABELS[i.kind] ?? i.kind, hideOnMobile: true },
   { key: 'status', label: 'Status', render: (i) => <StatusBadge status={i.status} /> },
@@ -96,23 +97,40 @@ export function InvoicesTab({ tenancyId }: { tenancyId: number }) {
   )
 }
 
-const paymentColumns: DataColumn<TenancyPayment>[] = [
-  { key: 'date', label: 'Date', render: (p) => <RowKey>{formatDate(p.paid_at)}</RowKey> },
-  { key: 'reference', label: 'Reference', render: (p) => p.reference ?? <Dash /> },
-  { key: 'method', label: 'Method', render: (p) => METHOD_LABELS[p.method] ?? p.method },
-  { key: 'status', label: 'Status', render: (p) => <StatusBadge status={p.status} /> },
-  { key: 'amount', label: 'Amount', numeric: true, render: (p) => <Money value={p.amount} /> },
-]
+function paymentColumns(invoiceNumbers: Map<number, string | null>): DataColumn<TenancyPayment>[] {
+  return [
+    { key: 'date', label: 'Date', render: (p) => <RowKey>{formatDate(p.paid_at)}</RowKey> },
+    { key: 'reference', label: 'Reference', render: (p) => p.reference ?? <Dash /> },
+    { key: 'method', label: 'Method', render: (p) => METHOD_LABELS[p.method] ?? p.method },
+    {
+      key: 'invoice',
+      label: 'Invoice',
+      render: (p) =>
+        p.invoice_id ? (
+          <Anchor component={Link} to={`/invoices/${p.invoice_id}`} className="tenms-anchor" inherit>
+            {invoiceNumbers.get(p.invoice_id) ?? 'View invoice'}
+          </Anchor>
+        ) : (
+          <Dash />
+        ),
+    },
+    { key: 'status', label: 'Status', render: (p) => <StatusBadge status={p.status} /> },
+    { key: 'amount', label: 'Amount', numeric: true, render: (p) => <Money value={p.amount} /> },
+  ]
+}
 
 export function PaymentsTab({ tenancyId }: { tenancyId: number }) {
+  // Payments carry only invoice_id; the tenancy's invoice list (shared with the Invoices tab) names them.
+  const invoices = useQuery({ queryKey: ['tenancy', tenancyId, 'invoices'], queryFn: () => api<TenancyInvoice[]>(`/tenancies/${tenancyId}/invoices`) })
+  const numbers = new Map((invoices.data ?? []).map((i) => [i.id, i.number]))
   return (
     <Records<TenancyPayment>
       title="Payments"
       path={`/tenancies/${tenancyId}/payments`}
       queryKey={['tenancy', tenancyId, 'payments']}
-      cols={5}
+      cols={6}
       empty={{ icon: <IconReceipt size={20} stroke={1.75} />, title: 'No payments yet', description: 'Payments matched to this account number appear here, newest first.' }}
-      table={(rows) => <DataTable caption="Payments" minWidth={600} rows={rows} rowKey={(p) => p.id} columns={paymentColumns} />}
+      table={(rows) => <DataTable caption="Payments" minWidth={680} rows={rows} rowKey={(p) => p.id} columns={paymentColumns(numbers)} />}
     />
   )
 }

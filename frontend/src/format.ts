@@ -14,3 +14,33 @@ export function toMoneyString(input: string): string | null {
   const [i, f = ''] = s.split('.')
   return `${i}.${(f + '00').slice(0, 2)}`
 }
+/** Money as integer cents: exact for 2-decimal strings, no float drift. */
+export function toCents(value: string): number {
+  const neg = value.trim().startsWith('-')
+  const [i = '0', f = ''] = value.trim().replace(/^[-+]/, '').split('.')
+  const cents = Number(i || '0') * 100 + Number((f + '00').slice(0, 2))
+  return neg ? -cents : cents
+}
+
+export function fromCents(cents: number): string {
+  const abs = Math.abs(cents)
+  return `${cents < 0 ? '-' : ''}${Math.floor(abs / 100)}.${String(abs % 100).padStart(2, '0')}`
+}
+
+/** Like toMoneyString, but allows a leading minus (credit lines). "-0" normalises to "0.00". */
+export function toSignedMoneyString(input: string): string | null {
+  const s = input.trim().replace(/\s/g, '')
+  const neg = s.startsWith('-')
+  const abs = toMoneyString(neg ? s.slice(1) : s)
+  if (abs === null) return null
+  return neg && toCents(abs) !== 0 ? `-${abs}` : abs
+}
+
+/** quantity × rate as a 2-decimal string, rounded half-up like the backend (exact, via BigInt). */
+export function multiplyMoney(quantity: string, rate: string): string {
+  const product = BigInt(toCents(quantity)) * BigInt(toCents(rate)) // in 1/10000
+  const neg = product < 0n
+  const abs = neg ? -product : product
+  const cents = Number((abs + 50n) / 100n)
+  return fromCents(neg ? -cents : cents)
+}

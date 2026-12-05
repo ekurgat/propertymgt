@@ -351,3 +351,30 @@ a.tenms-rowkey:focus-visible {
     padding: 2rem 1.25rem 3rem;
   }
 }
+
+/* Invoice summary: B/F, charges, total, paid, due, right-aligned under the lines. */
+.tenms-invoice-summary {
+  max-width: 24rem;
+  margin-left: auto;
+  padding: 0.75rem 1rem;
+  font-size: var(--mantine-font-size-sm);
+}
+.tenms-invoice-total {
+  border-top: 1px solid var(--tenms-rule-strong);
+  padding-top: 0.25rem;
+  font-weight: 700;
+}
+
+/* Run review: one ruled row per invoice; the lines open beneath it. */
+.tenms-run-invoices .mantine-Accordion-item {
+  border-bottom: 1px solid var(--tenms-rule);
+}
+.tenms-run-invoices .mantine-Accordion-item:last-child {
+  border-bottom: 0;
+}
+.tenms-run-invoices .mantine-Accordion-panel {
+  border-top: 1px solid var(--tenms-rule);
+}
+.tenms-run-invoices .mantine-Accordion-content {
+  padding: 0;
+}

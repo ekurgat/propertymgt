@@ -1,0 +1,85 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '../../api/client'
+import type { Property, ReadingsGridRow } from '../../api/types'
+import { todayISO } from '../../dates'
+import { makeMe, renderPage } from '../../test/render'
+import { ReadingsPage } from './ReadingsPage'
+
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
+
+const mocked = vi.mocked(api)
+const property: Property = { id: 1, name: 'Elim Springs', location: null, water_rate_override: null, is_active: true, unit_count: 2, occupied_count: 2 }
+const base = { tenancy_id: 5, meter_number: null, current: null, consumption: null, flags: [] }
+const rows: ReadingsGridRow[] = [
+  { ...base, unit_id: 10, unit_label: 'A1', tenant_name: 'Steve Otieno', previous: { id: 1, reading_date: '2026-11-01', value: '127.00' }, average_consumption: '10.00' },
+  { ...base, unit_id: 11, unit_label: 'A2', tenant_name: 'Mary Wanjiru', previous: { id: 2, reading_date: '2026-11-01', value: '300.50' }, average_consumption: null },
+]
+
+let bulk: (body: unknown) => unknown
+beforeEach(() => {
+  mocked.mockReset()
+  bulk = () => [{ id: 9, unit_id: 10, reading_date: todayISO(), value: '139.00' }]
+  mocked.mockImplementation(async (path: string, init?: { json?: unknown }) => {
+    if (path === '/properties') return [property]
+    if (path === `/properties/1/readings-grid?date=${todayISO()}`) return rows
+    if (path === '/readings/bulk') return bulk(init?.json)
+    throw new Error(`unexpected ${path}`)
+  })
+})
+
+const row = (label: string) => screen.getByRole('textbox', { name: `Reading for ${label}` }).closest('tr')!
+
+describe('ReadingsPage', () => {
+  it('computes consumption as values are typed and submits the bulk payload', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReadingsPage />)
+    const a1 = await screen.findByRole('textbox', { name: 'Reading for A1' })
+    await user.type(a1, '139')
+    expect(within(row('A1')).getByText('12.00 m³')).toBeInTheDocument()
+    await user.type(screen.getByRole('textbox', { name: 'Reading for A2' }), '300.6')
+    expect(within(row('A2')).getByText('0.10 m³')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save 2 readings' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/readings/bulk', {
+        method: 'POST',
+        json: { reading_date: todayISO(), readings: [{ unit_id: 10, value: '139.00' }, { unit_id: 11, value: '300.60' }] },
+      }),
+    )
+  })
+
+  it('flags a lower reading and saves it only after confirmation', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReadingsPage />)
+    await user.type(await screen.findByRole('textbox', { name: 'Reading for A1' }), '100')
+    expect(within(row('A1')).getByText('Lower than previous')).toBeInTheDocument()
+    expect(within(row('A1')).getByText('-27.00 m³')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Save readings' }))
+    expect(await screen.findByText(/A1 reads lower than the previous reading/)).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/readings/bulk', expect.anything())
+    await user.click(screen.getByRole('button', { name: 'Save anyway' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/readings/bulk', {
+        method: 'POST',
+        json: { reading_date: todayISO(), readings: [{ unit_id: 10, value: '100.00' }], allow_lower: true },
+      }),
+    )
+  })
+
+  it('shows a server error on the row it names', async () => {
+    const user = userEvent.setup()
+    bulk = () => {
+      throw new ApiError(422, 'reading_above_next', { unit_id: 11 })
+    }
+    renderPage(<ReadingsPage />)
+    await user.type(await screen.findByRole('textbox', { name: 'Reading for A2' }), '310')
+    await user.click(screen.getByRole('button', { name: 'Save readings' }))
+    const a2 = screen.getByRole('textbox', { name: 'Reading for A2' })
+    await waitFor(() => expect(a2).toHaveAccessibleDescription('The meter reading is higher than a later reading for this unit.'))
+    expect(screen.getByRole('textbox', { name: 'Reading for A1' })).not.toHaveAttribute('aria-invalid', 'true')
+  })
+})

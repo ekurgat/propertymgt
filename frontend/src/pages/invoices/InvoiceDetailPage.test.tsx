@@ -1,0 +1,101 @@
+import { screen, waitFor, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
+import { Route, Routes } from 'react-router-dom'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiError } from '../../api/client'
+import type { InvoiceDetail } from '../../api/types'
+import { makeMe, renderPage } from '../../test/render'
+import { InvoiceDetailPage } from './InvoiceDetailPage'
+
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
+
+const mocked = vi.mocked(api)
+const invoice: InvoiceDetail = {
+  id: 30, number: 'INV1005KE', kind: 'monthly', status: 'open', period: '2026-12-01', billed_on: '2026-11-25', due_on: '2026-12-05',
+  billing_run_id: 3, tenancy_id: 7, account_number: 'A1001', tenant_id: 42, tenant_name: 'Steve Otieno', unit_id: 10, unit_label: 'A1',
+  property_id: 1, property_name: 'Elim Springs', charges: '21160.00', balance_bf: '-500.00', bf_provisional: false, total: '20660.00',
+  paid: '10000.00', balance_due: '10660.00', void_reason: null, issued_at: '2026-11-25T07:00:00Z',
+  tenant: { id: 42, title: 'Mr', full_name: 'Steve Otieno', email: null, phone: null },
+  lines: [
+    { id: 1, category: 'rent', description: 'Rent December 2026', quantity: null, rate: null, amount: '19000.00', meta: null, flags: [] },
+    { id: 2, category: 'water', description: 'Water (Prev: 127, Curr: 139) 12 m³ @ 180.00 KSh/m³', quantity: '12.00', rate: '180.00', amount: '2160.00', meta: null, flags: [] },
+  ],
+  payments: [{ id: 50, amount: '10000.00', paid_at: '2026-12-02T09:30:00Z', method: 'mpesa', reference: 'QKX12ABC', status: 'matched' }],
+  flags: [],
+}
+
+let voidResult: () => unknown
+beforeEach(() => {
+  mocked.mockReset()
+  voidResult = () => ({ ...invoice, status: 'void', void_reason: 'Billed the wrong unit' })
+  mocked.mockImplementation(async (path: string) => {
+    if (path === '/invoices/30') return invoice
+    if (path === '/invoices/30/void') return voidResult()
+    throw new Error(`unexpected ${path}`)
+  })
+})
+
+const renderInvoice = () =>
+  renderPage(
+    <Routes>
+      <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
+    </Routes>,
+    '/invoices/30',
+  )
+
+/** The StatCard holding `label`: its label, figure and hint. */
+const stat = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!
+
+describe('InvoiceDetailPage', () => {
+  it('shows the B/F, total, paid and balance due summary, lines, payments and the PDF link', async () => {
+    renderInvoice()
+    expect(await screen.findByRole('heading', { name: 'Invoice INV1005KE' })).toBeInTheDocument()
+    expect(within(stat('Balance B/F')).getByText('KSh 500.00 CR')).toHaveAttribute('data-tone', 'credit')
+    expect(within(stat('Total')).getByText('KSh 20,660.00')).toBeInTheDocument()
+    expect(within(stat('Paid')).getByText('KSh 10,000.00')).toBeInTheDocument()
+    expect(within(stat('Balance due')).getByText('KSh 10,660.00')).toBeInTheDocument()
+    expect(screen.getByRole('table', { name: 'Invoice lines' })).toHaveTextContent('KSh 2,160.00')
+    expect(screen.getByRole('table', { name: 'Payments' })).toHaveTextContent('QKX12ABC')
+    expect(screen.getByRole('link', { name: /download pdf/i })).toHaveAttribute('href', '/api/invoices/30/pdf')
+    // issued invoices are not editable
+    expect(screen.queryByRole('button', { name: 'Add line' })).not.toBeInTheDocument()
+  })
+
+  it('labels a draft B/F as provisional', async () => {
+    mocked.mockImplementation(async () => ({ ...invoice, number: null, status: 'draft', bf_provisional: true, payments: [] }))
+    renderInvoice()
+    expect(await screen.findByRole('heading', { name: 'Draft invoice' })).toBeInTheDocument()
+    expect(screen.getByText('Balance B/F (provisional)')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Add line' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Void' })).not.toBeInTheDocument()
+  })
+
+  it('voids with a reason', async () => {
+    const user = userEvent.setup()
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Void invoice INV1005KE' })
+    await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
+    expect(await within(dialog).findByText('Say why the invoice is being voided')).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/invoices/30/void', expect.anything())
+
+    await user.type(within(dialog).getByRole('textbox', { name: /reason/i }), '  Billed the wrong unit ')
+    await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/invoices/30/void', { method: 'POST', json: { reason: 'Billed the wrong unit' } }))
+    expect(await screen.findByText('This invoice is void')).toBeInTheDocument()
+  })
+
+  it('explains why an invoice with payments cannot be voided', async () => {
+    const user = userEvent.setup()
+    voidResult = () => {
+      throw new ApiError(409, 'invoice_has_payments')
+    }
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByRole('textbox', { name: /reason/i }), 'Duplicate')
+    await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
+    expect(await screen.findByText(/has payments against it and cannot be voided/)).toBeInTheDocument()
+  })
+})

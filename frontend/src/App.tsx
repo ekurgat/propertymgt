@@ -13,6 +13,11 @@ import { RequirePlatformAdmin } from './auth/RequirePlatformAdmin'
 import { BackOfficeShell } from './layout/BackOfficeShell'
 import { ComingSoonPage } from './pages/ComingSoonPage'
 import { DashboardPlaceholder } from './pages/DashboardPlaceholder'
+import { BillingRunPage } from './pages/billing/BillingRunPage'
+import { BillingRunsPage } from './pages/billing/BillingRunsPage'
+import { InvoiceDetailPage } from './pages/invoices/InvoiceDetailPage'
+import { InvoicesPage } from './pages/invoices/InvoicesPage'
+import { ReadingsPage } from './pages/readings/ReadingsPage'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
@@ -49,9 +54,6 @@ function Home() {
 const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/reports', '/settings', '/platform']
 
 const COMING_SOON = [
-  { path: '/readings', title: 'Meter readings' },
-  { path: '/billing', title: 'Billing' },
-  { path: '/invoices', title: 'Invoices' },
   { path: '/payments', title: 'Payments' },
   { path: '/reports', title: 'Reports' },
 ]
@@ -84,6 +86,11 @@ export default function App() {
             <Route path="/tenants" element={<TenantsPage />} />
             <Route path="/tenants/new" element={<EnrolTenantPage />} />
             <Route path="/tenants/:id" element={<TenantDetailPage />} />
+            <Route path="/readings" element={<ReadingsPage />} />
+            <Route path="/billing" element={<BillingRunsPage />} />
+            <Route path="/billing/:id" element={<BillingRunPage />} />
+            <Route path="/invoices" element={<InvoicesPage />} />
+            <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
             {COMING_SOON.map((r) => (
