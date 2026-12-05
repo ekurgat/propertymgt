@@ -161,6 +161,15 @@ def test_invitation_lookup_bypasses_rls_by_token_only(app_engine_t, owner_engine
         assert db.execute(text("select * from invitation_lookup('x')")).all() == []
         # the underlying table stays hidden
         assert db.execute(text("select count(*) from invitations")).scalar() == 0
+    with owner_engine.connect() as c:
+        config = c.execute(text("select proconfig from pg_proc "
+                                "where proname = 'invitation_lookup'")).scalar_one()
+        granted = c.execute(text(
+            "select grantee from information_schema.routine_privileges "
+            "where routine_name = 'invitation_lookup' and grantee <> 'tenms_owner'"
+        )).scalars().all()
+    assert config == ["search_path=public, pg_temp"]
+    assert granted == ["tenms_app"]
 
 
 def test_daraja_token_lookup_reveals_only_the_company_id(app_engine_t, owner_engine, seed):
@@ -445,6 +454,9 @@ def two_tenants_one_company(owner_engine):
         _ins(c, "insert into billing_runs (company_id, period) values (:c, '2026-12-01')", c=cid)
         _ins(c, "insert into statement_imports (company_id, filename) values (:c, 's')", c=cid)
         _ins(c, "insert into imports (company_id, filename) values (:c, 'p')", c=cid)
+        _ins(c, "insert into audit_log (company_id, action) values (:c, 'x')", c=cid)
+        _ins(c, "insert into invitations (company_id, email, full_name, role, token_hash, "
+                "expires_at) values (:c, 'i@x.com', 'I', 'tenant', 'h-a', now())", c=cid)
     return {"company": cid, "a1": a1, "a2": a2}
 
 
@@ -459,11 +471,14 @@ def test_tenant_context_sees_only_own_rows(app_engine_t, two_tenants_one_company
         assert db.execute(
             text(f"select count(*) from {table} where id = :i"), {"i": w["a2"][key]}
         ).scalar() == 0
-        # ...and cannot be modified
-        res = db.execute(
-            text(f"update {table} set created_at = now() where id = :i"), {"i": w["a2"][key]}
-        )
-        assert res.rowcount == 0
+        # ...and cannot be modified (ledger entries cannot be updated at all: see
+        # test_ledger_entries_are_append_only)
+        if table != "ledger_entries":
+            res = db.execute(
+                text(f"update {table} set created_at = now() where id = :i"),
+                {"i": w["a2"][key]},
+            )
+            assert res.rowcount == 0
 
 
 @pytest.mark.parametrize("table", sorted(TENANT_OWNED))
@@ -474,13 +489,50 @@ def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, t
     assert {w["a1"][TENANT_OWNED[table]], w["a2"][TENANT_OWNED[table]]} <= ids
 
 
-@pytest.mark.parametrize(
-    "table", ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks", "imports"]
-)
+STAFF_ONLY_TABLES = ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks",
+                     "imports", "audit_log", "invitations"]
+
+
+@pytest.mark.parametrize("table", STAFF_ONLY_TABLES)
 def test_tenant_context_sees_no_staff_only_rows(app_engine_t, two_tenants_one_company, table):
     w = two_tenants_one_company
+    if table in ("audit_log", "invitations"):  # rows exist: staff see them
+        with _db(app_engine_t, company_id=w["company"], user_id=None) as db:
+            assert db.execute(text(f"select count(*) from {table}")).scalar() >= 1
     with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
         assert db.execute(text(f"select count(*) from {table}")).scalar() == 0
+
+
+@pytest.mark.parametrize("table", ["audit_log", "invitations"])
+def test_tenant_context_cannot_write_audit_log_or_invitations(
+    app_engine_t, two_tenants_one_company, table
+):
+    w = two_tenants_one_company
+    sql = {
+        "audit_log": "insert into audit_log (company_id, action) values (:c, 'forged')",
+        "invitations": ("insert into invitations (company_id, email, full_name, role, "
+                        "token_hash, expires_at) values (:c, 'e@x.com', 'E', 'company_admin', "
+                        "'h-forged', now() + interval '1 day')"),
+    }[table]
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(text(sql), {"c": w["company"]})
+        assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+
+
+def test_ledger_entries_are_append_only(app_engine_t, owner_engine, two_tenants):
+    """The app role inserts ledger entries but never updates them (0012)."""
+    a = two_tenants["a"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(text("update ledger_entries set amount = 0 where id = :i"),
+                       {"i": a["ledger_entry"]})
+        assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+    with owner_engine.connect() as c:
+        privs = set(c.execute(text(
+            "select privilege_type from information_schema.role_table_grants "
+            "where grantee = 'tenms_app' and table_name = 'ledger_entries'")).scalars())
+    assert privs == {"SELECT", "INSERT", "DELETE"}  # DELETE: import rollback only (0008)
 
 
 def test_tenant_sees_readings_only_within_their_tenancies(
@@ -768,7 +820,8 @@ def test_laundered_old_row_cannot_be_listed_at_commit(app_engine_t, two_tenants)
     """A no-op UPDATE rewrites xmin but not created_xact: the old row still cannot be listed."""
     a = two_tenants["a"]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
-        for table, key in (("units", "unit"), ("ledger_entries", "ledger_entry")):
+        # (ledger_entries cannot be updated by the app role at all: append-only, 0012)
+        for table, key in (("units", "unit"), ("tenancies", "tenancy")):
             db.execute(text(f"update {table} set created_at = created_at where id = :i"),
                        {"i": a[key]})
             _guard_fails(db, "update imports set status = 'committed', committed_at = now(), "

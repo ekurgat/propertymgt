@@ -466,8 +466,11 @@ def test_register_detects_settings_changed_during_the_call(client, co, monkeypat
     assert client.get("/api/company/mpesa").json()["registered_at"] is None
 
 
+GOOD_JWT = "j" * 32
+
+
 def _settings(**kw) -> Settings:
-    return get_settings().model_copy(update={"env": "prod", **kw})
+    return get_settings().model_copy(update={"env": "prod", "jwt_secret": GOOD_JWT, **kw})
 
 
 GOOD_KEY = Fernet.generate_key().decode()
@@ -488,3 +491,20 @@ def test_startup_needs_public_https_outside_dev():
         _settings(tenms_secret_key=GOOD_KEY, public_base_url="https://tenms.example.com"))
     # dev/test: checked lazily, with the same clear message
     crypto.check_startup_settings(_settings(env="test", tenms_secret_key=None))
+
+
+@pytest.mark.parametrize("jwt", ["", "CHANGE_ME_long_random_string_that_is_long_enough_x",
+                                 "j" * 31])
+def test_startup_refuses_a_placeholder_or_short_jwt_secret_outside_dev(jwt):
+    good = {"tenms_secret_key": GOOD_KEY, "public_base_url": "https://tenms.example.com"}
+    with pytest.raises(RuntimeError, match="JWT_SECRET"):
+        crypto.check_startup_settings(_settings(jwt_secret=jwt, **good))
+    crypto.check_startup_settings(_settings(env="dev", jwt_secret=jwt, **good))
+
+
+def test_env_defaults_to_prod(monkeypatch):
+    """Without ENV (and no .env), the production checks apply."""
+    monkeypatch.delenv("ENV", raising=False)
+    s = Settings(_env_file=None, database_url="x", owner_database_url="x",
+                 platform_database_url="x", jwt_secret="x")
+    assert s.env == "prod"

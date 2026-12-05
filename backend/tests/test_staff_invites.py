@@ -274,3 +274,27 @@ def test_concurrent_admin_deactivations_keep_one_admin(client, owner_engine, sen
     with owner_engine.connect() as c:
         assert c.execute(text("select count(*) from memberships where role='company_admin' "
                               "and is_active")).scalar_one() == 1
+
+
+def test_password_reset_email_is_sent_after_commit(client, owner_engine):
+    """The link is only mailed once its token row is committed (a rolled-back request sends
+    nothing)."""
+    with owner_engine.begin() as c:
+        make_user(c, "tom@acme.co.ke")
+    seen = []
+
+    class CheckingSender(ConsoleEmailSender):
+        def send(self, to, subject, body):
+            with owner_engine.connect() as c:  # another connection: committed rows only
+                seen.append(c.execute(text("select count(*) from password_reset_tokens"))
+                            .scalar())
+            super().send(to, subject, body)
+
+    s = CheckingSender()
+    app.dependency_overrides[get_email_sender] = lambda: s
+    try:
+        r = client.post("/api/auth/password-reset/request", json={"email": "tom@acme.co.ke"})
+    finally:
+        app.dependency_overrides.pop(get_email_sender, None)
+    assert r.status_code == 204
+    assert seen == [1]

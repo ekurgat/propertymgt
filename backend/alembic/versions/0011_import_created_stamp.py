@@ -15,9 +15,6 @@ Revision ID: 0011
 Revises: 0010
 """
 
-import importlib.util
-from pathlib import Path
-
 from alembic import op
 
 revision = "0011"
@@ -52,30 +49,98 @@ CREATE TRIGGER {t}_created_xact BEFORE INSERT OR UPDATE ON {t}
 XMIN_CHECK = "AND xmin_is_current_xact(xmin)"
 STAMP_CHECK = "AND created_xact = pg_current_xact_id()"
 
+# 0010's xmin helper (restored on downgrade).
+XMIN_HELPER = r"""CREATE FUNCTION xmin_is_current_xact(x xid) RETURNS boolean LANGUAGE sql STABLE AS
+$$
+    SELECT pg_xact_status((CASE WHEN f > c AND f >= 4294967296 THEN f - 4294967296 ELSE f END)
+                          ::text::xid8) = 'in progress'
+    FROM (SELECT pg_current_xact_id()::text::bigint AS c) cur,
+         LATERAL (SELECT ((c >> 32) << 32) | x::text::bigint AS f) wide
+$$;
 
-def _v0010():
-    path = Path(__file__).with_name("0010_import_hardening.py")
-    spec = importlib.util.spec_from_file_location("_mig_0010", path)
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod.SCHEMA
+"""
+
+# 0010's imports_guard, with __ROW_CHECK__ in place of the per-row created-by-this-commit
+# check (0010: XMIN_CHECK; 0011: STAMP_CHECK).
+GUARD = r"""CREATE OR REPLACE FUNCTION imports_guard() RETURNS trigger LANGUAGE plpgsql AS
+$$
+DECLARE
+    tables CONSTANT text[] := ARRAY['properties', 'units', 'tenants', 'tenancies',
+                                    'tenancy_charges', 'meter_readings', 'ledger_entries'];
+    k text;
+    v jsonb;
+    listed bigint;
+    mine bigint;
+BEGIN
+    IF NOT pg_has_role(current_user, 'tenms_app', 'MEMBER') THEN
+        RETURN NEW;  -- the owner (migrations, maintenance) is trusted
+    END IF;
+    IF TG_OP = 'INSERT' THEN
+        IF NEW.status <> 'preview' OR coalesce(NEW.created_ids, '{}'::jsonb) <> '{}'::jsonb
+           OR NEW.committed_at IS NOT NULL OR NEW.rolled_back_at IS NOT NULL THEN
+            RAISE EXCEPTION 'imports: a new import must be an empty preview'
+                USING ERRCODE = 'check_violation';
+        END IF;
+        RETURN NEW;
+    END IF;
+
+    IF NEW.id <> OLD.id OR NEW.company_id <> OLD.company_id OR NEW.filename <> OLD.filename
+       OR NEW.uploaded_by IS DISTINCT FROM OLD.uploaded_by OR NEW.created_at <> OLD.created_at THEN
+        RAISE EXCEPTION 'imports: immutable column changed' USING ERRCODE = 'check_violation';
+    END IF;
+
+    IF OLD.status = 'preview' AND NEW.status = 'preview' THEN
+        IF NEW.created_ids IS DISTINCT FROM OLD.created_ids OR NEW.committed_at IS NOT NULL
+           OR NEW.rolled_back_at IS NOT NULL THEN
+            RAISE EXCEPTION 'imports: a preview has no created ids' USING ERRCODE = 'check_violation';
+        END IF;
+    ELSIF OLD.status = 'preview' AND NEW.status = 'committed' THEN
+        IF NEW.rolled_back_at IS NOT NULL OR NEW.committed_at IS NULL
+           OR jsonb_typeof(coalesce(NEW.created_ids, '{}'::jsonb)) <> 'object' THEN
+            RAISE EXCEPTION 'imports: invalid commit' USING ERRCODE = 'check_violation';
+        END IF;
+        FOR k, v IN SELECT * FROM jsonb_each(coalesce(NEW.created_ids, '{}'::jsonb)) LOOP
+            IF NOT k = ANY (tables) OR jsonb_typeof(v) <> 'array'
+               OR EXISTS (SELECT 1 FROM jsonb_array_elements(v) e
+                          WHERE jsonb_typeof(e) <> 'number') THEN
+                RAISE EXCEPTION 'imports: invalid created_ids' USING ERRCODE = 'check_violation';
+            END IF;
+            SELECT count(DISTINCT e::text) INTO listed FROM jsonb_array_elements(v) e;
+            EXECUTE format(
+                'SELECT count(*) FROM %I WHERE id IN (SELECT (e)::text::bigint '
+                'FROM jsonb_array_elements($1) e) __ROW_CHECK__', k)
+                INTO mine USING v;
+            IF mine <> listed THEN
+                RAISE EXCEPTION 'imports: created_ids of % lists rows not inserted by this commit', k
+                    USING ERRCODE = 'check_violation';
+            END IF;
+        END LOOP;
+    ELSIF OLD.status = 'committed' AND NEW.status IN ('committed', 'rolled_back') THEN
+        IF NEW.created_ids IS DISTINCT FROM OLD.created_ids OR NEW.rows IS DISTINCT FROM OLD.rows
+           OR NEW.committed_at IS DISTINCT FROM OLD.committed_at
+           OR (NEW.status = 'committed' AND NEW.rolled_back_at IS NOT NULL)
+           OR (NEW.status = 'rolled_back' AND NEW.rolled_back_at IS NULL) THEN
+            RAISE EXCEPTION 'imports: a committed import is frozen' USING ERRCODE = 'check_violation';
+        END IF;
+    ELSIF OLD.status = 'rolled_back' AND NEW.status = 'rolled_back' THEN
+        IF NEW.created_ids IS DISTINCT FROM OLD.created_ids OR NEW.rows IS DISTINCT FROM OLD.rows
+           OR NEW.committed_at IS DISTINCT FROM OLD.committed_at
+           OR NEW.rolled_back_at IS DISTINCT FROM OLD.rolled_back_at THEN
+            RAISE EXCEPTION 'imports: a rolled-back import is frozen' USING ERRCODE = 'check_violation';
+        END IF;
+    ELSE
+        RAISE EXCEPTION 'imports: status % cannot become %', OLD.status, NEW.status
+            USING ERRCODE = 'check_violation';
+    END IF;
+    RETURN NEW;
+END
+$$;
+
+"""
 
 
 def _guard_sql(check: str) -> str:
-    """0010's imports_guard definition, with the given row check."""
-    schema = _v0010()
-    start = schema.index("CREATE FUNCTION imports_guard()")
-    end = schema.index("CREATE TRIGGER imports_guard")
-    body = schema[start:end]
-    assert XMIN_CHECK in body
-    return body.replace("CREATE FUNCTION", "CREATE OR REPLACE FUNCTION").replace(
-        XMIN_CHECK, check)
-
-
-def _xmin_helper_sql() -> str:
-    schema = _v0010()
-    start = schema.index("CREATE FUNCTION xmin_is_current_xact")
-    return schema[start:schema.index("CREATE FUNCTION imports_guard()")]
+    return GUARD.replace("__ROW_CHECK__", check)
 
 
 def upgrade() -> None:
@@ -85,7 +150,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute(_xmin_helper_sql())
+    op.execute(XMIN_HELPER)
     op.execute(_guard_sql(XMIN_CHECK))
     for t in TABLES:
         op.execute(f"DROP TRIGGER IF EXISTS {t}_created_xact ON {t}")

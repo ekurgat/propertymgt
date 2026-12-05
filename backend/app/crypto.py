@@ -3,8 +3,8 @@
 Fernet (AES-128-CBC + HMAC-SHA256) with the key from the TENMS_SECRET_KEY setting, which is
 held outside the database. Never log plaintexts or the key.
 
-Outside dev/test the key is checked at startup (`check_startup_settings`, called from
-app.main): a missing, placeholder or malformed key refuses to start. In dev/test it is
+Outside dev/test the key (and JWT_SECRET) is checked at startup (`check_startup_settings`,
+called from app.main): a missing, placeholder or malformed key refuses to start. In dev/test it is
 checked when first used, with the same message.
 """
 
@@ -54,11 +54,20 @@ def public_url_ok(settings: Settings) -> bool:
     return u.scheme == "https" and bool(u.hostname) and u.hostname not in LOCAL_HOSTS
 
 
+MIN_JWT_SECRET = 32
+
+
 def check_startup_settings(settings: Settings) -> None:
-    """Refuse to start outside dev/test with an unusable TENMS_SECRET_KEY or a
-    PUBLIC_BASE_URL that is not public https."""
+    """Refuse to start outside dev/test with a placeholder or short (< 32 characters)
+    JWT_SECRET, an unusable TENMS_SECRET_KEY or a PUBLIC_BASE_URL that is not public https."""
     if settings.env in ("dev", "test"):
         return
+    jwt = settings.jwt_secret or ""
+    if jwt.startswith("CHANGE_ME") or len(jwt) < MIN_JWT_SECRET:
+        raise RuntimeError(
+            f"JWT_SECRET must be a random string of at least {MIN_JWT_SECRET} characters "
+            'outside dev/test; generate one with: python -c "import secrets; '
+            'print(secrets.token_urlsafe(48))"')
     _fernet_for(settings.tenms_secret_key)
     if not public_url_ok(settings):
         raise RuntimeError("PUBLIC_BASE_URL must be a public https URL outside dev/test "

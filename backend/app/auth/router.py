@@ -27,7 +27,7 @@ from app.auth.tokens import (
 )
 from app.config import get_settings
 from app.db import set_context
-from app.emailer import EmailSender, get_email_sender
+from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.models import (
     Company,
@@ -38,7 +38,7 @@ from app.models import (
     User,
 )
 
-Sender = Annotated[EmailSender, Depends(get_email_sender)]
+Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 UserDep = Annotated[CurrentUser, Depends(get_current_user)]
 
 router = APIRouter(prefix="/api/auth", tags=["auth"])

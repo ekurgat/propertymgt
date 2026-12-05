@@ -10,7 +10,9 @@ BACKEND_DIR = Path(__file__).resolve().parent.parent
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=BACKEND_DIR / ".env", extra="ignore")
 
-    env: Literal["dev", "test", "prod"] = "dev"
+    # Safe by default: anything but an explicit ENV=dev/test runs the production startup
+    # checks (app.crypto.check_startup_settings). Local backend/.env sets ENV=dev.
+    env: Literal["dev", "test", "prod"] = "prod"
     database_url: str  # tenms_app (NOBYPASSRLS)
     owner_database_url: str  # tenms_owner (migrations)
     platform_database_url: str  # tenms_platform (BYPASSRLS)
