@@ -1,0 +1,82 @@
+from datetime import date
+from decimal import Decimal
+
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    Text,
+    UniqueConstraint,
+    text,
+)
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, CreatedMixin, IdMixin
+
+
+class Tenant(IdMixin, CreatedMixin, Base):
+    __tablename__ = "tenants"
+    __table_args__ = (UniqueConstraint("id", "company_id"),)
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    title: Mapped[str | None] = mapped_column(Text)
+    full_name: Mapped[str] = mapped_column(Text)
+    email: Mapped[str | None] = mapped_column(Text)  # lowercased (DB check)
+    phone: Mapped[str | None] = mapped_column(Text)
+    id_number: Mapped[str | None] = mapped_column(Text)
+    emergency_name: Mapped[str | None] = mapped_column(Text)
+    emergency_phone: Mapped[str | None] = mapped_column(Text)
+    user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+
+class Tenancy(IdMixin, CreatedMixin, Base):
+    __tablename__ = "tenancies"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id"),
+        UniqueConstraint("company_id", "account_number"),
+        ForeignKeyConstraint(["tenant_id", "company_id"], ["tenants.id", "tenants.company_id"]),
+        ForeignKeyConstraint(["unit_id", "company_id"], ["units.id", "units.company_id"]),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenant_id: Mapped[int] = mapped_column(BigInteger)
+    unit_id: Mapped[int] = mapped_column(BigInteger)
+    start_date: Mapped[date] = mapped_column(Date)
+    end_date: Mapped[date | None] = mapped_column(Date)
+    monthly_rent: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    deposit_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2), server_default=text("0"))
+    account_number: Mapped[str] = mapped_column(Text)
+    status: Mapped[str] = mapped_column(Text, server_default="active")  # active | ended
+
+
+class TenancyCharge(IdMixin, CreatedMixin, Base):
+    """Recurring monthly charge on a tenancy (internet, service charge, ...)."""
+
+    __tablename__ = "tenancy_charges"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    category: Mapped[str] = mapped_column(Text)
+    name: Mapped[str] = mapped_column(Text)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+
+
+class MeterReading(IdMixin, CreatedMixin, Base):
+    __tablename__ = "meter_readings"
+    __table_args__ = (
+        UniqueConstraint("unit_id", "reading_date"),
+        ForeignKeyConstraint(["unit_id", "company_id"], ["units.id", "units.company_id"]),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    unit_id: Mapped[int] = mapped_column(BigInteger)
+    reading_date: Mapped[date] = mapped_column(Date)
+    value: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    entered_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

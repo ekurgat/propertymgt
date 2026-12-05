@@ -28,6 +28,7 @@ class Property(IdMixin, CreatedMixin, Base):
 class Unit(IdMixin, CreatedMixin, Base):
     __tablename__ = "units"
     __table_args__ = (
+        UniqueConstraint("id", "company_id"),
         ForeignKeyConstraint(
             ["property_id", "company_id"], ["properties.id", "properties.company_id"]
         ),

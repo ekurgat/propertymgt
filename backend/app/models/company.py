@@ -24,4 +24,8 @@ class Company(CreatedMixin, Base):
     billing_day: Mapped[int] = mapped_column(SmallInteger, server_default=text("27"))
     due_day: Mapped[int] = mapped_column(SmallInteger, server_default=text("6"))
     move_in_charge_mode: Mapped[str] = mapped_column(Text, server_default="prorated")
+    invoice_number_format: Mapped[str] = mapped_column(Text, server_default="INV{n}KE")
+    next_invoice_number: Mapped[int] = mapped_column(BigInteger, server_default=text("1001"))
+    account_number_format: Mapped[str] = mapped_column(Text, server_default="A{n}")
+    next_account_number: Mapped[int] = mapped_column(BigInteger, server_default=text("1001"))
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,0 +1,100 @@
+from datetime import date, datetime
+from decimal import Decimal
+from typing import Any
+
+from sqlalchemy import (
+    BigInteger,
+    Date,
+    DateTime,
+    ForeignKey,
+    ForeignKeyConstraint,
+    Numeric,
+    Text,
+    UniqueConstraint,
+)
+from sqlalchemy.dialects.postgresql import JSONB
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, CreatedMixin, IdMixin
+
+
+class BillingRun(IdMixin, CreatedMixin, Base):
+    __tablename__ = "billing_runs"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id"),
+        UniqueConstraint("company_id", "period"),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    period: Mapped[date] = mapped_column(Date)  # 1st of the billed month
+    status: Mapped[str] = mapped_column(Text, server_default="draft")  # draft | issued
+    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    issued_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+
+class Invoice(IdMixin, CreatedMixin, Base):
+    __tablename__ = "invoices"
+    __table_args__ = (
+        UniqueConstraint("id", "company_id"),
+        UniqueConstraint("company_id", "number"),
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+        ForeignKeyConstraint(
+            ["billing_run_id", "company_id"], ["billing_runs.id", "billing_runs.company_id"]
+        ),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    billing_run_id: Mapped[int | None] = mapped_column(BigInteger)
+    kind: Mapped[str] = mapped_column(Text)  # move_in | monthly | final
+    number: Mapped[str | None] = mapped_column(Text)  # assigned on issue
+    period: Mapped[date] = mapped_column(Date)
+    billed_on: Mapped[date | None] = mapped_column(Date)
+    due_on: Mapped[date | None] = mapped_column(Date)
+    status: Mapped[str] = mapped_column(Text, server_default="draft")  # draft|open|closed|void
+    balance_bf: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))  # snapshot at issue
+    void_reason: Mapped[str | None] = mapped_column(Text)
+    issued_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+
+
+class InvoiceLine(IdMixin, CreatedMixin, Base):
+    __tablename__ = "invoice_lines"
+    __table_args__ = (
+        ForeignKeyConstraint(["invoice_id", "company_id"], ["invoices.id", "invoices.company_id"]),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    invoice_id: Mapped[int] = mapped_column(BigInteger)
+    category: Mapped[str] = mapped_column(Text)
+    description: Mapped[str] = mapped_column(Text)
+    quantity: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    rate: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    meta: Mapped[dict[str, Any] | None] = mapped_column(JSONB)
+
+
+class LedgerEntry(IdMixin, CreatedMixin, Base):
+    """Signed amount: + increases what the tenant owes, - reduces it. Balance = sum(amount)."""
+
+    __tablename__ = "ledger_entries"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+        ForeignKeyConstraint(["invoice_id", "company_id"], ["invoices.id", "invoices.company_id"]),
+        ForeignKeyConstraint(["payment_id", "company_id"], ["payments.id", "payments.company_id"]),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    entry_date: Mapped[date] = mapped_column(Date)
+    entry_type: Mapped[str] = mapped_column(Text)
+    category: Mapped[str] = mapped_column(Text)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    description: Mapped[str | None] = mapped_column(Text)
+    invoice_id: Mapped[int | None] = mapped_column(BigInteger)
+    payment_id: Mapped[int | None] = mapped_column(BigInteger)
+    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

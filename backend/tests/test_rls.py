@@ -36,8 +36,77 @@ def seed(owner_engine):
 def _db(engine, **ctx):
     db = Session(engine)
     if ctx:
-        set_context(db, company_id=ctx.get("company_id"), user_id=ctx.get("user_id"))
+        set_context(
+            db,
+            company_id=ctx.get("company_id"),
+            user_id=ctx.get("user_id"),
+            tenant_id=ctx.get("tenant_id"),
+        )
     return db
+
+
+def _ins(conn, sql, **params):
+    return conn.execute(text(sql + " returning id"), params).scalar_one()
+
+
+def _operations_chain(c, company_id, property_id, key):
+    """Owner-side: one row in every operations table for a fresh unit + tenant of a company."""
+    ids = {"company": company_id}
+    ids["unit"] = _ins(
+        c,
+        "insert into units (company_id, property_id, label, unit_type, default_rent) "
+        "values (:c, :p, :l, 'shop', 100)",
+        c=company_id, p=property_id, l=f"OP-{key}",
+    )
+    ids["tenant"] = _ins(
+        c,
+        "insert into tenants (company_id, full_name, email) values (:c, :n, :e)",
+        c=company_id, n=f"Tenant {key}", e=f"t-{key}@x.com",
+    )
+    ids["tenancy"] = _ins(
+        c,
+        "insert into tenancies (company_id, tenant_id, unit_id, start_date, monthly_rent, "
+        "account_number) values (:c, :t, :u, '2026-11-01', 100, :a)",
+        c=company_id, t=ids["tenant"], u=ids["unit"], a=f"ACC-{key}",
+    )
+    ids["tenancy_charge"] = _ins(
+        c,
+        "insert into tenancy_charges (company_id, tenancy_id, category, name, amount) "
+        "values (:c, :t, 'internet', 'Wifi', 10)",
+        c=company_id, t=ids["tenancy"],
+    )
+    ids["meter_reading"] = _ins(
+        c,
+        "insert into meter_readings (company_id, unit_id, reading_date, value) "
+        "values (:c, :u, '2026-11-01', 10)",
+        c=company_id, u=ids["unit"],
+    )
+    ids["invoice"] = _ins(
+        c,
+        "insert into invoices (company_id, tenancy_id, kind, period) "
+        "values (:c, :t, 'move_in', '2026-11-01')",
+        c=company_id, t=ids["tenancy"],
+    )
+    ids["invoice_line"] = _ins(
+        c,
+        "insert into invoice_lines (company_id, invoice_id, category, description, amount) "
+        "values (:c, :i, 'rent', 'Rent', 100)",
+        c=company_id, i=ids["invoice"],
+    )
+    ids["payment"] = _ins(
+        c,
+        "insert into payments (company_id, tenancy_id, invoice_id, amount, paid_at, method, "
+        "reference, source, status) values (:c, :t, :i, 100, now(), 'mpesa', :r, 'manual', "
+        "'matched')",
+        c=company_id, t=ids["tenancy"], i=ids["invoice"], r=f"REF-{key}",
+    )
+    ids["ledger_entry"] = _ins(
+        c,
+        "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, category, "
+        "amount, invoice_id) values (:c, :t, '2026-11-01', 'charge', 'rent', 100, :i)",
+        c=company_id, t=ids["tenancy"], i=ids["invoice"],
+    )
+    return ids
 
 
 def test_properties_hidden_across_companies(app_engine_t, seed):
@@ -115,7 +184,7 @@ def test_every_company_scoped_table_has_rls(owner_engine):
             ).scalars()
         )
         tables.add("companies")
-        assert {"memberships", "invitations", "audit_log", "properties", "units"} <= tables
+        assert set(SCOPED_TABLES) | {"properties"} <= tables
         for t in sorted(tables):
             rls = c.execute(
                 text("select relrowsecurity from pg_class where oid = to_regclass(:t)"),
@@ -164,11 +233,37 @@ def two_tenants(owner_engine):
                      "values (:c, :p, 'U1', 'shop', 100)"),
                 {"c": cid, "p": pid},
             )
-            ids[k] = {"company": cid, "user": uid, "property": pid}
+            ids[k] = {
+                **_operations_chain(c, cid, pid, k), "company": cid, "user": uid, "property": pid
+            }
+            ids[k]["billing_run"] = _ins(
+                c, "insert into billing_runs (company_id, period) values (:c, '2026-12-01')", c=cid
+            )
+            ids[k]["statement_import"] = _ins(
+                c, "insert into statement_imports (company_id, filename) values (:c, 's.csv')", c=cid
+            )
+            ids[k]["daraja_config"] = _ins(
+                c,
+                "insert into daraja_configs (company_id, shortcode, consumer_key_enc, "
+                "consumer_secret_enc, callback_token) values (:c, '600000', 'k', 's', :tok)",
+                c=cid, tok=f"tok-{k}",
+            )
+            c.execute(
+                text("insert into daraja_callbacks (company_id, raw, payment_id) "
+                     "values (:c, '{}', :p)"),
+                {"c": cid, "p": ids[k]["payment"]},
+            )
     return ids
 
 
-@pytest.mark.parametrize("table", ["memberships", "invitations", "audit_log", "units"])
+SCOPED_TABLES = [
+    "memberships", "invitations", "audit_log", "units", "tenants", "tenancies",
+    "tenancy_charges", "meter_readings", "billing_runs", "invoices", "invoice_lines",
+    "statement_imports", "payments", "ledger_entries", "daraja_configs", "daraja_callbacks",
+]  # fmt: skip
+
+
+@pytest.mark.parametrize("table", SCOPED_TABLES)
 def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
     a, b = two_tenants["a"], two_tenants["b"]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
@@ -192,6 +287,56 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
              "values (:b, :p, 'X', 'shop', 1)"),
             {"p": b["property"]},
         ),
+        "tenants": ("insert into tenants (company_id, full_name) values (:b, 'Evil')", {}),
+        "tenancies": (
+            ("insert into tenancies (company_id, tenant_id, unit_id, start_date, monthly_rent, "
+             "account_number) values (:b, :t, :u, '2026-11-01', 1, 'EVIL')"),
+            {"t": b["tenant"], "u": b["unit"]},
+        ),
+        "tenancy_charges": (
+            ("insert into tenancy_charges (company_id, tenancy_id, category, name, amount) "
+             "values (:b, :t, 'other', 'Evil', 1)"),
+            {"t": b["tenancy"]},
+        ),
+        "meter_readings": (
+            ("insert into meter_readings (company_id, unit_id, reading_date, value) "
+             "values (:b, :u, '2026-12-01', 1)"),
+            {"u": b["unit"]},
+        ),
+        "billing_runs": (
+            "insert into billing_runs (company_id, period) values (:b, '2027-01-01')", {}
+        ),
+        "invoices": (
+            ("insert into invoices (company_id, tenancy_id, kind, period) "
+             "values (:b, :t, 'monthly', '2026-12-01')"),
+            {"t": b["tenancy"]},
+        ),
+        "invoice_lines": (
+            ("insert into invoice_lines (company_id, invoice_id, category, description, amount) "
+             "values (:b, :i, 'other', 'Evil', 1)"),
+            {"i": b["invoice"]},
+        ),
+        "statement_imports": (
+            "insert into statement_imports (company_id, filename) values (:b, 'evil.csv')", {}
+        ),
+        "payments": (
+            ("insert into payments (company_id, amount, paid_at, method, source, status) "
+             "values (:b, 1, now(), 'cash', 'manual', 'unmatched')"),
+            {},
+        ),
+        "ledger_entries": (
+            ("insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+             "category, amount) values (:b, :t, '2026-12-01', 'adjustment', 'other', -1)"),
+            {"t": b["tenancy"]},
+        ),
+        "daraja_configs": (
+            ("insert into daraja_configs (company_id, shortcode, consumer_key_enc, "
+             "consumer_secret_enc, callback_token) values (:b, '1', 'k', 's', 'tok-evil')"),
+            {},
+        ),
+        "daraja_callbacks": (
+            "insert into daraja_callbacks (company_id, raw) values (:b, '{}')", {}
+        ),
     }
     sql, extra = inserts[table]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
@@ -211,3 +356,135 @@ def test_company_update_of_other_company_affects_zero_rows(app_engine_t, two_ten
             text("update companies set name = 'mine' where id = :a"), {"a": a["company"]}
         )
         assert own.rowcount == 1
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        (
+            "insert into tenancies (company_id, tenant_id, unit_id, start_date, monthly_rent, "
+            "account_number, status) values (:a, :a_tenant, :b_unit, '2026-11-01', 1, 'X', "
+            "'ended')"
+        ),
+        (
+            "insert into invoices (company_id, tenancy_id, kind, period) "
+            "values (:a, :b_tenancy, 'monthly', '2026-12-01')"
+        ),
+        (
+            "insert into payments (company_id, tenancy_id, amount, paid_at, method, source, "
+            "status) values (:a, :b_tenancy, 1, now(), 'cash', 'manual', 'matched')"
+        ),
+    ],
+    ids=["tenancy_to_other_unit", "invoice_to_other_tenancy", "payment_to_other_tenancy"],
+)
+def test_operations_cannot_reference_other_company_rows(app_engine_t, two_tenants, sql):
+    a, b = two_tenants["a"], two_tenants["b"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(
+                text(sql),
+                {"a": a["company"], "a_tenant": a["tenant"], "b_unit": b["unit"],
+                 "b_tenancy": b["tenancy"]},
+            )
+        assert isinstance(ei.value.orig, psycopg.errors.ForeignKeyViolation)
+
+
+TENANT_OWNED = {
+    "tenants": "tenant", "tenancies": "tenancy", "tenancy_charges": "tenancy_charge",
+    "meter_readings": "meter_reading", "invoices": "invoice", "invoice_lines": "invoice_line",
+    "payments": "payment", "ledger_entries": "ledger_entry",
+}  # fmt: skip
+
+
+@pytest.fixture
+def two_tenants_one_company(owner_engine):
+    """Company A with tenants A1 and A2 (full operations chain each) + an unmatched payment."""
+    with owner_engine.begin() as c:
+        cid = _ins(c, "insert into companies (name) values ('A')")
+        pid = _ins(c, "insert into properties (company_id, name) values (:c, 'P')", c=cid)
+        a1 = _operations_chain(c, cid, pid, "a1")
+        a2 = _operations_chain(c, cid, pid, "a2")
+        _ins(
+            c,
+            "insert into payments (company_id, amount, paid_at, method, source, status) "
+            "values (:c, 5, now(), 'mpesa', 'statement', 'unmatched')",
+            c=cid,
+        )
+        _ins(c, "insert into billing_runs (company_id, period) values (:c, '2026-12-01')", c=cid)
+        _ins(c, "insert into statement_imports (company_id, filename) values (:c, 's')", c=cid)
+    return {"company": cid, "a1": a1, "a2": a2}
+
+
+@pytest.mark.parametrize("table", sorted(TENANT_OWNED))
+def test_tenant_context_sees_only_own_rows(app_engine_t, two_tenants_one_company, table):
+    w = two_tenants_one_company
+    key = TENANT_OWNED[table]
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        ids = db.execute(text(f"select id from {table}")).scalars().all()
+        assert ids == [w["a1"][key]]
+        # direct lookup of the other tenant's row by id finds nothing
+        assert db.execute(
+            text(f"select count(*) from {table} where id = :i"), {"i": w["a2"][key]}
+        ).scalar() == 0
+        # ...and cannot be modified
+        res = db.execute(
+            text(f"update {table} set created_at = now() where id = :i"), {"i": w["a2"][key]}
+        )
+        assert res.rowcount == 0
+
+
+@pytest.mark.parametrize("table", sorted(TENANT_OWNED))
+def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, table):
+    w = two_tenants_one_company
+    with _db(app_engine_t, company_id=w["company"], user_id=None) as db:
+        ids = set(db.execute(text(f"select id from {table}")).scalars())
+    assert {w["a1"][TENANT_OWNED[table]], w["a2"][TENANT_OWNED[table]]} <= ids
+
+
+@pytest.mark.parametrize(
+    "table", ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks"]
+)
+def test_tenant_context_sees_no_staff_only_rows(app_engine_t, two_tenants_one_company, table):
+    w = two_tenants_one_company
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        assert db.execute(text(f"select count(*) from {table}")).scalar() == 0
+
+
+def test_tenant_sees_readings_of_units_they_had_a_tenancy_on(
+    app_engine_t, owner_engine, two_tenants_one_company
+):
+    w = two_tenants_one_company
+    with owner_engine.begin() as c:
+        # A1 used to rent the unit A2 occupies now.
+        c.execute(
+            text("insert into tenancies (company_id, tenant_id, unit_id, start_date, end_date, "
+                 "monthly_rent, account_number, status) values (:c, :t, :u, '2025-01-01', "
+                 "'2025-06-30', 100, 'OLD-A1', 'ended')"),
+            {"c": w["company"], "t": w["a1"]["tenant"], "u": w["a2"]["unit"]},
+        )
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        ids = set(db.execute(text("select id from meter_readings")).scalars())
+    assert ids == {w["a1"]["meter_reading"], w["a2"]["meter_reading"]}
+
+
+def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants):
+    a, b = two_tenants["a"], two_tenants["b"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None, tenant_id=b["tenant"]) as db:
+        for table in TENANT_OWNED:
+            assert db.execute(text(f"select count(*) from {table}")).scalar() == 0, table
+
+
+@pytest.mark.parametrize(
+    ("table", "allowed"),
+    [("tenancy_charges", True), ("invoice_lines", True), ("invoices", False),
+     ("payments", False), ("ledger_entries", False), ("tenancies", False)],
+)
+def test_delete_granted_only_on_draft_editable_tables(app_engine_t, two_tenants, table, allowed):
+    a = two_tenants["a"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        if allowed:
+            assert db.execute(text(f"delete from {table}")).rowcount == 1
+        else:
+            with pytest.raises(DBAPIError) as ei:
+                db.execute(text(f"delete from {table}"))
+            assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
