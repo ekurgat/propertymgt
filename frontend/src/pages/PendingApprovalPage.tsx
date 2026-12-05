@@ -15,11 +15,9 @@ export function PendingApprovalPage({ status = 'pending' }: { status?: 'pending'
   const navigate = useNavigate()
   return (
     <AuthShell title={TITLES[status]}>
-      <Text size="sm">
-        {BODIES[status]}
-      </Text>
+      <Text>{BODIES[status]}</Text>
       <Button
-        variant="light"
+        variant="default"
         onClick={async () => {
           await logout()
           navigate('/login')

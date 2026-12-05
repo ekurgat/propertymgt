@@ -1,4 +1,4 @@
-import { Button, Modal, Select, Stack, TextInput } from '@mantine/core'
+import { Button, Group, Modal, Select, Stack, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { useEffect } from 'react'
@@ -62,14 +62,27 @@ export function UnitModal({ propertyId, unit, opened, onClose }: Props) {
   return (
     <Modal opened={opened} onClose={onClose} title={unit ? 'Edit unit' : 'Add unit'}>
       <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
-        <Stack>
-          <TextInput label="Label" required {...form.getInputProps('label')} />
-          <Select label="Type" required allowDeselect={false} data={UNIT_TYPES} {...form.getInputProps('unit_type')} />
-          <TextInput label="Default rent (KSh)" required inputMode="decimal" {...form.getInputProps('default_rent')} />
+        <Stack gap="md">
+          <Group grow align="flex-start">
+            <TextInput label="Label" required data-autofocus {...form.getInputProps('label')} />
+            <Select label="Type" required allowDeselect={false} data={UNIT_TYPES} {...form.getInputProps('unit_type')} />
+          </Group>
+          <TextInput
+            label="Default rent (KSh)"
+            required
+            inputMode="decimal"
+            styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+            {...form.getInputProps('default_rent')}
+          />
           <TextInput label="Water meter number" {...form.getInputProps('water_meter_number')} />
-          <Button type="submit" loading={save.isPending}>
-            Save
-          </Button>
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={save.isPending}>
+              Save
+            </Button>
+          </Group>
         </Stack>
       </form>
     </Modal>

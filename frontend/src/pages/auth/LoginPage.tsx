@@ -1,11 +1,10 @@
-import { Alert, Anchor, Badge, Box, Button, Card, Group, PasswordInput, Stack, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Anchor, Button, Group, PasswordInput, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../auth/AuthProvider'
+import { AuthShell } from './AuthShell'
 import { friendlyError } from './errors'
-
-const FEATURES = ['Rent & invoices', 'Water billing', 'M-Pesa payments']
 
 export function LoginPage() {
   const { login } = useAuth()
@@ -34,55 +33,34 @@ export function LoginPage() {
   })
 
   return (
-    <Box
-      mih="100vh"
-      style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center', gap: 48 }}
-      p="xl"
-    >
-      <Stack gap="md" maw={480} style={{ flex: '1 1 320px' }}>
-        <Text fw={800} size="2rem" c="blue">
-          TenMS
-        </Text>
-        <Text tt="uppercase" fw={600} size="xs" c="dimmed" style={{ letterSpacing: '0.12em' }}>
-          Property operations
-        </Text>
-        <Title order={1} lh={1.15}>
-          Rent, utilities and tenants, all in one place.
-        </Title>
-        <Group gap="xs">
-          {FEATURES.map((f) => (
-            <Badge key={f} variant="light" size="lg">
-              {f}
-            </Badge>
-          ))}
-        </Group>
-      </Stack>
-      <Card withBorder shadow="sm" padding="xl" w="100%" maw={420} style={{ flex: '1 1 320px' }}>
-        <form onSubmit={submit} noValidate>
-          <Stack gap="md">
-            <Title order={3}>Sign in</Title>
-            {error && (
-              <Alert color="red" variant="light">
-                {error}
-              </Alert>
-            )}
-            <TextInput label="Email" type="email" autoComplete="username" {...form.getInputProps('email')} />
+    <AuthShell title="Sign in">
+      <form onSubmit={submit} noValidate>
+        <Stack gap="md">
+          {error && (
+            <Alert color="red" variant="light">
+              {error}
+            </Alert>
+          )}
+          <TextInput label="Email" type="email" autoComplete="username" {...form.getInputProps('email')} />
+          <Stack gap={6}>
             <PasswordInput label="Password" autoComplete="current-password" {...form.getInputProps('password')} />
-            <Anchor component={Link} to="/forgot-password" size="sm">
-              Forgot password?
-            </Anchor>
-            <Button type="submit" loading={busy} fullWidth>
-              Sign in
-            </Button>
-            <Text size="sm" ta="center">
-              New company?{' '}
-              <Anchor component={Link} to="/signup">
-                Create an account
+            <Group justify="flex-end">
+              <Anchor component={Link} to="/forgot-password" size="sm">
+                Forgot password?
               </Anchor>
-            </Text>
+            </Group>
           </Stack>
-        </form>
-      </Card>
-    </Box>
+          <Button type="submit" loading={busy} fullWidth size="md">
+            Sign in
+          </Button>
+          <Text size="sm" ta="center" c="dimmed">
+            New company?{' '}
+            <Anchor component={Link} to="/signup">
+              Create an account
+            </Anchor>
+          </Text>
+        </Stack>
+      </form>
+    </AuthShell>
   )
 }

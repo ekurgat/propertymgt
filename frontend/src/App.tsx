@@ -11,6 +11,7 @@ import { SignupPage } from './pages/auth/SignupPage'
 import { PendingApprovalPage } from './pages/PendingApprovalPage'
 import { RequirePlatformAdmin } from './auth/RequirePlatformAdmin'
 import { BackOfficeShell } from './layout/BackOfficeShell'
+import { ComingSoonPage } from './pages/ComingSoonPage'
 import { DashboardPlaceholder } from './pages/DashboardPlaceholder'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
@@ -42,7 +43,16 @@ function Home() {
   return <Navigate to={!hasCompany && me.user.is_platform_admin ? '/platform/companies' : '/properties'} replace />
 }
 
-const SHELL_PREFIXES = ['/dashboard', '/properties', '/settings', '/platform']
+const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/reports', '/settings', '/platform']
+
+const COMING_SOON = [
+  { path: '/tenants', title: 'Tenants' },
+  { path: '/readings', title: 'Meter readings' },
+  { path: '/billing', title: 'Billing' },
+  { path: '/invoices', title: 'Invoices' },
+  { path: '/payments', title: 'Payments' },
+  { path: '/reports', title: 'Reports' },
+]
 
 export default function App() {
   const { pathname } = useLocation()
@@ -71,6 +81,9 @@ export default function App() {
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
+            {COMING_SOON.map((r) => (
+              <Route key={r.path} path={`${r.path}/*`} element={<ComingSoonPage title={r.title} />} />
+            ))}
           </Route>
         </Route>
         <Route path="*" element={<Home />} />

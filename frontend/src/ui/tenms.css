@@ -1,0 +1,305 @@
+/* TenMS global layer. Tokens live in theme.ts; this file applies them to
+   browser surfaces and the few Mantine parts props cannot reach. */
+
+html,
+body {
+  background: var(--tenms-ground);
+}
+
+body {
+  font-optical-sizing: auto;
+  font-feature-settings: 'kern' 1;
+  caret-color: var(--mantine-color-text);
+}
+
+::selection {
+  background: var(--mantine-color-marigold-3);
+  color: #15171a;
+}
+
+:focus-visible {
+  outline: 2px solid var(--tenms-focus);
+  outline-offset: 2px;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--mantine-color-default-border) transparent;
+}
+
+/* Condensed voice: headings, run-in keys, nav, badges. */
+.tenms-heading,
+.tenms-condensed {
+  font-stretch: var(--tenms-wdth-condensed);
+  letter-spacing: -0.005em;
+}
+
+.tenms-button {
+  font-weight: 600;
+  letter-spacing: 0;
+}
+
+.tenms-anchor {
+  color: var(--mantine-color-anchor);
+  text-decoration-color: var(--mantine-color-marigold-5);
+  text-decoration-thickness: 2px;
+  text-underline-offset: 3px;
+  transition: text-decoration-color 150ms ease-out;
+}
+.tenms-anchor:hover {
+  text-decoration-color: currentColor;
+}
+
+.tenms-badge {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 650;
+  font-size: 0.75rem;
+  letter-spacing: 0.01em;
+}
+
+.tenms-modal-title {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 700;
+  font-size: var(--mantine-font-size-lg);
+}
+
+.tenms-tab {
+  font-weight: 600;
+}
+
+.tenms-main {
+  background: var(--tenms-ground);
+}
+
+/* Tables: hairline rows, condensed header, figures on a tabular grid. */
+.tenms-table {
+  --table-border-color: var(--tenms-rule);
+  --table-highlight-on-hover-color: var(--mantine-color-gray-0);
+  font-variant-numeric: tabular-nums;
+}
+[data-mantine-color-scheme='dark'] .tenms-table {
+  --table-highlight-on-hover-color: var(--mantine-color-dark-5);
+}
+.tenms-table thead th {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 650;
+  font-size: var(--mantine-font-size-sm);
+  color: var(--mantine-color-dimmed);
+  background: var(--tenms-panel);
+  border-bottom: 1px solid var(--tenms-rule-strong);
+  white-space: nowrap;
+}
+.tenms-table td {
+  vertical-align: middle;
+}
+.tenms-num {
+  text-align: right !important;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* Sideways-scrolling tables: edge shadows appear only where content is hidden. */
+.tenms-scroll {
+  background:
+    linear-gradient(to right, var(--tenms-panel) 30%, transparent) left / 24px 100% no-repeat local,
+    linear-gradient(to left, var(--tenms-panel) 30%, transparent) right / 24px 100% no-repeat local,
+    radial-gradient(farthest-side at 0 50%, rgb(21 23 26 / 0.18), transparent) left / 10px 100% no-repeat scroll,
+    radial-gradient(farthest-side at 100% 50%, rgb(21 23 26 / 0.18), transparent) right / 10px 100% no-repeat scroll;
+}
+.tenms-scroll .tenms-table tbody td {
+  background: transparent;
+}
+@media (max-width: 48em) {
+  .tenms-scroll .tenms-table th:first-child,
+  .tenms-scroll .tenms-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--tenms-panel);
+    box-shadow: 1px 0 0 var(--tenms-rule);
+  }
+}
+
+/* Back-office rail: the classified section header, reversed. */
+.tenms-rail {
+  background: var(--tenms-rail);
+  color: var(--tenms-rail-text);
+  border-right: 1px solid var(--tenms-rail);
+  --tenms-focus: var(--mantine-color-marigold-4);
+}
+[data-mantine-color-scheme='dark'] .tenms-rail {
+  border-right-color: var(--tenms-rule);
+}
+.tenms-wordmark {
+  font-stretch: 70%;
+  font-weight: 850;
+  font-size: 1.5rem;
+  letter-spacing: -0.01em;
+  line-height: 1;
+}
+.tenms-rail-group {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 650;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--tenms-rail-dim);
+  border-top: 1px solid rgb(255 255 255 / 0.12);
+  padding: 0.875rem 0.75rem 0.375rem;
+  margin-top: 0.5rem;
+}
+.tenms-navlink {
+  border-radius: var(--mantine-radius-sm);
+  color: var(--tenms-rail-text);
+  padding-block: 0.4375rem;
+  transition: background-color 150ms ease-out;
+}
+.tenms-navlink:hover {
+  background: rgb(255 255 255 / 0.08);
+}
+.tenms-navlink[data-active],
+.tenms-navlink[data-active]:hover {
+  background: var(--mantine-color-marigold-5);
+  color: #15171a;
+}
+.tenms-navlink .mantine-NavLink-label {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 600;
+  font-size: 0.9688rem;
+}
+.tenms-navlink[data-active] .mantine-NavLink-label {
+  font-weight: 750;
+}
+.tenms-navlink .mantine-NavLink-section {
+  color: inherit;
+  opacity: 0.85;
+}
+.tenms-rail .mantine-Select-input {
+  background: rgb(255 255 255 / 0.06);
+  border-color: rgb(255 255 255 / 0.16);
+  color: var(--tenms-rail-text);
+}
+
+.tenms-topbar {
+  background: var(--tenms-ground);
+  border-bottom: 1px solid var(--tenms-rule);
+}
+
+/* Figures: StatCard rule and Money. */
+.tenms-stat {
+  border-top: 2px solid var(--tenms-rule-strong);
+  padding-top: 0.625rem;
+}
+.tenms-money {
+  font-variant-numeric: tabular-nums lining-nums;
+  white-space: nowrap;
+}
+.tenms-money[data-tone='debit'] {
+  color: var(--tenms-debit);
+}
+.tenms-money[data-tone='credit'] {
+  color: var(--tenms-credit);
+}
+
+/* Panels: the white column on the newsprint ground. */
+.tenms-section {
+  background: var(--tenms-panel);
+  border: 1px solid var(--tenms-rule);
+  border-radius: var(--mantine-radius-md);
+}
+.tenms-section-head {
+  border-bottom: 1px solid var(--tenms-rule);
+}
+
+.tenms-rowkey {
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 700;
+  color: var(--mantine-color-text);
+}
+a.tenms-rowkey {
+  text-decoration: none;
+  background-image: linear-gradient(var(--mantine-color-marigold-5), var(--mantine-color-marigold-5));
+  background-size: 0 2px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size 180ms cubic-bezier(0.22, 1, 0.36, 1);
+}
+a.tenms-rowkey:hover,
+a.tenms-rowkey:focus-visible {
+  background-size: 100% 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0ms !important;
+    animation-duration: 0ms !important;
+  }
+}
+
+/* Public pages: ink column + form column. */
+.tenms-auth {
+  min-height: 100vh;
+  min-height: 100dvh;
+  display: grid;
+  grid-template-columns: minmax(320px, 5fr) 7fr;
+}
+.tenms-auth-aside {
+  background: var(--tenms-rail);
+  color: var(--tenms-rail-text);
+  padding: 2.5rem 3rem;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 2rem;
+}
+.tenms-auth-statement {
+  max-width: 26rem;
+}
+.tenms-auth-headline {
+  font-stretch: 72%;
+  font-weight: 800;
+  font-size: clamp(2.25rem, 3.4vw, 3.25rem);
+  line-height: 1.02;
+  letter-spacing: -0.015em;
+  text-wrap: balance;
+}
+.tenms-auth-features {
+  list-style: none;
+  margin: 1.75rem 0 0;
+  padding: 0;
+  border-top: 2px solid var(--tenms-rail-text);
+}
+.tenms-auth-features li {
+  display: flex;
+  align-items: center;
+  gap: 0.625rem;
+  padding: 0.625rem 0;
+  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  font-stretch: var(--tenms-wdth-condensed);
+  font-weight: 600;
+  font-size: 1.0625rem;
+}
+.tenms-auth-features svg {
+  color: var(--tenms-rail-dim);
+  flex: none;
+}
+.tenms-auth-main {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4rem 1.5rem;
+  background: var(--tenms-ground);
+}
+@media (max-width: 48em) {
+  .tenms-auth {
+    grid-template-columns: 1fr;
+    grid-template-rows: auto 1fr;
+  }
+  .tenms-auth-aside {
+    padding: 1rem 1.25rem;
+  }
+  .tenms-auth-main {
+    align-items: flex-start;
+    padding: 2rem 1.25rem 3rem;
+  }
+}

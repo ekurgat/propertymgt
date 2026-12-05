@@ -1,13 +1,13 @@
-import { ActionIcon, Button, Group, Loader, Modal, Stack, Switch, Table, Text, TextInput, Title } from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Modal, Stack, Switch, Table, Text, TextInput, Tooltip, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
-import { IconArchive } from '@tabler/icons-react'
+import { IconArchive, IconBuildingCommunity, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { Property } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
+import { DataTable, EmptyState, NumTd, NumTh, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton } from '../../ui'
 
 function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const qc = useQueryClient()
@@ -29,12 +29,17 @@ function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () =>
   return (
     <Modal opened={opened} onClose={onClose} title="New property">
       <form onSubmit={form.onSubmit((v) => create.mutate(v))}>
-        <Stack>
+        <Stack gap="md">
           <TextInput label="Name" required data-autofocus {...form.getInputProps('name')} />
           <TextInput label="Location" {...form.getInputProps('location')} />
-          <Button type="submit" loading={create.isPending}>
-            Create
-          </Button>
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={create.isPending}>
+              Create
+            </Button>
+          </Group>
         </Stack>
       </form>
     </Modal>
@@ -66,65 +71,83 @@ export function PropertiesPage() {
       onConfirm: () => archive.mutate(p.id),
     })
 
+  const newButton = (variant: 'filled' | 'default') => (
+    <Button variant={variant} leftSection={<IconPlus size={16} stroke={2} />} onClick={() => setCreating(true)}>
+      New property
+    </Button>
+  )
+
   return (
-    <Stack>
-      <Group justify="space-between">
-        <Title order={2}>Properties</Title>
-        <Group>
-          <Switch label="Show archived" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
-          <Button onClick={() => setCreating(true)}>New property</Button>
-        </Group>
-      </Group>
-      {isLoading && <Loader />}
-      {isError && <Text c="red">Could not load properties.</Text>}
-      {data && (
-        <Table highlightOnHover>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Name</Table.Th>
-              <Table.Th>Location</Table.Th>
-              <Table.Th>Units</Table.Th>
-              <Table.Th>Occupied</Table.Th>
-              <Table.Th />
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {data.map((p) => (
-              <Table.Tr key={p.id}>
-                <Table.Td>
-                  <Text component={Link} to={`/properties/${p.id}`} fw={500}>
-                    {p.name}
-                  </Text>
-                  {!p.is_active && (
-                    <Text span c="dimmed" size="xs">
-                      {' '}
-                      (archived)
-                    </Text>
-                  )}
-                </Table.Td>
-                <Table.Td>{p.location ?? '—'}</Table.Td>
-                <Table.Td>{p.unit_count}</Table.Td>
-                <Table.Td>{p.occupied_count}</Table.Td>
-                <Table.Td>
-                  {p.is_active && (
-                    <ActionIcon variant="subtle" color="red" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
-                      <IconArchive size={18} />
-                    </ActionIcon>
-                  )}
-                </Table.Td>
-              </Table.Tr>
-            ))}
-            {data.length === 0 && (
+    <>
+      <PageHeader
+        title="Properties"
+        description="Buildings and their units. Open a property to manage its units, rents and water meters."
+        actions={
+          <>
+            <Switch label="Show archived" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
+            {newButton('filled')}
+          </>
+        }
+      />
+      <SectionCard flush>
+        {isLoading && <TableSkeleton cols={5} />}
+        {isError && (
+          <Alert color="red" variant="light" m="md">
+            Could not load properties.
+          </Alert>
+        )}
+        {data && data.length === 0 && (
+          <EmptyState
+            icon={<IconBuildingCommunity size={20} stroke={1.75} />}
+            title="No properties yet."
+            description="Add your first building, then add its units with their rent and water meter."
+            action={newButton('default')}
+          />
+        )}
+        {data && data.length > 0 && (
+          <DataTable minWidth={560}>
+            <Table.Thead>
               <Table.Tr>
-                <Table.Td colSpan={5}>
-                  <Text c="dimmed">No properties yet.</Text>
-                </Table.Td>
+                <Table.Th>Name</Table.Th>
+                <Table.Th>Location</Table.Th>
+                <NumTh>Units</NumTh>
+                <NumTh>Occupied</NumTh>
+                <Table.Th w={56}>
+                  <VisuallyHidden>Actions</VisuallyHidden>
+                </Table.Th>
               </Table.Tr>
-            )}
-          </Table.Tbody>
-        </Table>
-      )}
+            </Table.Thead>
+            <Table.Tbody>
+              {data.map((p) => (
+                <Table.Tr key={p.id}>
+                  <Table.Td>
+                    <RowKey to={`/properties/${p.id}`}>{p.name}</RowKey>
+                    {!p.is_active && (
+                      <>
+                        {' '}
+                        <StatusBadge status="archived" />
+                      </>
+                    )}
+                  </Table.Td>
+                  <Table.Td c={p.location ? undefined : 'dimmed'}>{p.location ?? '—'}</Table.Td>
+                  <NumTd>{p.unit_count}</NumTd>
+                  <NumTd>{p.occupied_count}</NumTd>
+                  <Table.Td ta="right">
+                    {p.is_active && (
+                      <Tooltip label="Archive">
+                        <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
+                          <IconArchive size={18} stroke={1.75} />
+                        </ActionIcon>
+                      </Tooltip>
+                    )}
+                  </Table.Td>
+                </Table.Tr>
+              ))}
+            </Table.Tbody>
+          </DataTable>
+        )}
+      </SectionCard>
       <NewPropertyModal opened={creating} onClose={() => setCreating(false)} />
-    </Stack>
+    </>
   )
 }

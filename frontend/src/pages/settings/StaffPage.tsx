@@ -1,13 +1,14 @@
-import { ActionIcon, Badge, Button, Group, Loader, Modal, Select, Stack, Table, Text, TextInput, Title } from '@mantine/core'
+import { ActionIcon, Button, Group, Modal, Select, Stack, Table, Text, TextInput, Tooltip, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
-import { IconUserOff } from '@tabler/icons-react'
+import { IconMailPlus, IconUserOff } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
 import type { StaffInvitation, StaffMember } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { notifyError, notifyOk, ROLE_LABELS } from '../../lib'
+import { DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton } from '../../ui'
 
 function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const qc = useQueryClient()
@@ -32,8 +33,8 @@ function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void
   return (
     <Modal opened={opened} onClose={onClose} title="Invite staff member">
       <form onSubmit={form.onSubmit((v) => invite.mutate(v))}>
-        <Stack>
-          <TextInput label="Full name" required {...form.getInputProps('full_name')} />
+        <Stack gap="md">
+          <TextInput label="Full name" required data-autofocus {...form.getInputProps('full_name')} />
           <TextInput label="Email" required {...form.getInputProps('email')} />
           <Select
             label="Role"
@@ -41,9 +42,14 @@ function InviteModal({ opened, onClose }: { opened: boolean; onClose: () => void
             data={[{ value: 'company_staff', label: 'Staff' }, { value: 'company_admin', label: 'Admin' }]}
             {...form.getInputProps('role')}
           />
-          <Button type="submit" loading={invite.isPending}>
-            Send invitation
-          </Button>
+          <Group justify="flex-end" gap="sm" mt="xs">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={invite.isPending}>
+              Send invitation
+            </Button>
+          </Group>
         </Stack>
       </form>
     </Modal>
@@ -77,75 +83,93 @@ export function StaffPage() {
     })
 
   return (
-    <Stack>
-      <Group justify="space-between">
-        <Title order={2}>Staff</Title>
-        {isAdmin && <Button onClick={() => setInviting(true)}>Invite staff</Button>}
-      </Group>
-      {isLoading && <Loader />}
-      {data && (
-        <>
-          <Table>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Email</Table.Th>
-                <Table.Th>Role</Table.Th>
-                <Table.Th>Status</Table.Th>
-                <Table.Th />
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.members.map((m) => (
-                <Table.Tr key={m.membership_id}>
-                  <Table.Td>{m.full_name}</Table.Td>
-                  <Table.Td>{m.email}</Table.Td>
-                  <Table.Td>{ROLE_LABELS[m.role] ?? m.role}</Table.Td>
-                  <Table.Td>
-                    <Badge color={m.is_active ? 'teal' : 'gray'}>{m.is_active ? 'Active' : 'Inactive'}</Badge>
-                  </Table.Td>
-                  <Table.Td>
-                    {isAdmin && m.is_active && (
-                      <ActionIcon variant="subtle" color="red" aria-label={`Deactivate ${m.full_name}`} onClick={() => confirmDeactivate(m)}>
-                        <IconUserOff size={18} />
-                      </ActionIcon>
-                    )}
-                  </Table.Td>
-                </Table.Tr>
-              ))}
-            </Table.Tbody>
-          </Table>
-          <Title order={4}>Pending invitations</Title>
-          <Table>
-            <Table.Thead>
-              <Table.Tr>
-                <Table.Th>Name</Table.Th>
-                <Table.Th>Email</Table.Th>
-                <Table.Th>Role</Table.Th>
-                <Table.Th>Expires</Table.Th>
-              </Table.Tr>
-            </Table.Thead>
-            <Table.Tbody>
-              {data.invitations.map((i) => (
-                <Table.Tr key={i.invitation_id}>
-                  <Table.Td>{i.full_name ?? '—'}</Table.Td>
-                  <Table.Td>{i.email}</Table.Td>
-                  <Table.Td>{ROLE_LABELS[i.role] ?? i.role}</Table.Td>
-                  <Table.Td>{new Date(i.expires_at).toLocaleDateString()}</Table.Td>
-                </Table.Tr>
-              ))}
-              {data.invitations.length === 0 && (
+    <>
+      <PageHeader
+        title="Staff"
+        description="People who can sign in to this company's back office."
+        actions={
+          isAdmin && (
+            <Button leftSection={<IconMailPlus size={16} stroke={2} />} onClick={() => setInviting(true)}>
+              Invite staff
+            </Button>
+          )
+        }
+      />
+      <Stack gap="lg">
+        <SectionCard flush title="Members">
+          {isLoading && <TableSkeleton cols={5} />}
+          {data && (
+            <DataTable minWidth={620}>
+              <Table.Thead>
                 <Table.Tr>
-                  <Table.Td colSpan={4}>
-                    <Text c="dimmed">No pending invitations.</Text>
-                  </Table.Td>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>Email</Table.Th>
+                  <Table.Th>Role</Table.Th>
+                  <Table.Th>Status</Table.Th>
+                  <Table.Th w={56}>
+                    <VisuallyHidden>Actions</VisuallyHidden>
+                  </Table.Th>
                 </Table.Tr>
-              )}
-            </Table.Tbody>
-          </Table>
-        </>
-      )}
+              </Table.Thead>
+              <Table.Tbody>
+                {data.members.map((m) => (
+                  <Table.Tr key={m.membership_id}>
+                    <Table.Td>
+                      <RowKey>{m.full_name}</RowKey>
+                    </Table.Td>
+                    <Table.Td>{m.email}</Table.Td>
+                    <Table.Td>{ROLE_LABELS[m.role] ?? m.role}</Table.Td>
+                    <Table.Td>
+                      <StatusBadge status={m.is_active ? 'active' : 'inactive'} />
+                    </Table.Td>
+                    <Table.Td ta="right">
+                      {isAdmin && m.is_active && (
+                        <Tooltip label="Deactivate">
+                          <ActionIcon aria-label={`Deactivate ${m.full_name}`} onClick={() => confirmDeactivate(m)}>
+                            <IconUserOff size={18} stroke={1.75} />
+                          </ActionIcon>
+                        </Tooltip>
+                      )}
+                    </Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </DataTable>
+          )}
+        </SectionCard>
+        <SectionCard flush title="Pending invitations">
+          {isLoading && <TableSkeleton cols={4} rows={2} />}
+          {data && data.invitations.length === 0 && (
+            <EmptyState
+              title="No pending invitations."
+              description={isAdmin ? 'Invite a colleague and they will get an email link to join this company.' : undefined}
+            />
+          )}
+          {data && data.invitations.length > 0 && (
+            <DataTable minWidth={560}>
+              <Table.Thead>
+                <Table.Tr>
+                  <Table.Th>Name</Table.Th>
+                  <Table.Th>Email</Table.Th>
+                  <Table.Th>Role</Table.Th>
+                  <Table.Th>Expires</Table.Th>
+                </Table.Tr>
+              </Table.Thead>
+              <Table.Tbody>
+                {data.invitations.map((i) => (
+                  <Table.Tr key={i.invitation_id}>
+                    <Table.Td c={i.full_name ? undefined : 'dimmed'}>{i.full_name ? <RowKey>{i.full_name}</RowKey> : '—'}</Table.Td>
+                    <Table.Td>{i.email}</Table.Td>
+                    <Table.Td>{ROLE_LABELS[i.role] ?? i.role}</Table.Td>
+                    <Table.Td style={{ fontVariantNumeric: 'tabular-nums' }}>{new Date(i.expires_at).toLocaleDateString()}</Table.Td>
+                  </Table.Tr>
+                ))}
+              </Table.Tbody>
+            </DataTable>
+          )}
+        </SectionCard>
+      </Stack>
       <InviteModal opened={inviting} onClose={() => setInviting(false)} />
-    </Stack>
+    </>
   )
 }

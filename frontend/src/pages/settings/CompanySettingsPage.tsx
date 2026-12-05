@@ -1,4 +1,4 @@
-import { Button, FileButton, Group, Image, Loader, NumberInput, SegmentedControl, Stack, Text, TextInput, Title, Input } from '@mantine/core'
+import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -7,6 +7,7 @@ import type { Company } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
 import { toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
+import { PageHeader, SectionCard } from '../../ui'
 
 const dayCheck = (v: number | string) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 28 ? null : 'Must be between 1 and 28'
@@ -28,11 +29,13 @@ function Logo({ version, canEdit }: { version: number; canEdit: boolean }) {
     onError: notifyError,
   })
   return (
-    <Group>
+    <Group gap="lg">
       {ok ? (
-        <Image src={`/api/company/logo?v=${version}`} alt="Company logo" h={64} w="auto" onError={() => setOk(false)} />
+        <Image src={`/api/company/logo?v=${version}`} alt="Company logo" h={64} w="auto" fit="contain" onError={() => setOk(false)} />
       ) : (
-        <Text c="dimmed" size="sm">No logo uploaded</Text>
+        <Text c="dimmed" size="sm" px="md" py="lg" style={{ border: '1px dashed var(--mantine-color-default-border)', borderRadius: 4 }}>
+          No logo uploaded
+        </Text>
       )}
       {canEdit && (
         <FileButton accept="image/png,image/jpeg" onChange={(f) => f && upload.mutate(f)}>
@@ -96,48 +99,81 @@ export function CompanySettingsPage() {
     onError: notifyError,
   })
 
-  if (isLoading || !data) return <Loader />
+  const header = (
+    <PageHeader title="Company settings" description="Your details as they print on invoices and the tenant portal, and the rules for each month's billing." />
+  )
+  if (isLoading || !data)
+    return (
+      <>
+        {header}
+        <Skeleton height={320} radius="md" maw={760} />
+      </>
+    )
   const ro = !canEdit
   return (
-    <Stack maw={640}>
-      <Title order={2}>Company settings</Title>
-      {ro && <Text c="dimmed" size="sm">Only company admins can change these settings.</Text>}
-      <Logo version={logoVersion.data ?? 0} canEdit={canEdit} />
-      <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
-        <Stack>
-          <TextInput label="Company name" disabled={ro} {...form.getInputProps('name')} />
-          <Group grow>
-            <TextInput label="Email" disabled={ro} {...form.getInputProps('email')} />
-            <TextInput label="Phone" disabled={ro} {...form.getInputProps('phone')} />
-          </Group>
-          <Group grow>
-            <TextInput label="P.O. Box" disabled={ro} {...form.getInputProps('po_box')} />
-            <TextInput label="Address" disabled={ro} {...form.getInputProps('address')} />
-          </Group>
-          <Group grow>
-            <TextInput label="Paybill" disabled={ro} {...form.getInputProps('paybill')} />
-            <TextInput label="Token paybill" disabled={ro} {...form.getInputProps('token_paybill')} />
-          </Group>
-          <TextInput label="Water rate (KSh per unit)" inputMode="decimal" disabled={ro} {...form.getInputProps('water_rate')} />
-          <Group grow align="flex-start">
-            <NumberInput label="Billing day" min={1} max={28} clampBehavior="none" allowDecimal={false} disabled={ro} {...form.getInputProps('billing_day')} />
-            <NumberInput label="Due day" min={1} max={28} clampBehavior="none" allowDecimal={false} disabled={ro} {...form.getInputProps('due_day')} />
-          </Group>
-          <Input.Wrapper label="Move-in charge">
-            <SegmentedControl
-              fullWidth
-              disabled={ro}
-              data={[{ value: 'prorated', label: 'Pro-rated' }, { value: 'full', label: 'Full month' }]}
-              {...form.getInputProps('move_in_charge_mode')}
-            />
-          </Input.Wrapper>
-          {canEdit && (
-            <Button type="submit" loading={save.isPending}>
-              Save
-            </Button>
-          )}
-        </Stack>
-      </form>
-    </Stack>
+    <>
+      {header}
+      <Stack maw={760} gap="lg">
+        {ro && (
+          <Alert color="gray" variant="light">
+            Only company admins can change these settings.
+          </Alert>
+        )}
+        <SectionCard title="Logo" description="Printed on invoices and shown in the tenant portal. PNG or JPEG.">
+          <Logo version={logoVersion.data ?? 0} canEdit={canEdit} />
+        </SectionCard>
+        <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+          <Stack gap="lg">
+            <SectionCard title="Contact details">
+              <Stack gap="md">
+                <TextInput label="Company name" disabled={ro} {...form.getInputProps('name')} />
+                <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                  <TextInput label="Email" disabled={ro} {...form.getInputProps('email')} />
+                  <TextInput label="Phone" disabled={ro} {...form.getInputProps('phone')} />
+                  <TextInput label="P.O. Box" disabled={ro} {...form.getInputProps('po_box')} />
+                  <TextInput label="Address" disabled={ro} {...form.getInputProps('address')} />
+                </SimpleGrid>
+              </Stack>
+            </SectionCard>
+            <SectionCard title="M-Pesa" description="PayBill numbers tenants pay into.">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                <TextInput label="Paybill" disabled={ro} {...form.getInputProps('paybill')} />
+                <TextInput label="Token paybill" disabled={ro} {...form.getInputProps('token_paybill')} />
+              </SimpleGrid>
+            </SectionCard>
+            <SectionCard title="Billing">
+              <Stack gap="md">
+                <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+                  <TextInput
+                    label="Water rate (KSh per unit)"
+                    inputMode="decimal"
+                    disabled={ro}
+                    styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+                    {...form.getInputProps('water_rate')}
+                  />
+                  <NumberInput label="Billing day" min={1} max={28} clampBehavior="none" allowDecimal={false} disabled={ro} {...form.getInputProps('billing_day')} />
+                  <NumberInput label="Due day" min={1} max={28} clampBehavior="none" allowDecimal={false} disabled={ro} {...form.getInputProps('due_day')} />
+                </SimpleGrid>
+                <Input.Wrapper label="Move-in charge">
+                  <SegmentedControl
+                    fullWidth
+                    disabled={ro}
+                    data={[{ value: 'prorated', label: 'Pro-rated' }, { value: 'full', label: 'Full month' }]}
+                    {...form.getInputProps('move_in_charge_mode')}
+                  />
+                </Input.Wrapper>
+              </Stack>
+            </SectionCard>
+            {canEdit && (
+              <Group justify="flex-end">
+                <Button type="submit" loading={save.isPending}>
+                  Save
+                </Button>
+              </Group>
+            )}
+          </Stack>
+        </form>
+      </Stack>
+    </>
   )
 }

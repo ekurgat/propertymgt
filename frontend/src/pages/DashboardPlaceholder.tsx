@@ -1,10 +1,16 @@
-import { Text, Title } from '@mantine/core'
+import { IconLayoutDashboard } from '@tabler/icons-react'
+import { EmptyState, PageHeader, SectionCard } from '../ui'
 
 export function DashboardPlaceholder() {
   return (
     <>
-      <Title order={2}>Dashboard</Title>
-      <Text c="dimmed">Dashboard — coming in a later release</Text>
+      <PageHeader title="Dashboard" />
+      <SectionCard>
+        <EmptyState
+          icon={<IconLayoutDashboard size={20} stroke={1.75} />}
+          title="Dashboard — coming in a later release"
+        />
+      </SectionCard>
     </>
   )
 }

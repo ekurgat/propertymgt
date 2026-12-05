@@ -6,6 +6,7 @@ import { render } from '@testing-library/react'
 import type { ReactElement } from 'react'
 import { MemoryRouter } from 'react-router-dom'
 import type { MeOut, MembershipRole } from '../api/types'
+import { cssVariablesResolver, theme } from '../theme'
 
 export function makeMe(role: MembershipRole = 'company_admin', admin = false): MeOut {
   return {
@@ -18,7 +19,7 @@ export function makeMe(role: MembershipRole = 'company_admin', admin = false): M
 export function renderPage(ui: ReactElement, path = '/') {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false }, mutations: { retry: false } } })
   return render(
-    <MantineProvider>
+    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver}>
       <Notifications />
       <ModalsProvider>
         <QueryClientProvider client={client}>
