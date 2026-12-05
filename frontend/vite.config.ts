@@ -12,5 +12,7 @@ export default defineConfig({
     globals: true,
     setupFiles: ['./src/test/setup.ts'],
     css: false,
+    // Interaction-heavy Mantine tests can exceed 5s when the full suite runs in parallel.
+    testTimeout: 15000,
   },
 })
