@@ -128,7 +128,6 @@ export function DashboardPage() {
       </>
     )
 
-  const collectedPct = percent(toCents(d.collected_this_month), toCents(d.billed_this_month))
   const occupancyPct = percent(d.occupancy.occupied, d.occupancy.total)
   const arrears = toCents(d.arrears_total)
   return (
@@ -139,7 +138,8 @@ export function DashboardPage() {
           <StatCard
             label="Collected this month"
             value={<Money value={d.collected_this_month} />}
-            hint={collectedPct === null ? 'Matched payments received this month' : `${collectedPct}% of this month's billing`}
+            // Not a collection rate: payments include deposits and earlier balances, billed is new charges only
+            hint="Payments received this month, including deposits and earlier balances"
           />
           <StatCard
             label="Billed this month"
@@ -191,6 +191,9 @@ export function DashboardPage() {
         </SimpleGrid>
         <SectionCard title="Collections" description="Billed against collected, last 6 months.">
           <CollectionsChart months={d.collections_by_month} />
+          <Text size="xs" c="dimmed" mt="xs">
+            Collected counts every payment received in the month, including deposits and arrears; billed counts new charges.
+          </Text>
         </SectionCard>
         <SectionCard
           flush

@@ -9,7 +9,7 @@ number. Batch callers (billing runs) call `lock_tenancies(db, ids)` once up fron
 """
 
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
@@ -234,6 +234,19 @@ def create_invoice(
     return inv
 
 
+# A monthly invoice is never due sooner than this after it is issued. Its normal due date
+# comes from the period (company due_day), but a run issued late (e.g. a backdated period)
+# would otherwise be overdue on the day the tenant receives it.
+ISSUE_GRACE = timedelta(days=7)
+
+
+def monthly_due_on(period_due: date | None, billed_on: date) -> date:
+    """Due date of a monthly invoice issued on `billed_on`: the period's due date, or
+    `billed_on` + ISSUE_GRACE when that is later."""
+    grace = billed_on + ISSUE_GRACE
+    return grace if period_due is None or period_due < grace else period_due
+
+
 def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -> Invoice:
     """Issue a draft invoice (spec §8 "Issuing an invoice").
 
@@ -242,7 +255,8 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
     2. balance_bf = tenancy balance *before* posting this invoice;
     3. assign the next invoice number;
     4. post one `charge` ledger entry per line (category = line category, invoice_id set);
-    5. status 'open' (billed_on defaults to today), previous 'open' invoice(s) → 'closed' with
+    5. status 'open' (billed_on defaults to today; a monthly invoice's due_on becomes at least
+       billed_on + ISSUE_GRACE, see `monthly_due_on`), previous 'open' invoice(s) → 'closed' with
        `closed_by_invoice_id` = this invoice (void re-opens them) and `amount_paid_at_close`
        = their matched payments (closed figures never change, even after a reversal);
     6. audit `invoice.issued` (data includes `closed_invoice_ids`).
@@ -257,6 +271,8 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
     invoice.number = allocate_invoice_number(db)
     if invoice.billed_on is None:
         invoice.billed_on = clock.today()
+    if invoice.kind == "monthly":
+        invoice.due_on = monthly_due_on(invoice.due_on, invoice.billed_on)
     lines = db.scalars(
         select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
     ).all()

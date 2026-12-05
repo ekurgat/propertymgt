@@ -1,4 +1,4 @@
-import { screen, waitFor } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -71,5 +71,29 @@ describe('TenantDetailPage', () => {
     view({ ...tenant, has_portal_account: true })
     expect(await screen.findByRole('heading', { name: 'Mr Steve Otieno' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Invite to portal' })).not.toBeInTheDocument()
+  })
+  it('records a payment for the shown tenancy from the header', async () => {
+    const user = userEvent.setup()
+    const owing = { ...tenant, tenancies: [{ ...tenant.tenancies[0], balance: '4200.00' }] }
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/tenants/42') return owing
+      if (path === '/payments') return { id: 60, amount: '4200.00', tenant_name: 'Steve Otieno' }
+      return []
+    })
+    renderPage(
+      <Routes>
+        <Route path="/tenants/:id" element={<TenantDetailPage />} />
+      </Routes>,
+      '/tenants/42',
+    )
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('textbox', { name: 'Tenant' })).toHaveValue('Steve Otieno · A1001')
+    expect(within(dialog).getByRole('textbox', { name: /amount/i })).toHaveValue('4200.00')
+    await user.type(within(dialog).getByRole('textbox', { name: /reference/i }), 'QKX55AAA')
+    await user.click(within(dialog).getByRole('button', { name: /record payment/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/payments', expect.objectContaining({ method: 'POST', json: expect.objectContaining({ tenancy_id: 7, amount: '4200.00' }) })),
+    )
   })
 })

@@ -275,12 +275,17 @@ class Seeder:
 
     def run(self) -> None:
         periods = [add_months(self.current, n) for n in (-3, -2, -1)]
+        # Logins go to .env as soon as each user exists, so a later failure keeps them.
         admin_email, admin_pw = self.company()
-        print(f"company '{self.name}' created and approved")
+        set_env_values({"DEMO_ADMIN_EMAIL": admin_email, "DEMO_ADMIN_PASSWORD": admin_pw})
+        print(f"company '{self.name}' created and approved (DEMO_ADMIN_* in backend/.env)")
         self.properties()
         print(f"{len(PROPERTIES)} properties, {len(self.units)} units")
         self.enrol(add_months(self.current, -4))
         print(f"{len(TENANTS)} tenants enrolled, move-in invoices paid")
+        tenant_email, tenant_pw = self.portal_user()
+        set_env_values({"DEMO_TENANT_EMAIL": tenant_email, "DEMO_TENANT_PASSWORD": tenant_pw})
+        print(f"portal login for {PORTAL_TENANT} (DEMO_TENANT_* in backend/.env)")
         statement: list = []
         for n, period in enumerate(periods):
             self.issued_run(n, period, statement)
@@ -293,11 +298,6 @@ class Seeder:
                          self.active_labels(2))
         self.staff.post("/billing-runs", {"period": self.current.isoformat()}, expect=201)
         print(f"draft run {self.current:%B %Y} generated")
-        tenant_email, tenant_pw = self.portal_user()
-        print(f"portal login for {PORTAL_TENANT}")
-        set_env_values({"DEMO_ADMIN_EMAIL": admin_email, "DEMO_ADMIN_PASSWORD": admin_pw,
-                        "DEMO_TENANT_EMAIL": tenant_email, "DEMO_TENANT_PASSWORD": tenant_pw})
-        print("demo logins written to backend/.env (DEMO_ADMIN_* / DEMO_TENANT_*)")
 
 
 def main() -> int:

@@ -707,3 +707,32 @@ def test_refresh_skips_tenancy_billed_through_by_backdated_move_in(client, acme,
     r = client.post(f"/api/billing-runs/{dec['id']}/refresh").json()
     assert late["tenancy_id"] not in {i["tenancy_id"] for i in r["invoices"]}
     assert r["status"] == "issued"  # nothing added
+
+
+def _issue_run(client, period):
+    r = client.post("/api/billing-runs", json={"period": period})
+    assert r.status_code == 201, r.text
+    run = r.json()
+    assert client.post(f"/api/billing-runs/{run['id']}/issue").status_code == 200
+    return client.get(f"/api/invoices/{run['invoices'][0]['id']}").json()
+
+
+def test_late_issued_backdated_run_gets_seven_days_grace(client, acme, sender):
+    """A September run issued on 1 Oct would be due 6 Sep (overdue on arrival): due = billed
+    + 7 days instead."""
+    _enrol(client, acme["units"][0], start_date="2026-08-01")
+    inv = _issue_run(client, "2026-09-01")
+    assert (inv["billed_on"], inv["due_on"]) == ("2026-10-01", "2026-10-08")
+
+
+def test_on_time_run_keeps_the_period_due_date(client, acme, sender):
+    _enrol(client, acme["units"][0], start_date="2026-10-01")
+    CLOCK["today"] = date(2026, 10, 20)
+    inv = _issue_run(client, "2026-11-01")
+    assert (inv["billed_on"], inv["due_on"]) == ("2026-10-20", "2026-11-06")
+
+
+def test_monthly_due_on_rule():
+    assert service.monthly_due_on(date(2026, 9, 6), date(2026, 10, 1)) == date(2026, 10, 8)
+    assert service.monthly_due_on(date(2026, 11, 6), date(2026, 10, 30)) == date(2026, 11, 6)
+    assert service.monthly_due_on(date(2026, 11, 6), date(2026, 10, 31)) == date(2026, 11, 7)
