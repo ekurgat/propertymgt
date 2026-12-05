@@ -1,3 +1,4 @@
+import json
 import logging
 import smtplib
 from dataclasses import dataclass, field
@@ -35,6 +36,23 @@ class ConsoleEmailSender:
             flush=True,
         )
         self.sent.append(SentEmail(to, subject, body))
+        _dev_outbox(to, subject, body)
+
+
+DEV_OUTBOX = "dev_outbox.jsonl"
+
+
+def _dev_outbox(to: str, subject: str, body: str) -> None:
+    """Dev only: append the email to storage/dev_outbox.jsonl so local scripts
+    (scripts/smoke_e2e.py, scripts/seed_demo.py) can follow invitation links. Never in
+    test or prod."""
+    s = get_settings()
+    if s.env != "dev":
+        return
+    path = s.storage_dir / DEV_OUTBOX
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("a", encoding="utf-8") as f:
+        f.write(json.dumps({"to": to, "subject": subject, "body": body}) + "\n")
 
 
 class SmtpEmailSender:
