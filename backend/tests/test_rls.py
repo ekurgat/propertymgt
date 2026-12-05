@@ -488,6 +488,14 @@ def test_tenant_sees_readings_only_within_their_tenancies(
     assert ids == {a2["meter_reading"]}
 
 
+def test_unit_reading_floor_is_scoped_to_current_company(app_engine_t, two_tenants):
+    a, b = two_tenants["a"], two_tenants["b"]
+    q = text("select unit_reading_floor(:u, '2026-12-31')")
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        assert db.execute(q, {"u": b["unit"]}).scalar() is None
+        assert str(db.execute(q, {"u": a["unit"]}).scalar()) == "2026-11-01"
+
+
 @pytest.mark.parametrize(
     "sql",
     [

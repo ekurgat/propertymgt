@@ -250,10 +250,13 @@ CREATE INDEX ix_daraja_callbacks_company_id ON daraja_callbacks (company_id);
 
 -- Date of the latest reading of a unit on or before a date (a tenancy's opening reading).
 -- SECURITY DEFINER because the meter_readings policy uses it and cannot query meter_readings
--- through its own policy (recursion); it reveals only a date for a unit id.
+-- through its own policy (recursion); it reveals only a date, and only for the current company.
 CREATE FUNCTION unit_reading_floor(p_unit_id bigint, p_on date) RETURNS date
-LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
-$$ SELECT max(reading_date) FROM meter_readings WHERE unit_id = p_unit_id AND reading_date <= p_on $$;
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public, pg_temp AS
+$$
+    SELECT max(reading_date) FROM meter_readings
+    WHERE unit_id = p_unit_id AND reading_date <= p_on AND company_id = app_company_id()
+$$;
 REVOKE ALL ON FUNCTION unit_reading_floor(bigint, date) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION unit_reading_floor(bigint, date) TO tenms_app;
 """
@@ -314,8 +317,8 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
-    op.execute("DROP FUNCTION IF EXISTS unit_reading_floor(bigint, date)")
     op.execute("DROP TABLE IF EXISTS " + ", ".join(reversed(TABLES)) + " CASCADE")
+    op.execute("DROP FUNCTION IF EXISTS unit_reading_floor(bigint, date)")
     op.execute("ALTER TABLE units DROP CONSTRAINT IF EXISTS uq_units_id_company")
     op.execute(
         "ALTER TABLE companies DROP COLUMN invoice_number_format, "
