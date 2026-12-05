@@ -37,6 +37,7 @@ class Invoice(IdMixin, CreatedMixin, Base):
     __tablename__ = "invoices"
     __table_args__ = (
         UniqueConstraint("id", "company_id"),
+        UniqueConstraint("id", "tenancy_id", "company_id"),
         UniqueConstraint("company_id", "number"),
         ForeignKeyConstraint(
             ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
@@ -84,8 +85,14 @@ class LedgerEntry(IdMixin, CreatedMixin, Base):
         ForeignKeyConstraint(
             ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
         ),
-        ForeignKeyConstraint(["invoice_id", "company_id"], ["invoices.id", "invoices.company_id"]),
-        ForeignKeyConstraint(["payment_id", "company_id"], ["payments.id", "payments.company_id"]),
+        ForeignKeyConstraint(
+            ["invoice_id", "tenancy_id", "company_id"],
+            ["invoices.id", "invoices.tenancy_id", "invoices.company_id"],
+        ),
+        ForeignKeyConstraint(
+            ["payment_id", "tenancy_id", "company_id"],
+            ["payments.id", "payments.tenancy_id", "payments.company_id"],
+        ),
     )
 
     company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))

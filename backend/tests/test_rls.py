@@ -185,6 +185,9 @@ def test_every_company_scoped_table_has_rls(owner_engine):
         )
         tables.add("companies")
         assert set(SCOPED_TABLES) | {"properties"} <= tables
+        # ...and every company-scoped table is covered by the per-table isolation test
+        # (companies and properties have their own tests above).
+        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES)
         for t in sorted(tables):
             rls = c.execute(
                 text("select relrowsecurity from pg_class where oid = to_regclass(:t)"),
@@ -256,11 +259,12 @@ def two_tenants(owner_engine):
     return ids
 
 
-SCOPED_TABLES = [
-    "memberships", "invitations", "audit_log", "units", "tenants", "tenancies",
-    "tenancy_charges", "meter_readings", "billing_runs", "invoices", "invoice_lines",
-    "statement_imports", "payments", "ledger_entries", "daraja_configs", "daraja_callbacks",
+OPERATIONS_TABLES = [
+    "tenants", "tenancies", "tenancy_charges", "meter_readings", "billing_runs", "invoices",
+    "invoice_lines", "statement_imports", "payments", "ledger_entries", "daraja_configs",
+    "daraja_callbacks",
 ]  # fmt: skip
+SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -450,21 +454,107 @@ def test_tenant_context_sees_no_staff_only_rows(app_engine_t, two_tenants_one_co
         assert db.execute(text(f"select count(*) from {table}")).scalar() == 0
 
 
-def test_tenant_sees_readings_of_units_they_had_a_tenancy_on(
+def test_tenant_sees_readings_only_within_their_tenancies(
     app_engine_t, owner_engine, two_tenants_one_company
 ):
+    """Readings are visible from the tenancy's opening reading (latest on or before start)
+    through end_date, also for a past tenancy; not before or after."""
     w = two_tenants_one_company
+    cid, a1, a2 = w["company"], w["a1"], w["a2"]
     with owner_engine.begin() as c:
-        # A1 used to rent the unit A2 occupies now.
+        # A1 used to rent the unit A2 occupies now (since 2026-11-01).
         c.execute(
             text("insert into tenancies (company_id, tenant_id, unit_id, start_date, end_date, "
-                 "monthly_rent, account_number, status) values (:c, :t, :u, '2025-01-01', "
+                 "monthly_rent, account_number, status) values (:c, :t, :u, '2025-01-10', "
                  "'2025-06-30', 100, 'OLD-A1', 'ended')"),
-            {"c": w["company"], "t": w["a1"]["tenant"], "u": w["a2"]["unit"]},
+            {"c": cid, "t": a1["tenant"], "u": a2["unit"]},
         )
-    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        r = {
+            d: _ins(
+                c,
+                "insert into meter_readings (company_id, unit_id, reading_date, value) "
+                "values (:c, :u, :d, 1)",
+                c=cid, u=a2["unit"], d=d,
+            )
+            for d in ("2024-11-01", "2024-12-31", "2025-03-01", "2025-07-15")
+        }
+    with _db(app_engine_t, company_id=cid, user_id=None, tenant_id=a1["tenant"]) as db:
         ids = set(db.execute(text("select id from meter_readings")).scalars())
-    assert ids == {w["a1"]["meter_reading"], w["a2"]["meter_reading"]}
+    # opening reading (2024-12-31) and in-tenancy reading; not older, not after move-out
+    assert ids == {a1["meter_reading"], r["2024-12-31"], r["2025-03-01"]}
+    with _db(app_engine_t, company_id=cid, user_id=None, tenant_id=a2["tenant"]) as db:
+        ids = set(db.execute(text("select id from meter_readings")).scalars())
+    # A2 moved in 2026-11-01 (opening reading that day): none of A1's era readings
+    assert ids == {a2["meter_reading"]}
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        (
+            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+            "category, amount) values (:c, :other, '2026-12-01', 'adjustment', 'other', -1)"
+        ),
+        (
+            "insert into payments (company_id, tenancy_id, amount, paid_at, method, source, "
+            "status) values (:c, :other, 1, now(), 'cash', 'manual', 'matched')"
+        ),
+    ],
+    ids=["ledger_entries", "payments"],
+)
+def test_tenant_context_cannot_insert_for_other_tenant(
+    app_engine_t, two_tenants_one_company, sql
+):
+    w = two_tenants_one_company
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(text(sql), {"c": w["company"], "other": w["a2"]["tenancy"]})
+        assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+
+
+@pytest.mark.parametrize(
+    "sql",
+    [
+        (
+            "insert into payments (company_id, tenancy_id, invoice_id, amount, paid_at, method, "
+            "source, status) values (:c, :t1, :i2, 1, now(), 'cash', 'manual', 'matched')"
+        ),
+        (
+            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+            "category, amount, invoice_id) values (:c, :t1, '2026-12-01', 'charge', 'rent', 1, "
+            ":i2)"
+        ),
+        (
+            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+            "category, amount, payment_id) values (:c, :t1, '2026-12-01', 'payment', "
+            "'payment', -1, :p2)"
+        ),
+    ],
+    ids=["payment_invoice", "ledger_invoice", "ledger_payment"],
+)
+def test_links_must_belong_to_same_tenancy(app_engine_t, two_tenants_one_company, sql):
+    w = two_tenants_one_company
+    with _db(app_engine_t, company_id=w["company"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(
+                text(sql),
+                {"c": w["company"], "t1": w["a1"]["tenancy"], "i2": w["a2"]["invoice"],
+                 "p2": w["a2"]["payment"]},
+            )
+        assert isinstance(ei.value.orig, psycopg.errors.ForeignKeyViolation)
+
+
+def test_account_number_unique_ignoring_case(app_engine_t, two_tenants):
+    a = two_tenants["a"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(
+                text("insert into tenancies (company_id, tenant_id, unit_id, start_date, "
+                     "monthly_rent, account_number, status) values (:c, :t, :u, '2026-11-01', "
+                     "1, 'acc-a', 'ended')"),
+                {"c": a["company"], "t": a["tenant"], "u": a["unit"]},
+            )
+        assert isinstance(ei.value.orig, psycopg.errors.UniqueViolation)
 
 
 def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants):
@@ -476,8 +566,8 @@ def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants)
 
 @pytest.mark.parametrize(
     ("table", "allowed"),
-    [("tenancy_charges", True), ("invoice_lines", True), ("invoices", False),
-     ("payments", False), ("ledger_entries", False), ("tenancies", False)],
+    [("tenancy_charges", True), ("invoice_lines", True)]
+    + [(t, False) for t in OPERATIONS_TABLES if t not in ("tenancy_charges", "invoice_lines")],
 )
 def test_delete_granted_only_on_draft_editable_tables(app_engine_t, two_tenants, table, allowed):
     a = two_tenants["a"]

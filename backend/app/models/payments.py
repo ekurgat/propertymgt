@@ -34,10 +34,15 @@ class Payment(IdMixin, CreatedMixin, Base):
     __tablename__ = "payments"
     __table_args__ = (
         UniqueConstraint("id", "company_id"),
+        UniqueConstraint("id", "tenancy_id", "company_id"),
         ForeignKeyConstraint(
             ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
         ),
         ForeignKeyConstraint(["invoice_id", "company_id"], ["invoices.id", "invoices.company_id"]),
+        ForeignKeyConstraint(
+            ["invoice_id", "tenancy_id", "company_id"],
+            ["invoices.id", "invoices.tenancy_id", "invoices.company_id"],
+        ),
         ForeignKeyConstraint(
             ["statement_import_id", "company_id"],
             ["statement_imports.id", "statement_imports.company_id"],

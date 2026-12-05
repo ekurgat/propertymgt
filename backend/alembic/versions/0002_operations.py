@@ -60,10 +60,11 @@ CREATE TABLE tenancies (
     status text NOT NULL DEFAULT 'active' CHECK (status IN ('active', 'ended')),
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_tenancies_id_company UNIQUE (id, company_id),
-    CONSTRAINT uq_tenancies_company_account UNIQUE (company_id, account_number),
     FOREIGN KEY (tenant_id, company_id) REFERENCES tenants (id, company_id),
     FOREIGN KEY (unit_id, company_id) REFERENCES units (id, company_id)
 );
+-- Case-insensitive: statement/Daraja matching compares account numbers ignoring case.
+CREATE UNIQUE INDEX uq_tenancies_company_account ON tenancies (company_id, upper(account_number));
 CREATE UNIQUE INDEX uq_tenancies_active_unit ON tenancies (unit_id) WHERE status = 'active';
 CREATE INDEX ix_tenancies_tenant_id ON tenancies (tenant_id);
 
@@ -122,6 +123,7 @@ CREATE TABLE invoices (
     issued_at timestamptz,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_invoices_id_company UNIQUE (id, company_id),
+    CONSTRAINT uq_invoices_id_tenancy_company UNIQUE (id, tenancy_id, company_id),
     CONSTRAINT uq_invoices_company_number UNIQUE (company_id, number),
     CONSTRAINT ck_invoices_issued_has_number CHECK (status = 'draft' OR number IS NOT NULL),
     FOREIGN KEY (tenancy_id, company_id) REFERENCES tenancies (id, company_id),
@@ -179,10 +181,14 @@ CREATE TABLE payments (
     statement_import_id bigint,
     created_at timestamptz NOT NULL DEFAULT now(),
     CONSTRAINT uq_payments_id_company UNIQUE (id, company_id),
+    CONSTRAINT uq_payments_id_tenancy_company UNIQUE (id, tenancy_id, company_id),
     CONSTRAINT ck_payments_matched_has_tenancy
         CHECK (status <> 'matched' OR tenancy_id IS NOT NULL),
     FOREIGN KEY (tenancy_id, company_id) REFERENCES tenancies (id, company_id),
     FOREIGN KEY (invoice_id, company_id) REFERENCES invoices (id, company_id),
+    -- the linked invoice must belong to the same tenancy (skipped while tenancy_id is null)
+    FOREIGN KEY (invoice_id, tenancy_id, company_id)
+        REFERENCES invoices (id, tenancy_id, company_id),
     FOREIGN KEY (statement_import_id, company_id) REFERENCES statement_imports (id, company_id)
 );
 CREATE UNIQUE INDEX uq_payments_company_reference ON payments (company_id, upper(reference))
@@ -206,8 +212,11 @@ CREATE TABLE ledger_entries (
     created_by bigint REFERENCES users(id),
     created_at timestamptz NOT NULL DEFAULT now(),
     FOREIGN KEY (tenancy_id, company_id) REFERENCES tenancies (id, company_id),
-    FOREIGN KEY (invoice_id, company_id) REFERENCES invoices (id, company_id),
-    FOREIGN KEY (payment_id, company_id) REFERENCES payments (id, company_id)
+    -- linked invoice/payment must belong to the entry's tenancy
+    FOREIGN KEY (invoice_id, tenancy_id, company_id)
+        REFERENCES invoices (id, tenancy_id, company_id),
+    FOREIGN KEY (payment_id, tenancy_id, company_id)
+        REFERENCES payments (id, tenancy_id, company_id)
 );
 CREATE INDEX ix_ledger_entries_tenancy_id ON ledger_entries (tenancy_id, entry_date);
 CREATE INDEX ix_ledger_entries_invoice_id ON ledger_entries (invoice_id);
@@ -238,6 +247,15 @@ CREATE TABLE daraja_callbacks (
     FOREIGN KEY (payment_id, company_id) REFERENCES payments (id, company_id)
 );
 CREATE INDEX ix_daraja_callbacks_company_id ON daraja_callbacks (company_id);
+
+-- Date of the latest reading of a unit on or before a date (a tenancy's opening reading).
+-- SECURITY DEFINER because the meter_readings policy uses it and cannot query meter_readings
+-- through its own policy (recursion); it reveals only a date for a unit id.
+CREATE FUNCTION unit_reading_floor(p_unit_id bigint, p_on date) RETURNS date
+LANGUAGE sql STABLE SECURITY DEFINER SET search_path = public AS
+$$ SELECT max(reading_date) FROM meter_readings WHERE unit_id = p_unit_id AND reading_date <= p_on $$;
+REVOKE ALL ON FUNCTION unit_reading_floor(bigint, date) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION unit_reading_floor(bigint, date) TO tenms_app;
 """
 
 # Row belongs to the portal tenant in app.tenant_id. Staff requests leave app.tenant_id empty,
@@ -257,9 +275,14 @@ TENANT_VISIBLE = {
     ),
     "payments": _OWN_TENANCY.format(col="payments.tenancy_id"),
     "ledger_entries": _OWN_TENANCY.format(col="ledger_entries.tenancy_id"),
+    # Readings of a unit within one of the tenant's tenancies on it: from the opening reading
+    # (latest on or before start_date) through end_date.
     "meter_readings": (
         "EXISTS (SELECT 1 FROM tenancies t WHERE t.unit_id = meter_readings.unit_id "
-        "AND t.tenant_id = app_tenant_id())"
+        "AND t.tenant_id = app_tenant_id() "
+        "AND meter_readings.reading_date >= "
+        "coalesce(unit_reading_floor(t.unit_id, t.start_date), t.start_date) "
+        "AND meter_readings.reading_date <= coalesce(t.end_date, 'infinity'::date))"
     ),
     # Staff-only tables: never visible in a portal (tenant) context.
     "billing_runs": "false",
@@ -291,6 +314,7 @@ def upgrade() -> None:
 
 
 def downgrade() -> None:
+    op.execute("DROP FUNCTION IF EXISTS unit_reading_floor(bigint, date)")
     op.execute("DROP TABLE IF EXISTS " + ", ".join(reversed(TABLES)) + " CASCADE")
     op.execute("ALTER TABLE units DROP CONSTRAINT IF EXISTS uq_units_id_company")
     op.execute(

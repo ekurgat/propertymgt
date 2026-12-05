@@ -35,7 +35,6 @@ class Tenancy(IdMixin, CreatedMixin, Base):
     __tablename__ = "tenancies"
     __table_args__ = (
         UniqueConstraint("id", "company_id"),
-        UniqueConstraint("company_id", "account_number"),
         ForeignKeyConstraint(["tenant_id", "company_id"], ["tenants.id", "tenants.company_id"]),
         ForeignKeyConstraint(["unit_id", "company_id"], ["units.id", "units.company_id"]),
     )
