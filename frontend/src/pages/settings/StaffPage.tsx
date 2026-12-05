@@ -1,4 +1,4 @@
-import { ActionIcon, Button, Group, Modal, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, Button, Group, Modal, Select, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
 import { IconMailPlus, IconUserOff } from '@tabler/icons-react'
@@ -62,7 +62,7 @@ export function StaffPage() {
   const qc = useQueryClient()
   const isAdmin = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
   const [inviting, setInviting] = useState(false)
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['staff'],
     queryFn: () => api<{ members: StaffMember[]; invitations: StaffInvitation[] }>('/staff'),
   })
@@ -125,6 +125,11 @@ export function StaffPage() {
         }
       />
       <Stack gap="lg">
+        {isError && (
+          <Alert color="red" variant="light">
+            Could not load the staff list. Refresh the page to try again.
+          </Alert>
+        )}
         <SectionCard flush title="Members">
           {isLoading && <TableSkeleton cols={5} />}
           {data && (
@@ -135,7 +140,7 @@ export function StaffPage() {
           {isLoading && <TableSkeleton cols={4} rows={2} />}
           {data && data.invitations.length === 0 && (
             <EmptyState
-              title="No pending invitations."
+              title="No pending invitations"
               description={isAdmin ? 'Invite a colleague and they will get an email link to join this company.' : undefined}
             />
           )}

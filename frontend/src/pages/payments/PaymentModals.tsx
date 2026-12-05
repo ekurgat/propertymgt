@@ -21,10 +21,25 @@ function payerLine(p: PaymentRow) {
   return [p.payer_name, p.payer_phone].filter(Boolean).join(' · ')
 }
 
-export function RecordPaymentModal({ onClose }: { onClose: () => void }) {
+export interface RecordPaymentFor {
+  tenancyId: number
+  /** Shown in place of the tenant search: "Wanjiru Kamau · A1001". */
+  label: string
+  /** Prefilled amount, e.g. the invoice's balance due. */
+  amount?: string
+}
+
+/** Record a payment. With `tenancy` (from an invoice or tenant page) the tenant is fixed. */
+export function RecordPaymentModal({ onClose, tenancy }: { onClose: () => void; tenancy?: RecordPaymentFor }) {
   const qc = useQueryClient()
   const form = useForm({
-    initialValues: { tenancy_id: null as string | null, amount: '', date: todayISO() as string | null, method: 'mpesa' as PaymentMethod, reference: '' },
+    initialValues: {
+      tenancy_id: tenancy ? String(tenancy.tenancyId) : (null as string | null),
+      amount: tenancy?.amount ?? '',
+      date: todayISO() as string | null,
+      method: 'mpesa' as PaymentMethod,
+      reference: '',
+    },
     validate: {
       tenancy_id: (v) => (v ? null : 'Pick the tenant who paid'),
       amount: amountError,
@@ -62,9 +77,14 @@ export function RecordPaymentModal({ onClose }: { onClose: () => void }) {
     <Modal opened onClose={onClose} title="Record payment" size="lg">
       <form onSubmit={submit} noValidate>
         <Stack gap="md">
-          <TenancyPicker data-autofocus {...form.getInputProps('tenancy_id')} />
+          {tenancy ? (
+            <TextInput label="Tenant" value={tenancy.label} readOnly />
+          ) : (
+            <TenancyPicker data-autofocus {...form.getInputProps('tenancy_id')} />
+          )}
           <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
             <TextInput
+              data-autofocus={tenancy ? true : undefined}
               label="Amount"
               required
               inputMode="decimal"

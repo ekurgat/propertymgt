@@ -70,7 +70,7 @@ function ArrearsReport() {
   return (
     <Stack gap="lg">
       {t && (
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
           <StatCard
             label="Active tenancies"
             value={<Money value={t.active} />}

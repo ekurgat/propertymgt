@@ -17,7 +17,7 @@ export function CompaniesPage() {
   const qc = useQueryClient()
   const [tab, setTab] = useState<string>('pending')
   const current = TABS.find((t) => t.value === tab) ?? TABS[0]
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError } = useQuery({
     queryKey: ['platform-companies', tab],
     queryFn: () => api<PlatformCompany[]>(`/platform/companies?status=${tab}`),
   })
@@ -60,7 +60,8 @@ export function CompaniesPage() {
       </Tabs>
       <SectionCard flush>
         {isLoading && <TableSkeleton cols={5} />}
-        {data && data.length === 0 && <EmptyState title={`No ${current.label.toLowerCase()} companies.`} />}
+        {isError && <EmptyState title="Could not load companies" description="Refresh the page to try again." />}
+        {data && data.length === 0 && <EmptyState title={`No ${current.label.toLowerCase()} companies`} />}
         {data && data.length > 0 && (
           <DataTable caption={`${current.label} companies`} minWidth={680} rows={data} rowKey={(c) => c.id} columns={columns} />
         )}

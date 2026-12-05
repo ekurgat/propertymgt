@@ -183,7 +183,7 @@ The page is ink on newsprint. Marigold is the only spot colour, and state hues a
 - **Wordmark** (850, 1.5rem, width 70%): "TenMS" in the rail. It drops to 20px in the mobile header.
 - **Headline** (700, 1.5rem, 1.2, condensed): the PageHeader title, an h1 at h2 size. Headings use `text-wrap: balance`.
 - **Title** (700, 1.0625rem, 1.3, condensed): the SectionCard heading (h2 at h4 size). Modal titles use the same voice at 1.0625rem.
-- **Figure** (700, 28px, 1.15, tabular): the StatCard value.
+- **Figure** (700, 28px, 1.15, tabular): the StatCard value; 24px under 36em, where StatCards stack one per row.
 - **Body** (400, 0.9375rem, 1.5): forms and running text. Table cells and descriptions use body-sm (0.8125rem). Descriptions cap at 70ch.
 - **Label** (650, 0.8125rem, condensed): table heads, StatCard labels and rail group labels (0.75rem). Badges use 650 at 0.75rem with +0.01em tracking. Nav items use 600 at 0.9688rem, 750 when active. Buttons and tabs use 600.
 
@@ -257,7 +257,7 @@ The white column panel. Its title renders as an h2 at h4 size above a hairline h
 ```
 
 ### StatCard
-An unboxed headline figure under a 2px ink rule, on the ground. It holds a condensed label, a 28px tabular figure and a dimmed hint. `tone` colours the figure only when the state matters.
+An unboxed headline figure under a 2px ink rule, on the ground. It holds a condensed label, a 28px tabular figure (24px on phones) and a dimmed hint. StatCard grids use 16px gaps on phones and 24px from `sm` up. `tone` colours the figure only when the state matters.
 ```ts
 { label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: 'default' | 'debit' | 'credit' }
 ```
@@ -275,7 +275,7 @@ A KSh figure on the tabular grid. `value` is the API's 2-decimal string and neve
 ```
 
 ### StatusBadge
-The single badge vocabulary for record states: light variant, 3px corners, condensed 650 in sentence case. An unknown status renders as a neutral gray badge with the raw text. `label` overrides the text and keeps the colour.
+The single badge vocabulary for record states: light variant, 3px corners, condensed 650 in sentence case. Neutral (gray light) badges carry a 1px default-border hairline, because their tint matches the newsprint ground. An unknown status renders as a neutral gray badge with the raw text. `label` overrides the text and keeps the colour.
 ```ts
 { status: KnownStatus | string; label?: string }
 ```

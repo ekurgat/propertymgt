@@ -100,7 +100,7 @@ export function PortalWaterPage() {
     <>
       {header}
       <Stack gap="lg">
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
           <StatCard label="Total consumption" value={m3(data.total_consumption)} hint={readingCount ? `Across ${plural(readingCount, 'reading')}` : 'No readings yet'} />
         </SimpleGrid>
         {data.tenancies.length === 0 ? (

@@ -20,7 +20,7 @@ export function StatCard({ label, value, hint, tone = 'default' }: StatCardProps
       <Text className="tenms-condensed" fw={650} size="sm" c="dimmed">
         {label}
       </Text>
-      <Text fz={28} fw={700} lh={1.15} mt={4} c={color} style={{ fontVariantNumeric: 'tabular-nums' }}>
+      <Text className="tenms-stat-figure" fw={700} lh={1.15} mt={4} c={color}>
         {value}
       </Text>
       {hint && (

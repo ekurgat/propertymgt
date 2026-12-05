@@ -128,4 +128,32 @@ describe('InvoiceDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
     expect(await screen.findByText(/has payments against it and cannot be voided/)).toBeInTheDocument()
   })
+  it('records a payment against the open invoice for its tenancy, prefilled with the balance due', async () => {
+    const user = userEvent.setup()
+    mocked.mockImplementation(async (path: string, init?: { json?: unknown }) => {
+      if (path === '/invoices/30') return invoice
+      if (path === '/payments') return { id: 51, amount: ((init?.json ?? {}) as { amount?: string }).amount, tenant_name: 'Steve Otieno' }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const dialog = await screen.findByRole('dialog')
+    expect(within(dialog).getByRole('textbox', { name: 'Tenant' })).toHaveValue('Steve Otieno · A1001')
+    expect(within(dialog).getByRole('textbox', { name: /amount/i })).toHaveValue('10660.00')
+    await user.type(within(dialog).getByRole('textbox', { name: /reference/i }), 'QKX99ZZZ')
+    await user.click(within(dialog).getByRole('button', { name: /record payment/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/payments', expect.objectContaining({ method: 'POST', json: expect.objectContaining({ tenancy_id: 7, amount: '10660.00' }) })),
+    )
+  })
+
+  it('offers no payment action once the invoice is paid', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/invoices/30') return { ...invoice, paid: '20660.00', balance_due: '0.00' }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderInvoice()
+    expect(await screen.findByRole('button', { name: 'Void' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Record payment' })).not.toBeInTheDocument()
+  })
 })

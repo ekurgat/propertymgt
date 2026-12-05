@@ -47,7 +47,7 @@ export function PortalPaymentsPage() {
           </Alert>
         )}
         {data && (
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard label="Total paid" value={<Money value={data.total} />} hint="Matched to your tenancy" />
             <StatCard label="Payments" value={data.count} hint={data.count ? plural(data.count, 'payment') + ' received' : 'None received yet'} />
           </SimpleGrid>

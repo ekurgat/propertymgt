@@ -1,6 +1,6 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { PortalOverview } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
@@ -23,12 +23,19 @@ const overview = (over: Partial<PortalOverview> = {}): PortalOverview => ({
 
 let data = overview()
 beforeEach(() => {
+  // "Next due" vs "Overdue since" depends on today (Nairobi): pin it before the fixture's due date
+  vi.useFakeTimers({ toFake: ['Date'] })
+  vi.setSystemTime(new Date('2026-12-01T09:00:00+03:00'))
   data = overview()
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
     if (path === '/portal/overview') return data
     throw new Error(`unexpected ${path}`)
   })
+})
+
+afterEach(() => {
+  vi.useRealTimers()
 })
 
 const stat = (label: string) => screen.getByText(label, { selector: 'p' }).closest('.tenms-stat')!
@@ -59,6 +66,12 @@ describe('PortalOverviewPage', () => {
     expect(screen.getByRole('link', { name: 'INV1005KE' })).toHaveAttribute('href', '/portal/invoices?invoice=30')
     expect(screen.getByText('SLK4ABC123')).toBeInTheDocument()
     expect(screen.getByText('12345678')).toBeInTheDocument()
+  })
+
+  it('says an unpaid invoice is overdue once its due date has passed', async () => {
+    vi.setSystemTime(new Date('2026-12-08T09:00:00+03:00'))
+    renderPage(<PortalOverviewPage />)
+    expect(await screen.findByText('Overdue since 6 Dec 2026')).toBeInTheDocument()
   })
 
   it('a credit balance prints CR', async () => {

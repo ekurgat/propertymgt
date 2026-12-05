@@ -156,7 +156,7 @@ function ImportPreview({ imp }: { imp: PortfolioImport }) {
   const preview = imp.status === 'preview'
   return (
     <>
-      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg">
+      <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
         <StatCard
           label="Ready"
           value={s.valid}

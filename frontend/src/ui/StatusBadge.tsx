@@ -50,10 +50,15 @@ export interface StatusBadgeProps {
 /** The one badge vocabulary for record states across TenMS. */
 export function StatusBadge({ status, label }: StatusBadgeProps) {
   const known: { label: string; color: string; variant?: string } | undefined = STATUSES[status as KnownStatus]
+  const color = known?.color ?? 'gray'
+  const variant = known?.variant ?? 'light'
   return (
     <Badge
-      color={known?.color ?? 'gray'}
-      variant={known?.variant ?? 'light'} td={status === 'void' ? 'line-through' : undefined}
+      color={color}
+      variant={variant}
+      td={status === 'void' ? 'line-through' : undefined}
+      // the grey tint matches the newsprint ground: a hairline keeps it visible there
+      className={color === 'gray' && variant === 'light' ? 'tenms-badge-neutral' : undefined}
     >
       {label ?? known?.label ?? status}
     </Badge>

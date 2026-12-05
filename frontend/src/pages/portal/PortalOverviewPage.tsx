@@ -4,7 +4,8 @@ import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { PortalInvoiceRow, PortalOverview, PortalPayment, PortalTenancy } from '../../api/types'
-import { formatDate, formatMonth } from '../../dates'
+import { formatDate, formatMonth, todayISO } from '../../dates'
+import { toCents } from '../../format'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { methodLabel, plural } from '../payments/payments'
 import { balanceTone, invoiceHref, portalKeys } from './portal'
@@ -84,7 +85,9 @@ export function PortalOverviewPage() {
 
   const { tenant, company } = d
   const active = d.tenancies.filter((t) => t.status === 'active')
+  // the earliest due date among invoices that still have something to pay
   const nextDue = d.open_invoices
+    .filter((i) => toCents(i.balance_due) > 0)
     .map((i) => i.due_on)
     .filter((x): x is string => Boolean(x))
     .sort()[0]
@@ -99,7 +102,7 @@ export function PortalOverviewPage() {
             <StatCard label="Balance" value={<Money value={d.balance} kind="balance" />} tone={balanceTone(d.balance)} hint={balanceHint(d.balance)} />
           </Grid.Col>
           <Grid.Col span={{ base: 6, xs: 4 }}>
-            <StatCard label="Open invoices" value={d.open_invoices.length} hint={nextDue ? `Next due ${formatDate(nextDue)}` : 'Nothing waiting to be paid'} />
+            <StatCard label="Open invoices" value={d.open_invoices.length} hint={nextDue ? `${nextDue < todayISO() ? 'Overdue since' : 'Next due'} ${formatDate(nextDue)}` : 'Nothing waiting to be paid'} />
           </Grid.Col>
           <Grid.Col span={{ base: 6, xs: 4 }}>
             <StatCard
@@ -142,7 +145,11 @@ export function PortalOverviewPage() {
                   <Dash />
                 )}
               </Pair>
-              <Pair label="Electricity tokens">{company.token_paybill ? <CopyValue value={company.token_paybill} label="token PayBill number" /> : <Dash />}</Pair>
+              {company.token_paybill && (
+                <Pair label="Electricity tokens">
+                  <CopyValue value={company.token_paybill} label="token PayBill number" />
+                </Pair>
+              )}
             </dl>
           </SectionCard>
         </SimpleGrid>

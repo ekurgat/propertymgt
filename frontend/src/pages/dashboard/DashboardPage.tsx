@@ -4,7 +4,7 @@ import { IconCash } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { Dashboard, PaymentRow } from '../../api/types'
+import type { BillingRunSummary, Dashboard, PaymentRow } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
 import { formatKsh, fromCents, toCents } from '../../format'
 import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
@@ -104,7 +104,10 @@ function CollectionsChart({ months }: { months: Dashboard['collections_by_month'
 
 export function DashboardPage() {
   const { data: d, isLoading, isError } = useQuery({ queryKey: ['dashboard'], queryFn: () => api<Dashboard>('/dashboard') })
-  const header = <PageHeader title="Dashboard" description="This month's collections, what is owed, and what needs attention. Figures use Nairobi dates." />
+  // The draft run waiting to be issued, if any: the dashboard points at the next step of the cycle.
+  const { data: runs } = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs') })
+  const draftRun = runs?.find((r) => r.status === 'draft')
+  const header = <PageHeader title="Dashboard" description="This month's collections, what is owed and what needs attention, in Nairobi dates." />
   if (isError)
     return (
       <>
@@ -132,13 +135,25 @@ export function DashboardPage() {
     <>
       {header}
       <Stack gap="lg">
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="lg">
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
           <StatCard
             label="Collected this month"
             value={<Money value={d.collected_this_month} />}
-            hint={collectedPct === null ? 'Nothing billed for this month yet' : `${collectedPct}% of this month's billing`}
+            hint={collectedPct === null ? 'Matched payments received this month' : `${collectedPct}% of this month's billing`}
           />
-          <StatCard label="Billed this month" value={<Money value={d.billed_this_month} />} hint="New charges on issued invoices, deposits excluded" />
+          <StatCard
+            label="Billed this month"
+            value={<Money value={d.billed_this_month} />}
+            hint={
+              draftRun ? (
+                <Anchor component={Link} to={`/billing/${draftRun.id}`} inherit>
+                  {formatMonth(draftRun.period)} run is a draft: review and issue
+                </Anchor>
+              ) : (
+                'New charges on issued invoices, deposits excluded'
+              )
+            }
+          />
           <StatCard
             label="Arrears"
             value={<Money value={d.arrears_total} />}
@@ -167,7 +182,12 @@ export function DashboardPage() {
               )
             }
           />
-          <StatCard label="Next billing date" value={formatDate(d.next_billing_date)} hint="Generate the run from Billing" />
+          <StatCard label="Next billing date" value={formatDate(d.next_billing_date)} hint={
+              <Anchor component={Link} to="/billing" inherit>
+                Generate the run from Billing
+              </Anchor>
+            }
+          />
         </SimpleGrid>
         <SectionCard title="Collections" description="Billed against collected, last 6 months.">
           <CollectionsChart months={d.collections_by_month} />

@@ -158,7 +158,7 @@ export function BillingRunPage() {
       {isLoading && <Skeleton height={88} mb="lg" />}
       {run && (
         <Stack gap="lg">
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard label="Status" value={<StatusBadge status={run.status} />} hint={`Generated ${formatDate(run.created_at)}`} />
             <StatCard label="Invoices" value={run.invoice_count} hint={run.status === 'draft' ? `${drafts.length} draft` : 'Void invoices excluded'} />
             <StatCard label="New charges" value={<Money value={run.charges} />} hint="Excludes balances brought forward" />

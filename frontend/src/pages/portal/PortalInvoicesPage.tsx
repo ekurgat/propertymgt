@@ -164,7 +164,7 @@ export function PortalInvoicesPage() {
           </Alert>
         )}
         {data && (
-          <SimpleGrid cols={{ base: 1, xs: 3 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, xs: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard label="Total invoiced" value={<Money value={data.total_invoiced} />} hint={`New charges on ${plural(data.invoices.length, 'invoice')}`} />
             <StatCard label="Total paid" value={<Money value={data.total_paid} />} hint="Payments matched to your invoices" />
             <StatCard label="Outstanding" value={<Money value={data.outstanding} kind="balance" />} tone={balanceTone(data.outstanding)} hint="Your balance today" />

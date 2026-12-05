@@ -109,7 +109,7 @@ export function StatementPage() {
       {isLoading && <Skeleton height={88} mb="lg" />}
       {imp && c && (
         <Stack gap="lg">
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard label="Matched" value={c.matched} hint="Account number found: posted to the tenant" />
             <StatCard label="Unmatched" value={c.unmatched} hint="No tenant with that account: goes to Suspense" />
             <StatCard label="Duplicates" value={c.duplicate} hint="Receipt already recorded: skipped" />

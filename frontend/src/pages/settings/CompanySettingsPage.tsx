@@ -62,7 +62,7 @@ export function CompanySettingsPage() {
   const { me } = useAuth()
   const qc = useQueryClient()
   const canEdit = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
-  const { data, isLoading } = useQuery({ queryKey: ['company'], queryFn: () => api<Company>('/company') })
+  const { data, isLoading, isError } = useQuery({ queryKey: ['company'], queryFn: () => api<Company>('/company') })
   const logoVersion = useQuery({ queryKey: ['company-logo'], queryFn: () => Date.now(), staleTime: Infinity })
   const form = useForm({
     initialValues: {
@@ -115,6 +115,15 @@ export function CompanySettingsPage() {
   const header = (
     <PageHeader title="Company settings" description="Your details as they print on invoices and the tenant portal, and the rules for each month's billing." />
   )
+  if (isError)
+    return (
+      <>
+        {header}
+        <Alert color="red" variant="light" maw={760}>
+          Could not load the company settings. Refresh the page to try again.
+        </Alert>
+      </>
+    )
   if (isLoading || !data)
     return (
       <>

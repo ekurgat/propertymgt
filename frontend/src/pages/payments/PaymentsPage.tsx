@@ -115,7 +115,7 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
       hideLabel: true,
       render: (p) =>
         p.status === 'matched' ? (
-          <Button size="xs" variant="default" onClick={() => onReverse(p)} aria-label={`Reverse ${p.reference ?? 'payment'}`}>
+          <Button size="xs" variant="subtle" color="gray" c="dimmed" onClick={() => onReverse(p)} aria-label={`Reverse ${p.reference ?? 'payment'}`}>
             Reverse
           </Button>
         ) : null,

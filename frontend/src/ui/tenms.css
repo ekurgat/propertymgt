@@ -57,6 +57,12 @@ body {
   letter-spacing: 0.01em;
 }
 
+/* Neutral (grey, light) states are tinted like the newsprint ground: a hairline keeps them
+   visible when they sit on the ground (stat cards) rather than on a white panel. */
+.tenms-badge.tenms-badge-neutral {
+  border-color: var(--mantine-color-default-border);
+}
+
 .tenms-modal-title {
   font-stretch: var(--tenms-wdth-condensed);
   font-weight: 700;
@@ -235,6 +241,17 @@ body {
 .tenms-stat {
   border-top: 2px solid var(--tenms-rule-strong);
   padding-top: 0.625rem;
+}
+.tenms-stat-figure {
+  font-size: 1.75rem;
+  font-variant-numeric: tabular-nums lining-nums;
+}
+/* Phones: stat cards stack one per row, so a smaller figure keeps the page's tables
+   and lists closer to the first screen. */
+@media (max-width: 36em) {
+  .tenms-stat-figure {
+    font-size: 1.5rem;
+  }
 }
 .tenms-money {
   font-variant-numeric: tabular-nums lining-nums;

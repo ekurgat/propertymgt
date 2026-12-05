@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Modal, SimpleGrid, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { IconBan, IconDownload, IconReceipt } from '@tabler/icons-react'
+import { IconBan, IconCash, IconDownload, IconReceipt } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -13,6 +13,7 @@ import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, St
 import { InvoiceLines } from './InvoiceLines'
 import { KIND_LABELS } from './lines'
 import { methodLabel } from '../payments/payments'
+import { RecordPaymentModal } from '../payments/PaymentModals'
 
 
 const paymentColumns: DataColumn<InvoicePaymentRef>[] = [
@@ -83,6 +84,7 @@ function dueTone(balanceDue: string): 'default' | 'debit' | 'credit' {
 export function InvoiceDetailPage() {
   const id = Number(useParams().id)
   const [voiding, setVoiding] = useState(false)
+  const [paying, setPaying] = useState(false)
   const { data: inv, isLoading, isError } = useQuery({ queryKey: ['invoice', id], queryFn: () => api<InvoiceDetail>(`/invoices/${id}`) })
 
   if (isError)
@@ -113,6 +115,11 @@ export function InvoiceDetailPage() {
                   Void
                 </Button>
               )}
+              {inv.status === 'open' && toCents(inv.balance_due) > 0 && (
+                <Button leftSection={<IconCash size={16} stroke={2} />} onClick={() => setPaying(true)}>
+                  Record payment
+                </Button>
+              )}
             </>
           )
         }
@@ -120,7 +127,7 @@ export function InvoiceDetailPage() {
       {isLoading && <Skeleton height={88} mb="lg" />}
       {inv && (
         <Stack gap="lg">
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
             <StatCard
               label={inv.bf_provisional ? 'Balance B/F (provisional)' : 'Balance B/F'}
               value={<Money value={inv.balance_bf} kind="balance" />}
@@ -188,6 +195,12 @@ export function InvoiceDetailPage() {
         </Stack>
       )}
       {voiding && inv && <VoidModal invoice={inv} onClose={() => setVoiding(false)} />}
+      {paying && inv && (
+        <RecordPaymentModal
+          tenancy={{ tenancyId: inv.tenancy_id, label: `${inv.tenant_name} · ${inv.account_number}`, amount: inv.balance_due }}
+          onClose={() => setPaying(false)}
+        />
+      )}
     </>
   )
 }

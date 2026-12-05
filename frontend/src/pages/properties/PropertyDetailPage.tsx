@@ -156,7 +156,7 @@ export function PropertyDetailPage() {
         {units.data && units.data.length === 0 && (
           <EmptyState
             icon={<IconDoor size={20} stroke={1.75} />}
-            title="No units yet."
+            title="No units yet"
             description="Add each rentable unit with its default rent and water meter number. Tenants are enrolled into units."
             action={addButton('default')}
           />

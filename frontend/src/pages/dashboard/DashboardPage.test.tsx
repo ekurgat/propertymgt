@@ -69,4 +69,16 @@ describe('DashboardPage', () => {
     expect(focusable).toHaveLength(0)
     vi.restoreAllMocks()
   })
+  it('points the billed figure at a draft run waiting to be issued', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/dashboard') return { ...dashboard, billed_this_month: '0.00' }
+      if (path === '/billing-runs')
+        return [{ id: 9, period: '2026-12-01', status: 'draft', created_at: '2026-12-05T08:00:00Z', issued_at: null, invoice_count: 11, charges: '330781.00' }]
+      throw new Error(`unexpected ${path}`)
+    })
+    renderPage(<DashboardPage />)
+    const link = await screen.findByRole('link', { name: 'December 2026 run is a draft: review and issue' })
+    expect(link).toHaveAttribute('href', '/billing/9')
+    expect(stat('Collected this month')).toHaveTextContent('Matched payments received this month')
+  })
 })

@@ -124,7 +124,7 @@ export function TenantDetailPage() {
       />
       {isLoading && <Skeleton height={88} mb="lg" />}
       {tenancy && bal && (
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg" mb="lg">
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }} mb="lg">
           <StatCard label="Balance" value={<Money value={tenancy.balance} kind="balance" />} tone={bal.tone} hint={bal.hint} />
           <StatCard label="Monthly rent" value={<Money value={tenancy.monthly_rent} />} hint={tenancy.charges.length ? `Plus ${tenancy.charges.length} recurring charge${tenancy.charges.length > 1 ? 's' : ''}` : 'No recurring charges'} />
           <StatCard label="Deposit held" value={<Money value={tenancy.deposit_held} />} hint={<>of <Money value={tenancy.deposit_amount} /> charged</>} />

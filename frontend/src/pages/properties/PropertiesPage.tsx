@@ -134,7 +134,7 @@ export function PropertiesPage() {
         {data && data.length === 0 && (
           <EmptyState
             icon={<IconBuildingCommunity size={20} stroke={1.75} />}
-            title="No properties yet."
+            title="No properties yet"
             description="Add your first building, then add its units with their rent and water meter."
             action={newButton('default')}
           />
