@@ -758,3 +758,64 @@ def test_imports_state_machine_cannot_be_forged(app_engine_t, owner_engine, two_
     with _db(app_engine_t, **ctx) as db:
         _guard_fails(db, "update imports set status = 'committed', rolled_back_at = null "
                          "where id = :imp", imp=imp)
+
+
+STAMPED_TABLES = ["properties", "units", "tenants", "tenancies", "tenancy_charges",
+                  "meter_readings", "ledger_entries"]
+
+
+def test_laundered_old_row_cannot_be_listed_at_commit(app_engine_t, two_tenants):
+    """A no-op UPDATE rewrites xmin but not created_xact: the old row still cannot be listed."""
+    a = two_tenants["a"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        for table, key in (("units", "unit"), ("ledger_entries", "ledger_entry")):
+            db.execute(text(f"update {table} set created_at = created_at where id = :i"),
+                       {"i": a[key]})
+            _guard_fails(db, "update imports set status = 'committed', committed_at = now(), "
+                             "created_ids = jsonb_build_object(cast(:t as text), "
+                             "jsonb_build_array(cast(:i as bigint))) where id = :imp",
+                         t=table, i=a[key], imp=a["import"])
+
+
+def test_created_xact_cannot_be_supplied_or_changed(app_engine_t, two_tenants):
+    a = two_tenants["a"]
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        cur = db.execute(text("select pg_current_xact_id()::text")).scalar_one()
+        pid = db.execute(text("insert into properties (company_id, name, created_xact) values "
+                              "(:c, 'Stamp', '1'::xid8) returning id"),
+                         {"c": a["company"]}).scalar_one()
+        stamp = "select created_xact::text from properties where id = :i"
+        assert db.execute(text(stamp), {"i": pid}).scalar_one() == cur  # overridden
+        with db.begin_nested():  # the top-level id, also inside a savepoint
+            uid = db.execute(text("insert into units (company_id, property_id, label, unit_type, "
+                                  "default_rent) values (:c, :p, 'S1', 'shop', 1) returning id"),
+                             {"c": a["company"], "p": pid}).scalar_one()
+        assert db.execute(text("select created_xact::text from units where id = :i"),
+                          {"i": uid}).scalar_one() == cur
+        db.execute(text("update properties set created_xact = null where id = :i"), {"i": pid})
+        assert db.execute(text(stamp), {"i": pid}).scalar_one() == cur  # kept on update
+        # a row created by another transaction cannot be re-stamped as current
+        db.execute(text("update units set created_xact = pg_current_xact_id() where id = :i"),
+                   {"i": a["unit"]})
+        assert db.execute(text("select created_xact::text from units where id = :i"),
+                          {"i": a["unit"]}).scalar_one() != cur
+
+
+def test_import_guards_are_installed_and_enabled(owner_engine):
+    with owner_engine.connect() as c:
+        triggers = dict(c.execute(text(
+            "select tgrelid::regclass::text || '.' || tgname, tgenabled from pg_trigger "
+            "where not tgisinternal")).all())
+        policies = set(c.execute(text(
+            "select tablename || '.' || policyname from pg_policies where schemaname = 'public' "
+            "and permissive = 'RESTRICTIVE' and cmd = 'DELETE'")).scalars())
+        owners = set(c.execute(text(
+            "select tableowner from pg_tables where tablename = any(:t)"),
+            {"t": [*STAMPED_TABLES, "imports"]}).scalars())
+    assert triggers["imports.imports_guard"] == "O"  # enabled (origin and local)
+    for t in STAMPED_TABLES:
+        assert triggers[f"{t}.{t}_created_xact"] == "O", t
+    assert {f"{t}.{t}_delete_imported" for t in IMPORT_DELETABLE} <= policies
+    assert {"ledger_entries.ledger_entries_delete_untouched",
+            "tenancies.tenancies_delete_untouched"} <= policies
+    assert "tenms_app" not in owners  # the app role cannot drop or disable them

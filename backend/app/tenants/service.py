@@ -3,7 +3,6 @@
 Like app/billing/service.py, these run in the caller's transaction under its RLS context.
 """
 
-from psycopg.errors import ForeignKeyViolation
 from sqlalchemy import func, select
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
@@ -31,13 +30,11 @@ def flush_tenancy(db: Session) -> None:
         with db.begin_nested():
             db.flush()
     except IntegrityError as e:
-        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None) or ""
+        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
         codes = {"uq_tenancies_active_unit": "unit_occupied",
-                 "uq_tenancies_company_account": "duplicate_account_number"}
-        if isinstance(e.orig, ForeignKeyViolation) and "tenant_id" in name:
-            raise DomainError(409, "tenant_not_found") from e
-        if isinstance(e.orig, ForeignKeyViolation) and "unit_id" in name:
-            raise DomainError(409, "unit_not_found") from e
+                 "uq_tenancies_company_account": "duplicate_account_number",
+                 "tenancies_tenant_id_company_id_fkey": "tenant_not_found",
+                 "tenancies_unit_id_company_id_fkey": "unit_not_found"}
         if name not in codes:
             raise
         raise DomainError(409, codes[name]) from e

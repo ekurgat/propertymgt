@@ -493,8 +493,10 @@ def test_account_number_format(client, co):
                             3: [("account_number", "invalid_account_number")]}
 
 
-def test_tenancy_for_a_deleted_tenant_is_409(owner_engine):
-    """Enrolment racing an import rollback: the tenant is gone when the tenancy is flushed."""
+@pytest.mark.parametrize("missing", ["tenant", "unit"])
+def test_tenancy_for_a_deleted_tenant_or_unit_is_409(owner_engine, missing):
+    """Enrolment racing an import rollback: the tenant or unit is gone when the tenancy is
+    flushed."""
     from sqlalchemy.orm import Session
 
     from app.db import app_engine, set_context
@@ -509,10 +511,13 @@ def test_tenancy_for_a_deleted_tenant_is_409(owner_engine):
         u = c.execute(text("insert into units (company_id, property_id, label, unit_type, "
                            "default_rent) values (:c, :p, 'U', 'shop', 1) returning id"),
                       {"c": cid, "p": p}).scalar_one()
+        t = c.execute(text("insert into tenants (company_id, full_name) values (:c, 'T') "
+                           "returning id"), {"c": cid}).scalar_one()
     with Session(app_engine) as db:
         set_context(db, company_id=cid, user_id=None)
-        db.add(Tenancy(company_id=cid, tenant_id=999999, unit_id=u, start_date=TODAY,
+        db.add(Tenancy(company_id=cid, tenant_id=999999 if missing == "tenant" else t,
+                       unit_id=999999 if missing == "unit" else u, start_date=TODAY,
                        monthly_rent=1, account_number="R1", status="active"))
         with pytest.raises(DomainError) as ei:
             flush_tenancy(db)
-        assert (ei.value.status, ei.value.code) == (409, "tenant_not_found")
+        assert (ei.value.status, ei.value.code) == (409, f"{missing}_not_found")
