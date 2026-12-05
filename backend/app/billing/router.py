@@ -1,4 +1,3 @@
-import re
 from datetime import date
 from typing import Annotated, Literal
 
@@ -11,7 +10,7 @@ from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_role
 from app.billing import runs, service
 from app.billing.invoice_view import invoice_detail, line_flags
-from app.billing.pdf import render_invoice_pdf
+from app.billing.pdf import pdf_filename, render_invoice_pdf
 from app.billing.schemas import (
     InvoiceDetail,
     InvoiceRow,
@@ -274,9 +273,8 @@ def get_invoice(invoice_id: int, ctx: Ctx) -> InvoiceDetail:
 @router.get("/invoices/{invoice_id}/pdf")
 def invoice_pdf(invoice_id: int, ctx: Ctx) -> Response:
     data = _detail(ctx, invoice_id)
-    name = re.sub(r"[^A-Za-z0-9._-]", "_", data["number"] or f"draft-{data['id']}")
     return Response(render_invoice_pdf(data), media_type="application/pdf",
-                    headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
+                    headers={"Content-Disposition": f'inline; filename="{pdf_filename(data)}"'})
 
 
 @router.post("/invoices/{invoice_id}/void", response_model=InvoiceDetail)

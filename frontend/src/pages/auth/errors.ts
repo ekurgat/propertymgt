@@ -62,6 +62,8 @@ const MESSAGES: Record<string, string> = {
   statement_committed: 'This statement has already been imported.',
   invalid_date_range: 'The start date must be before the end date.',
   paid_at_in_future: 'The payment date cannot be in the future.',
+  tenant_not_linked:
+    'Your tenant account is not linked yet. Ask your property manager to invite you again.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

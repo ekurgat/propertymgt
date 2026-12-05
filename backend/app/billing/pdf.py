@@ -1,5 +1,6 @@
 """Invoice PDF (spec §10 "Invoice PDF", modelled on the reference `invoice Steve.pdf`)."""
 
+import re
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
@@ -254,3 +255,10 @@ def render_invoice_pdf(data: dict[str, Any], printed_at: datetime | None = None)
     """Render `invoice_view.invoice_detail(...)` as an A4 PDF. `printed_at` defaults to now
     (Africa/Nairobi)."""
     return _Doc(data).render(printed_at or datetime.now(clock.TZ))
+
+
+def pdf_filename(data: dict[str, Any]) -> str:
+    """Content-Disposition filename: the invoice number (or draft-{id}), limited to
+    [A-Za-z0-9._-] so it cannot break the header."""
+    name = re.sub(r"[^A-Za-z0-9._-]", "_", data["number"] or f"draft-{data['id']}")
+    return f"{name}.pdf"

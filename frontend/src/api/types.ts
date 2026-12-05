@@ -391,3 +391,161 @@ export interface OccupancyRow {
   /** Percent, 2 decimals. */
   occupancy_rate: string
 }
+
+// ---------------------------------------------------------------- tenant portal (/api/portal)
+// Membership role 'tenant' (see MeOut.companies[].role). Money values are 2dp strings.
+
+export interface PortalTenant {
+  id: number
+  title: string | null
+  full_name: string
+  email: string | null
+  phone: string | null
+}
+
+export interface PortalCompany {
+  name: string
+  email: string | null
+  phone: string | null
+  paybill: string | null
+  token_paybill: string | null
+}
+
+export interface PortalTenancy {
+  id: number
+  property_id: number
+  property_name: string
+  unit_id: number
+  unit_label: string
+  monthly_rent: string
+  /** "Since" */
+  start_date: string
+  end_date: string | null
+  status: 'active' | 'ended'
+  /** Pay to `paybill` with this account number. */
+  account_number: string
+  paybill: string | null
+  /** Ledger balance; negative = credit. */
+  balance: string
+}
+
+/** Only open and closed invoices are shown to tenants. */
+export interface PortalInvoiceRow {
+  id: number
+  number: string
+  kind: InvoiceKind
+  status: 'open' | 'closed'
+  period: string
+  billed_on: string | null
+  due_on: string | null
+  tenancy_id: number
+  account_number: string
+  property_name: string
+  unit_label: string
+  rent: string
+  water: string
+  internet: string
+  service_charge: string
+  /** power, garbage, deposit, damages, other */
+  other: string
+  /** New charges (sum of lines). */
+  charges: string
+  balance_bf: string
+  /** balance_bf + charges */
+  total: string
+  paid: string
+  balance_due: string
+}
+
+export interface PortalPayment {
+  id: number
+  paid_at: string
+  amount: string
+  method: PaymentMethod
+  reference: string | null
+  tenancy_id: number
+  property_name: string
+  unit_label: string
+  invoice_id: number | null
+  invoice_number: string | null
+  /** Period of the invoice the payment went to. */
+  for_month: string | null
+}
+
+/** GET /api/portal/overview */
+export interface PortalOverview {
+  tenant: PortalTenant
+  company: PortalCompany
+  tenancies: PortalTenancy[]
+  balance: string
+  open_invoices: PortalInvoiceRow[]
+  /** Latest 5 */
+  recent_payments: PortalPayment[]
+}
+
+/** GET /api/portal/invoices */
+export interface PortalInvoices {
+  /** New charges only, never B/F. */
+  total_invoiced: string
+  total_paid: string
+  /** Ledger balance over all tenancies. */
+  outstanding: string
+  invoices: PortalInvoiceRow[]
+}
+
+/** GET /api/portal/invoices/{id} (PDF at /api/portal/invoices/{id}/pdf) */
+export interface PortalInvoiceDetail {
+  id: number
+  number: string
+  kind: InvoiceKind
+  status: 'open' | 'closed'
+  period: string
+  billed_on: string | null
+  due_on: string | null
+  issued_at: string | null
+  account_number: string
+  tenant_name: string
+  property_name: string
+  unit_label: string
+  paybill: string | null
+  token_paybill: string | null
+  lines: { category: LineCategory; description: string; quantity: string | null; rate: string | null; amount: string }[]
+  payments: { amount: string; paid_at: string; method: PaymentMethod; reference: string | null; status: PaymentStatus }[]
+  charges: string
+  balance_bf: string
+  total: string
+  paid: string
+  balance_due: string
+}
+
+/** GET /api/portal/payments (matched payments, newest first) */
+export interface PortalPayments {
+  total: string
+  count: number
+  payments: PortalPayment[]
+}
+
+export interface PortalReading {
+  reading_date: string
+  value: string
+  /** This reading − the previous one; null for the first (opening) reading. */
+  consumption: string | null
+}
+
+export interface PortalWaterTenancy {
+  tenancy_id: number
+  property_name: string
+  unit_label: string
+  start_date: string
+  end_date: string | null
+  /** Oldest first, from the opening reading to end_date. */
+  readings: PortalReading[]
+  total_consumption: string
+}
+
+/** GET /api/portal/water */
+export interface PortalWater {
+  tenancies: PortalWaterTenancy[]
+  /** Sum of positive consumption (a lower reading is a replaced meter, not negative use). */
+  total_consumption: string
+}

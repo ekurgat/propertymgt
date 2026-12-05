@@ -8,6 +8,7 @@ with a path parameter; test_route_list_is_complete fails until they do.
 import re
 
 import pytest
+from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.main import app
@@ -56,6 +57,13 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/payments/{unmatched_payment_id}/assign", {"tenancy_id": 999999}),
     ("GET", "/api/statements/{import_id}", None),
     ("POST", "/api/statements/{import_id}/commit", None),
+]
+
+# Tenant portal routes with a path parameter: run as company A's portal tenant against B's
+# ids (B's invoice is made `open`, so only company/tenant scoping can hide it).
+PORTAL_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
+    ("GET", "/api/portal/invoices/{invoice_id}", None),
+    ("GET", "/api/portal/invoices/{invoice_id}/pdf", None),
 ]
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
@@ -265,8 +273,31 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
     assert _snapshot(owner_engine, b["company"]) == before
 
 
+@pytest.mark.parametrize(
+    ("method", "template", "body"),
+    PORTAL_SCOPED_ROUTES,
+    ids=[f"{m} {p}" for m, p, _ in PORTAL_SCOPED_ROUTES],
+)
+def test_portal_tenant_guessing_other_company_ids_is_404(owner_engine, world, method,
+                                                         template, body):
+    a, b = world["a"], world["b"]
+    with owner_engine.begin() as c:
+        c.execute(text("update invoices set status = 'open', number = 'INV-B', "
+                       "issued_at = now(), balance_bf = 0 where id = :i"), {"i": b["invoice"]})
+        u = make_user(c, "tenant@a.co.ke")
+        add_membership(c, a["company"], u, "tenant")
+        c.execute(text("update tenants set user_id = :u where id = :t"),
+                  {"u": u, "t": a["tenant"]})
+    before = _snapshot(owner_engine, b["company"])
+    with TestClient(app) as tc:
+        login(tc, "tenant@a.co.ke")
+        r = tc.request(method, template.format(invoice_id=b["invoice"]), json=body)
+    assert (r.status_code, r.json()) == (404, {"detail": "not_found"}), r.text
+    assert _snapshot(owner_engine, b["company"]) == before
+
+
 def test_route_list_is_complete():
-    covered = {(m, _canonical(p)) for m, p, _ in COMPANY_SCOPED_ROUTES}
+    covered = {(m, _canonical(p)) for m, p, _ in COMPANY_SCOPED_ROUTES + PORTAL_SCOPED_ROUTES}
     # app.routes holds lazy router wrappers in this FastAPI version, so the public OpenAPI
     # schema (which flattens every included router) is the reliable (method, path) source.
     actual = set()

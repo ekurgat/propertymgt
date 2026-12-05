@@ -12,6 +12,7 @@ from app.errors import DomainError
 from app.payments import statements
 from app.payments.router import router as payments_router
 from app.platform.router import router as platform_router
+from app.portal.router import router as portal_router
 from app.properties.router import router as properties_router
 from app.readings.router import router as readings_router
 from app.reports.router import router as reports_router
@@ -77,6 +78,7 @@ app.include_router(readings_router)
 app.include_router(billing_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(portal_router)
 
 
 @app.get("/api/health")
