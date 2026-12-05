@@ -26,7 +26,7 @@ export function ResetPasswordPage() {
       })
       setDone(true)
     } catch (e) {
-      setError(friendlyError(e))
+      setError(friendlyError(e, 'reset'))
     } finally {
       setBusy(false)
     }

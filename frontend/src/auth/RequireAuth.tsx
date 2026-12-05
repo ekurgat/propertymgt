@@ -15,7 +15,7 @@ export function RequireAuth() {
   const active = me.companies.find((c) => c.id === me.active_company_id)
   if (!active) {
     if (me.user.is_platform_admin) return <Navigate to="/platform/companies" replace />
-    return <Navigate to="/pending" replace />
+    return <Navigate to="/no-access" replace />
   }
   if (active.status === 'pending') return <Navigate to="/pending" replace />
   if (active.status !== 'active') return <Navigate to="/suspended" replace />

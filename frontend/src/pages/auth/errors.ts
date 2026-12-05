@@ -7,7 +7,14 @@ const MESSAGES: Record<string, string> = {
   invitation_used: 'This invitation has already been used.',
   password_too_short: 'Password must be at least 8 characters.',
   validation_error: 'Please check the details you entered.',
-  invalid_token: 'This reset link is invalid or has expired.',
+  invalid_token: 'Your session has expired. Please sign in again.',
+  not_authenticated: 'Please sign in to continue.',
+  csrf_failed: 'Your session could not be verified. Refresh the page and try again.',
+  company_suspended: "This company's access is suspended. Contact TenMS support.",
+  company_pending: 'This company is still waiting for approval.',
+  not_a_member: 'You are not a member of that company.',
+  membership_not_found: 'That staff member could not be found.',
+  no_company: "You don't have access to any company. Ask your company admin to invite you.",
   last_admin: 'A company needs at least one active admin.',
   invalid_logo: 'Logo must be a PNG or JPEG image under 1 MB.',
   duplicate_name: 'A property with this name already exists.',
@@ -15,10 +22,16 @@ const MESSAGES: Record<string, string> = {
   forbidden: 'You do not have permission to do that.',
   invalid_status: 'That company is no longer in the expected state. Refresh and try again.',
   not_found: 'That record could not be found.',
-  already_member: 'You are already a member of this company.',
+  already_member: 'That person is already a member of this company.',
 }
 
-export function friendlyError(err: unknown): string {
+/** On the password-reset page an invalid token means the emailed link, not a session. */
+const RESET_MESSAGES: Record<string, string> = {
+  invalid_token: 'This reset link is invalid or has expired.',
+}
+
+export function friendlyError(err: unknown, context?: 'reset'): string {
   const code = (err as { code?: string } | null)?.code
+  if (context === 'reset' && code && RESET_MESSAGES[code]) return RESET_MESSAGES[code]
   return (code && MESSAGES[code]) || 'Something went wrong. Please try again.'
 }

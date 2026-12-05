@@ -1,6 +1,6 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from 'react'
 import { useQueryClient } from '@tanstack/react-query'
-import { api } from '../api/client'
+import { api, onSessionEvent } from '../api/client'
 import type { MeOut } from '../api/types'
 
 interface AuthValue {
@@ -31,6 +31,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   useEffect(() => {
     void refresh().finally(() => setLoading(false))
   }, [refresh])
+
+  useEffect(
+    () =>
+      onSessionEvent((e) => {
+        if (e === 'session_expired') {
+          queryClient.clear()
+          setMe(null)
+        } else {
+          void refresh()
+        }
+      }),
+    [queryClient, refresh],
+  )
 
   const login = useCallback(async (email: string, password: string) => {
     const result = await api<MeOut>('/auth/login', { method: 'POST', json: { email, password } })

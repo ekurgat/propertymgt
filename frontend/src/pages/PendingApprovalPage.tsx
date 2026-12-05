@@ -3,15 +3,20 @@ import { useNavigate } from 'react-router-dom'
 import { useAuth } from '../auth/AuthProvider'
 import { AuthShell } from './auth/AuthShell'
 
-export function PendingApprovalPage({ status = 'pending' }: { status?: 'pending' | 'suspended' }) {
+const TITLES = { pending: 'Awaiting approval', suspended: 'Access suspended', no_access: 'No company access' }
+const BODIES = {
+  pending: 'Your company has been registered and is waiting for approval. We will email you as soon as it is active.',
+  suspended: "This company's TenMS access is suspended. Contact TenMS support.",
+  no_access: "You don't have access to any company. Ask your company admin to invite you.",
+}
+
+export function PendingApprovalPage({ status = 'pending' }: { status?: 'pending' | 'suspended' | 'no_access' }) {
   const { logout } = useAuth()
   const navigate = useNavigate()
   return (
-    <AuthShell title={status === 'suspended' ? 'Access suspended' : 'Awaiting approval'}>
+    <AuthShell title={TITLES[status]}>
       <Text size="sm">
-        {status === 'suspended'
-          ? "This company's TenMS access is suspended. Contact TenMS support."
-          : 'Your company has been registered and is waiting for approval. We will email you as soon as it is active.'}
+        {BODIES[status]}
       </Text>
       <Button
         variant="light"

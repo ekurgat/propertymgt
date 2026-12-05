@@ -48,6 +48,22 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code)
 }
 
+/** Session-level failures that the auth layer must react to, whichever query hit them. */
+export type SessionEvent = 'session_expired' | 'company_access_changed'
+const COMPANY_ACCESS_CODES = new Set(['company_suspended', 'company_pending', 'not_a_member', 'no_company'])
+const listeners = new Set<(e: SessionEvent) => void>()
+
+export function onSessionEvent(cb: (e: SessionEvent) => void): () => void {
+  listeners.add(cb)
+  return () => {
+    listeners.delete(cb)
+  }
+}
+
+function emit(e: SessionEvent) {
+  for (const cb of listeners) cb(e)
+}
+
 let inflightRefresh: Promise<boolean> | null = null
 
 function refreshOnce(): Promise<boolean> {
@@ -67,7 +83,15 @@ export async function api<T = void>(path: string, init: ApiInit = {}): Promise<T
   if (res.status === 401 && !NO_REFRESH.has(path)) {
     if (await refreshOnce()) res = await send(path, init)
   }
-  if (!res.ok) throw await toError(res)
+  if (!res.ok) {
+    const err = await toError(res)
+    // Auth endpoints report their own outcome; only data calls signal a session change.
+    if (!path.startsWith('/auth/')) {
+      if (res.status === 401) emit('session_expired')
+      else if (res.status === 403 && COMPANY_ACCESS_CODES.has(err.code)) emit('company_access_changed')
+    }
+    throw err
+  }
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T

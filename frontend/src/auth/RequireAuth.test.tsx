@@ -29,6 +29,7 @@ function renderAt(m: MeOut | null) {
           </Route>
           <Route path="/login" element={<div>login page</div>} />
           <Route path="/pending" element={<div>pending page</div>} />
+          <Route path="/no-access" element={<div>no access page</div>} />
           <Route path="/suspended" element={<div>suspended page</div>} />
           <Route path="/platform/companies" element={<div>platform page</div>} />
         </Routes>
@@ -53,6 +54,10 @@ describe('RequireAuth', () => {
   it('platform admin without company -> /platform/companies', () => {
     renderAt(me(null, true))
     expect(screen.getByText('platform page')).toBeInTheDocument()
+  })
+  it('non-admin without a company -> /no-access', () => {
+    renderAt(me(null))
+    expect(screen.getByText('no access page')).toBeInTheDocument()
   })
   it('active -> child', () => {
     renderAt(me('active'))
