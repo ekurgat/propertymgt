@@ -1,4 +1,4 @@
-import { Alert, Button, Group, Stack, Tabs, Text } from '@mantine/core'
+import { Alert, Button, Group, SimpleGrid, Stack, Tabs, Text } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
 import { IconChartBar, IconDownload } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -10,7 +10,8 @@ import type { ArrearsRow, CollectionsRow, OccupancyRow } from '../../api/types'
 import { formatMonth, todayISO } from '../../dates'
 import { formatKsh, fromCents, toCents } from '../../format'
 import { plural } from '../payments/payments'
-import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { arrearsTotals } from './arrears'
+import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 
 type ReportTab = 'arrears' | 'collections' | 'occupancy'
 const TABS: ReportTab[] = ['arrears', 'collections', 'occupancy']
@@ -65,22 +66,32 @@ const arrearsColumns: DataColumn<ArrearsRow>[] = [
 
 function ArrearsReport() {
   const query = useQuery({ queryKey: ['reports', 'arrears'], queryFn: () => api<ArrearsRow[]>('/reports/arrears') })
-  const rows = query.data ?? []
+  const t = query.data && arrearsTotals(query.data)
   return (
-    <SectionCard
-      flush
-      title="Arrears"
-      description={
-        rows.length
-          ? `${formatKsh(sumCents(rows, (r) => r.balance))} owed across ${plural(rows.length, 'tenancy', 'tenancies')}. Payments clear the oldest charges first; unpaid deposits are shown apart.`
-          : 'Tenancies that owe money, aged by the date of the unpaid charge.'
-      }
-      actions={<CsvLink path="/reports/arrears" />}
-    >
-      <ReportBody query={query} cols={6} empty={<EmptyState icon={<IconChartBar size={20} stroke={1.75} />} title="No arrears" description="Every tenancy is paid up." />}>
-        {(r) => <DataTable caption="Arrears" minWidth={920} rows={r} rowKey={(x) => x.tenancy_id} columns={arrearsColumns} />}
-      </ReportBody>
-    </SectionCard>
+    <Stack gap="lg">
+      {t && (
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="lg">
+          <StatCard
+            label="Active tenancies"
+            value={<Money value={t.active} />}
+            tone={toCents(t.active) > 0 ? 'debit' : 'default'}
+            hint={`Unpaid charges of ${plural(t.activeCount, 'current tenant')}, deposits excluded`}
+          />
+          <StatCard label="Moved out" value={<Money value={t.movedOut} />} hint={`Left owed by ${plural(t.movedOutCount, 'former tenant')}, deposits excluded`} />
+          <StatCard label="Deposits unpaid" value={<Money value={t.deposits} />} hint="Deposits billed but not yet covered by payments" />
+        </SimpleGrid>
+      )}
+      <SectionCard
+        flush
+        title="Arrears"
+        description="Tenancies that owe money, aged by the date of the unpaid charge. Payments clear the oldest charges first; unpaid deposits are shown apart."
+        actions={<CsvLink path="/reports/arrears" />}
+      >
+        <ReportBody query={query} cols={6} empty={<EmptyState icon={<IconChartBar size={20} stroke={1.75} />} title="No arrears" description="Every tenancy is paid up." />}>
+          {(r) => <DataTable caption="Arrears" minWidth={920} rows={r} rowKey={(x) => x.tenancy_id} columns={arrearsColumns} />}
+        </ReportBody>
+      </SectionCard>
+    </Stack>
   )
 }
 
@@ -98,7 +109,7 @@ function CollectionsReport() {
   const params = new URLSearchParams()
   if (from) params.set('from', from)
   if (to) params.set('to', to)
-  const path = `/reports/collections${params.size ? `?${params}` : ''}`
+  const path = `/reports/collections${params.toString() ? `?${params}` : ''}`
   const query = useQuery({ queryKey: ['reports', 'collections', { from, to }], queryFn: () => api<CollectionsRow[]>(path), placeholderData: keepPreviousData })
   const rows = query.data ?? []
   return (

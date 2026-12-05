@@ -69,7 +69,7 @@ def test_number_formats_roundtrip_and_validation(client, owner_engine):
     assert (r.json()["invoice_number_format"], r.json()["account_number_format"]) == ("INV-{n}", "ACC{n}")
     # omitted keeps the current formats
     assert client.put("/api/company", json=SETTINGS).json()["account_number_format"] == "ACC{n}"
-    for bad in ("INV", "{n}-{n}", "", "X" * 40 + "{n}"):
+    for bad in ("INV", "{n}-{n}", "", "X" * 40 + "{n}", "INV\n{n}", "=1+{n}"):
         r = client.put("/api/company", json={**SETTINGS, "invoice_number_format": bad})
         assert r.status_code == 422, bad
 

@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { Dashboard } from '../../api/types'
@@ -55,5 +55,18 @@ describe('DashboardPage', () => {
     expect(recent).toHaveTextContent('SLK4H7XQ2P')
     expect(recent).toHaveTextContent('Suspense · typed B9999')
     expect(screen.getByRole('link', { name: 'INV1042KE' })).toHaveAttribute('href', '/invoices/90')
+  })
+
+  it('keeps the aria-hidden chart out of the tab order', async () => {
+    // Recharts measures clientWidth/clientHeight (0 in jsdom): give elements a size so the svg renders.
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(600)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(260)
+    renderPage(<DashboardPage />)
+    const chart = await screen.findByTestId('collections-chart')
+    expect(chart).toHaveAttribute('aria-hidden', 'true')
+    await waitFor(() => expect(chart.querySelector('svg.recharts-surface')).not.toBeNull())
+    const focusable = chart.querySelectorAll('a[href], button, input, select, textarea, [tabindex]:not([tabindex="-1"])')
+    expect(focusable).toHaveLength(0)
+    vi.restoreAllMocks()
   })
 })

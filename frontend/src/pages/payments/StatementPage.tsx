@@ -3,7 +3,7 @@ import { modals } from '@mantine/modals'
 import { IconFileImport } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
-import { api } from '../../api/client'
+import { ApiError, api } from '../../api/client'
 import type { StatementImport, StatementRow } from '../../api/types'
 import { formatDate } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
@@ -58,7 +58,11 @@ export function StatementPage() {
       invalidatePaymentData(qc)
       notifyOk(`Imported ${plural(next.counts.matched + next.counts.unmatched, 'payment')}`)
     },
-    onError: notifyError,
+    onError: (err) => {
+      // Someone else committed it meanwhile: show the committed result.
+      if (err instanceof ApiError && err.code === 'statement_committed') void qc.invalidateQueries({ queryKey: ['statement', id] })
+      notifyError(err)
+    },
   })
 
   const back = { to: '/payments', label: 'Payments' }
@@ -80,8 +84,8 @@ export function StatementPage() {
       title: `Import ${plural(importable, 'payment')}?`,
       children: (
         <Text size="sm">
-          {plural(c!.matched, 'payment')} will be posted to tenant statements and receipted by email; {plural(c!.unmatched, 'payment')} will go to
-          Suspense for you to assign. {c!.duplicate + c!.invalid > 0 && `${plural(c!.duplicate + c!.invalid, 'row')} (duplicate or invalid) will be skipped.`}
+          {plural(c!.matched, 'payment')} will be posted to tenant statements (tenants with an email address are receipted by email);{' '}
+          {plural(c!.unmatched, 'payment')} will go to Suspense for you to assign. {c!.duplicate + c!.invalid > 0 && `${plural(c!.duplicate + c!.invalid, 'row')} (duplicate or invalid) will be skipped.`}
         </Text>
       ),
       labels: { confirm: `Import ${plural(importable, 'payment')}`, cancel: 'Cancel' },

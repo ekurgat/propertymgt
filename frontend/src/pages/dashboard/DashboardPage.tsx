@@ -56,7 +56,7 @@ function CollectionsChart({ months }: { months: Dashboard['collections_by_month'
   const data = months.map((m) => ({ month: shortMonth(m.month), billed: toCents(m.billed), collected: toCents(m.collected) }))
   return (
     <>
-      <Box aria-hidden>
+      <Box aria-hidden data-testid="collections-chart">
         <BarChart
           h={260}
           data={data}
@@ -68,7 +68,8 @@ function CollectionsChart({ months }: { months: Dashboard['collections_by_month'
           withLegend
           legendProps={{ verticalAlign: 'top', height: 36 }}
           barProps={{ radius: [2, 2, 0, 0] }}
-          barChartProps={{ barGap: 2 }}
+          // No keyboard layer: the chart is aria-hidden; the hidden table carries the figures.
+          barChartProps={{ barGap: 2, accessibilityLayer: false }}
           valueFormatter={(v) => formatKsh(fromCents(v))}
           yAxisProps={{ tickFormatter: tick, width: 48 }}
           gridAxis="y"

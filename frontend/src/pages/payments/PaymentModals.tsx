@@ -76,7 +76,7 @@ export function RecordPaymentModal({ onClose }: { onClose: () => void }) {
             <DateInput label="Date paid" required valueFormat="D MMM YYYY" maxDate={todayISO()} {...form.getInputProps('date')} />
           </SimpleGrid>
           <Input.Wrapper label="Method">
-            <SegmentedControl fullWidth data={METHODS} {...form.getInputProps('method')} />
+            <SegmentedControl fullWidth aria-label="Payment method" data={METHODS} {...form.getInputProps('method')} />
           </Input.Wrapper>
           <TextInput
             label="Reference"

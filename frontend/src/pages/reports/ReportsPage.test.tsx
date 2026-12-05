@@ -21,7 +21,7 @@ const occupancy: OccupancyRow = { property_id: 1, property_name: 'Elim Springs',
 beforeEach(() => {
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
-    if (path === '/reports/arrears') return [arrears]
+    if (path === '/reports/arrears') return [arrears, { ...arrears, tenancy_id: 32, tenant_id: 8, tenant_name: 'Peter Otieno', tenancy_status: 'ended', balance: '9300.00', days_0_30: '0.00', days_31_60: '0.00', days_61_90: '0.00', days_90_plus: '9300.00', deposit_outstanding: '0.00' }]
     if (path === '/reports/occupancy') return [occupancy]
     if (path.startsWith('/reports/collections')) return []
     throw new Error(`unexpected ${path}`)
@@ -43,7 +43,12 @@ describe('ReportsPage', () => {
     expect(table).toHaveTextContent('KSh 38,000.00')
     expect(table).toHaveTextContent('KSh 13,000.00')
     expect(screen.getByRole('link', { name: 'Mary Wanjiru' })).toHaveAttribute('href', '/tenants/7')
-    expect(screen.getByText(/KSh 38,000.00 owed across 1 tenancy\./)).toBeInTheDocument()
+    const stat = (label: string) => screen.getAllByText(label).map((e) => e.closest('.tenms-stat')).find(Boolean)!
+    // active = the dashboard figure: buckets of active tenancies, deposit excluded
+    expect(stat('Active tenancies')).toHaveTextContent('KSh 33,000.00')
+    expect(stat('Moved out')).toHaveTextContent('KSh 9,300.00')
+    expect(stat('Deposits unpaid')).toHaveTextContent('KSh 5,000.00')
+    expect(screen.getByRole('table', { name: 'Arrears' })).toHaveTextContent(/Peter Otieno\s*Moved out/)
     const csv = screen.getByRole('link', { name: 'Download CSV' })
     expect(csv).toHaveAttribute('href', '/api/reports/arrears?format=csv')
     expect(csv).toHaveAttribute('download')

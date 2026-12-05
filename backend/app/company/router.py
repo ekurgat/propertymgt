@@ -1,3 +1,4 @@
+import re
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
@@ -18,6 +19,8 @@ AnyStaff = Annotated[CompanyContext, Depends(require_role("company_admin", "comp
 AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
 
 MAX_LOGO_BYTES = 1024 * 1024
+# `{n}` exactly once, surrounded only by printable, CSV/PDF-safe characters.
+NUMBER_FORMAT = re.compile(r"[A-Za-z0-9 _./#-]*\{n\}[A-Za-z0-9 _./#-]*")
 LOGO_TYPES = {"png": "image/png", "jpg": "image/jpeg"}
 
 
@@ -57,15 +60,14 @@ class CompanySettingsIn(BaseModel):
     def _opt(cls, v: str | None) -> str | None:
         return _clean(v)
 
-
     @field_validator("invoice_number_format", "account_number_format")
     @classmethod
     def _fmt(cls, v: str | None) -> str | None:
         if v is None:
             return None
         v = v.strip()
-        if v.count("{n}") != 1 or len(v) > 40:
-            raise ValueError("format must contain {n} exactly once")
+        if len(v) > 40 or not NUMBER_FORMAT.fullmatch(v):
+            raise ValueError("format must contain {n} once, with letters, digits, space or _./#-")
         return v
 
 

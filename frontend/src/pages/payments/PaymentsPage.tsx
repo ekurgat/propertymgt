@@ -149,7 +149,7 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
   )
 }
 
-function Suspense({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
+function SuspenseTab({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
   const [q, setQ] = useState('')
   const [debounced] = useDebouncedValue(q.trim(), 250)
   const { data, isLoading, isError, isPlaceholderData } = usePayments('unmatched', debounced)
@@ -250,7 +250,7 @@ export function PaymentsPage() {
           <AllPayments onReverse={(payment) => setDialog({ kind: 'reverse', payment })} />
         </Tabs.Panel>
         <Tabs.Panel value="suspense">
-          <Suspense onAssign={(payment) => setDialog({ kind: 'assign', payment })} />
+          <SuspenseTab onAssign={(payment) => setDialog({ kind: 'assign', payment })} />
         </Tabs.Panel>
       </Tabs>
       {dialog?.kind === 'record' && <RecordPaymentModal onClose={close} />}

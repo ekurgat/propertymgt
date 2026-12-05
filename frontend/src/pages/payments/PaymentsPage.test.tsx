@@ -77,9 +77,12 @@ describe('PaymentsPage', () => {
     expect(await screen.findByText(/KSh 19,000.00 recorded for Mary Wanjiru/)).toBeInTheDocument()
   })
 
-  it('shows a duplicate reference on the reference field', async () => {
+  it.each([
+    ['duplicate_reference', 409, 'A payment with this reference has already been recorded.', /reference/i],
+    ['paid_at_in_future', 422, 'The payment date cannot be in the future.', /date paid/i],
+  ])('shows %s on its field', async (code, status, message, field) => {
     mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
-      if (path === '/payments' && init?.method === 'POST') throw new ApiError(409, 'duplicate_reference')
+      if (path === '/payments' && init?.method === 'POST') throw new ApiError(status, code)
       if (path.startsWith('/payments')) return []
       if (path.startsWith('/tenants?')) return [tenantItem]
       throw new Error(`unexpected ${path}`)
@@ -92,7 +95,36 @@ describe('PaymentsPage', () => {
     await user.type(within(dialog).getByRole('textbox', { name: /amount/i }), '100')
     await user.type(within(dialog).getByRole('textbox', { name: /reference/i }), 'SLK1')
     await user.click(within(dialog).getByRole('button', { name: 'Record payment' }))
-    expect(await within(dialog).findByText('A payment with this reference has already been recorded.')).toBeInTheDocument()
+    const input = within(dialog).getByRole('textbox', { name: field })
+    await waitFor(() => expect(input).toHaveAccessibleDescription(expect.stringContaining(message)))
+    expect(input).toHaveAttribute('aria-invalid', 'true')
+  })
+
+  it('searches tenants only after two characters', async () => {
+    const user = userEvent.setup()
+    renderPayments()
+    await user.click(await screen.findByRole('button', { name: 'Record payment' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Record payment' })
+    await user.type(within(dialog).getByRole('combobox', { name: /tenant/i }), 'm')
+    expect(await screen.findByText(/Type at least 2 letters/)).toBeInTheDocument()
+    expect(mocked.mock.calls.some(([p]) => p.startsWith('/tenants'))).toBe(false)
+    await user.type(within(dialog).getByRole('combobox', { name: /tenant/i }), 'a')
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/tenants?status=all&q=ma'))
+  })
+
+  it('shows an upload error such as a file over 5 MB in the upload dialog', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/statements') throw new ApiError(413, 'file_too_large')
+      if (path.startsWith('/payments')) return []
+      throw new Error(`unexpected ${path}`)
+    })
+    const user = userEvent.setup()
+    renderPayments()
+    await user.click(await screen.findByRole('button', { name: 'Upload statement' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Upload M-Pesa statement' })
+    await user.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'big.xlsx'))
+    await user.click(within(dialog).getByRole('button', { name: 'Preview' }))
+    expect(await within(dialog).findByText('The file is too large. The limit is 5 MB.')).toBeInTheDocument()
   })
 
   it('assigns a suspense payment to the picked tenancy', async () => {

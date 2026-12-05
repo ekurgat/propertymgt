@@ -489,6 +489,39 @@ def test_bounced_cheque_keeps_original_charge_age(client, owner_engine):
     assert client.get("/api/dashboard").json()["arrears_total"] == "10000.00"
 
 
+def test_dashboard_arrears_equals_report_active_total(client, owner_engine):
+    """The arrears report's "Active tenancies" total (the UI sums the age buckets of rows whose
+    tenancy is active) equals the dashboard card; moved-out tenancies and deposits sit apart."""
+    from sqlalchemy import text
+
+    with owner_engine.begin() as c:
+        cid = make_company(c, "Split Ltd")
+        add_membership(c, cid, make_user(c, "sp@x.com"), "company_admin")
+    login(client, "sp@x.com")
+    pid = client.post("/api/properties", json={"name": "Hill View"}).json()["id"]
+    units = [client.post(f"/api/properties/{pid}/units", json={
+        "label": f"A{i}", "unit_type": "studio", "default_rent": "10000"}).json()["id"]
+        for i in (1, 2)]
+    CLOCK["today"] = date(2026, 11, 1)
+    stay = _enrol(client, units[0], start_date="2026-11-01", deposit_amount="5000",
+                  full_name="Stays On", email="s1@x.com")
+    gone = _enrol(client, units[1], start_date="2026-11-01", deposit_amount="0",
+                  full_name="Moved Out", email="s2@x.com")
+    _pay(client, stay["tenancy_id"], "4000", ref="SP1", paid_at="2026-11-02T10:00:00")
+    with owner_engine.begin() as c:
+        c.execute(text("update tenancies set status='ended', end_date='2026-11-30' "
+                       "where id=:t"), {"t": gone["tenancy_id"]})
+    CLOCK["today"] = date(2026, 12, 5)
+    rows = client.get("/api/reports/arrears").json()
+    buckets = ("days_0_30", "days_31_60", "days_61_90", "days_90_plus")
+    active = sum(Decimal(r[k]) for r in rows if r["tenancy_status"] == "active" for k in buckets)
+    moved = sum(Decimal(r[k]) for r in rows if r["tenancy_status"] == "ended" for k in buckets)
+    deposits = sum(Decimal(r["deposit_outstanding"]) for r in rows)
+    assert (active, moved, deposits) == (Decimal("6000.00"), Decimal("10000.00"),
+                                         Decimal("5000.00"))
+    assert Decimal(client.get("/api/dashboard").json()["arrears_total"]) == active
+
+
 def test_arrears_report_aging_buckets(client, owner_engine):
     """Deposit 5000 + Aug rent 10000 on 1 Aug, 7000 paid (rent first, the deposit last), runs
     on 27 Aug/Sep/Oct; on 30 Nov: 3000 + 10000 are 90+ days, 10000 is 61–90, 10000 is 31–60,

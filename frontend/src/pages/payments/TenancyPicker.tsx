@@ -7,6 +7,8 @@ import { api } from '../../api/client'
 import type { TenantListItem } from '../../api/types'
 import { StatusBadge } from '../../ui'
 
+const MIN_SEARCH = 2
+
 const optionLabel = (t: TenantListItem) => `${t.full_name} · ${t.account_number}`
 
 export interface TenancyPickerProps {
@@ -30,16 +32,18 @@ export function TenancyPicker({ label = 'Tenant', value, onChange, error, ...res
   // Once a tenant is picked the box shows its label: don't search for that text.
   const term = selected && search === optionLabel(selected) ? '' : search.trim()
   const [debounced] = useDebouncedValue(term, 250)
+  // GET /tenants is not paginated: search only once the user has typed enough to narrow it.
+  const searching = debounced.length >= MIN_SEARCH
   const { data, isFetching } = useQuery({
+    enabled: searching,
     queryKey: ['tenants', { q: debounced, status: 'all' }],
     queryFn: () => {
-      const params = new URLSearchParams({ status: 'all' })
-      if (debounced) params.set('q', debounced)
+      const params = new URLSearchParams({ status: 'all', q: debounced })
       return api<TenantListItem[]>(`/tenants?${params}`)
     },
     placeholderData: keepPreviousData,
   })
-  const rows = (data ?? []).filter((t) => t.tenancy_id !== null)
+  const rows = (searching ? (data ?? []) : []).filter((t) => t.tenancy_id !== null)
   if (selected && !rows.some((t) => t.tenancy_id === selected.tenancy_id)) rows.unshift(selected)
   const byId = new Map(rows.map((t) => [String(t.tenancy_id), t]))
 
@@ -60,7 +64,7 @@ export function TenancyPicker({ label = 'Tenant', value, onChange, error, ...res
         setSelected(v ? (byId.get(v) ?? null) : null)
         onChange?.(v)
       }}
-      nothingFoundMessage={isFetching ? 'Searching…' : 'No tenant matches'}
+      nothingFoundMessage={!searching ? `Type at least ${MIN_SEARCH} letters of a name, account no. or unit` : isFetching ? 'Searching…' : 'No tenant matches'}
       error={error}
       renderOption={({ option }) => {
         const t = byId.get(option.value)
