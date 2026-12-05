@@ -14,7 +14,7 @@ from app.main import app
 from tests.factories import add_membership, login, make_company, make_user
 
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
-# {tenant_id}, {tenancy_id}.
+# {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}.
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -38,6 +38,17 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/tenancies/{tenancy_id}/invoices", None),
     ("GET", "/api/tenancies/{tenancy_id}/payments", None),
     ("GET", "/api/tenancies/{tenancy_id}/readings", None),
+    ("GET", "/api/properties/{property_id}/readings-grid", None),
+    ("GET", "/api/units/{unit_id}/readings", None),
+    ("GET", "/api/billing-runs/{run_id}", None),
+    ("POST", "/api/billing-runs/{run_id}/issue", None),
+    ("GET", "/api/invoices/{invoice_id}", None),
+    ("GET", "/api/invoices/{invoice_id}/pdf", None),
+    ("POST", "/api/invoices/{invoice_id}/void", {"reason": "x"}),
+    ("POST", "/api/invoices/{invoice_id}/lines",
+     {"category": "other", "description": "x", "amount": "1"}),
+    ("PATCH", "/api/invoice-lines/{line_id}", {"amount": "1"}),
+    ("DELETE", "/api/invoice-lines/{line_id}", None),
 ]
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
@@ -88,9 +99,32 @@ def world(owner_engine, client):
                 ),
                 {"c": co, "t": tenant, "u": unit, "a": f"ACC-{key.upper()}"},
             ).scalar_one()
+            run = c.execute(
+                text("insert into billing_runs (company_id, period) values (:c, '2026-12-01') "
+                     "returning id"), {"c": co},
+            ).scalar_one()
+            invoice = c.execute(
+                text(
+                    "insert into invoices (company_id, tenancy_id, billing_run_id, kind, period) "
+                    "values (:c, :t, :r, 'monthly', '2026-12-01') returning id"
+                ),
+                {"c": co, "t": tenancy, "r": run},
+            ).scalar_one()
+            line = c.execute(
+                text(
+                    "insert into invoice_lines (company_id, invoice_id, category, description, "
+                    "amount) values (:c, :i, 'rent', 'Rent December 2026', 5000) returning id"
+                ),
+                {"c": co, "i": invoice},
+            ).scalar_one()
+            c.execute(
+                text("insert into meter_readings (company_id, unit_id, reading_date, value) "
+                     "values (:c, :u, '2026-11-01', 10)"), {"c": co, "u": unit},
+            )
             ids[key] = {
                 "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
+                "run": run, "invoice": invoice, "line": line,
             }
     login(client, "admin@a.co.ke")
     return ids
@@ -103,8 +137,8 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                 text(f"select * from {t} where company_id = :c order by id"), {"c": company_id}
             )]
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
-                      "tenancy_charges", "invoices", "ledger_entries", "meter_readings",
-                      "invitations")
+                      "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
+                      "ledger_entries", "meter_readings", "payments", "invitations")
         }
 
 
@@ -116,6 +150,8 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get(f"/api/properties/{a['property']}/units"),
         client.get("/api/staff"),
         client.get("/api/tenants?status=all"),
+        client.get("/api/billing-runs"),
+        client.get("/api/invoices"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -131,6 +167,18 @@ def test_list_endpoints_never_show_other_company(client, world):
     units = [u["id"] for u in responses[2].json()]
     assert units == [a["unit"]]
     assert [t["id"] for t in responses[4].json()] == [a["tenant"]]
+    assert [r["id"] for r in responses[5].json()] == [a["run"]]
+    assert [i["id"] for i in responses[6].json()] == [a["invoice"]]
+
+
+def test_bulk_readings_reject_other_company_unit(client, owner_engine, world):
+    b = world["b"]
+    before = _snapshot(owner_engine, b["company"])
+    r = client.post("/api/readings/bulk", json={
+        "reading_date": "2026-11-27", "readings": [{"unit_id": b["unit"], "value": "50"}]})
+    assert r.status_code == 404
+    assert r.json() == {"detail": "unit_not_found", "unit_id": b["unit"]}
+    assert _snapshot(owner_engine, b["company"]) == before
 
 
 @pytest.mark.parametrize(
@@ -142,7 +190,8 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
     b = world["b"]
     path = template.format(
         property_id=b["property"], unit_id=b["unit"], membership_id=b["staff_m"],
-        tenant_id=b["tenant"], tenancy_id=b["tenancy"],
+        tenant_id=b["tenant"], tenancy_id=b["tenancy"], run_id=b["run"],
+        invoice_id=b["invoice"], line_id=b["line"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

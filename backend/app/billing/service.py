@@ -14,12 +14,13 @@ from decimal import ROUND_HALF_UP, Decimal
 from typing import Any
 
 from sqlalchemy import func, or_, select, text, update
+from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.audit import write_audit
 from app.errors import DomainError
-from app.models import Invoice, InvoiceLine, LedgerEntry, Payment, Tenancy
+from app.models import AuditLog, Invoice, InvoiceLine, LedgerEntry, Payment, Tenancy
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -276,5 +277,126 @@ def issue_invoice(db: Session, invoice: Invoice, *, actor_user_id: int | None) -
             "charges": str(money(charges)),
             "closed_invoice_ids": closed_ids,
         },
+    )
+    return invoice
+
+
+def record_payment(
+    db: Session,
+    *,
+    tenancy_id: int,
+    amount: Decimal,
+    paid_at: datetime,
+    method: str,
+    reference: str | None = None,
+    payer_name: str | None = None,
+    payer_phone: str | None = None,
+    source: str = "manual",
+    actor_user_id: int | None,
+) -> Payment:
+    """Record a matched payment (spec §8.2).
+
+    Locks the tenancy (lock order), links the payment to the tenancy's current `open` invoice
+    (null if none), posts a `payment` ledger entry of −amount dated on the Nairobi date of
+    `paid_at`, and audits `payment.recorded`. A reference already used in the company (any
+    source, case-insensitive) → 409 duplicate_reference. 404 not_found if the tenancy is not
+    visible; 422 invalid_amount unless amount > 0.
+    """
+    tenancy = db.scalars(
+        select(Tenancy).where(Tenancy.id == tenancy_id).with_for_update()
+    ).first()
+    if tenancy is None:
+        raise DomainError(404, "not_found")
+    amount = money(amount)
+    if amount <= 0:
+        raise DomainError(422, "invalid_amount")
+    reference = (reference or "").strip() or None
+    open_invoice_id = db.scalar(
+        select(Invoice.id).where(Invoice.tenancy_id == tenancy.id, Invoice.status == "open")
+        .order_by(Invoice.issued_at.desc(), Invoice.id.desc()).limit(1)
+    )
+    payment = Payment(
+        company_id=tenancy.company_id, tenancy_id=tenancy.id, invoice_id=open_invoice_id,
+        amount=amount, paid_at=paid_at, method=method, reference=reference,
+        payer_name=payer_name, payer_phone=payer_phone, source=source, status="matched",
+        entered_by=actor_user_id,
+    )
+    db.add(payment)
+    try:
+        with db.begin_nested():
+            db.flush()
+    except IntegrityError as e:
+        name = getattr(getattr(e.orig, "diag", None), "constraint_name", None)
+        if name != "uq_payments_company_reference":
+            raise
+        raise DomainError(409, "duplicate_reference") from e
+    entry_date = paid_at.astimezone(clock.TZ).date() if paid_at.tzinfo else paid_at.date()
+    db.add(LedgerEntry(
+        company_id=tenancy.company_id, tenancy_id=tenancy.id, entry_date=entry_date,
+        entry_type="payment", category="payment", amount=-amount,
+        description=f"Payment {reference}" if reference else "Payment",
+        payment_id=payment.id, created_by=actor_user_id,
+    ))
+    db.flush()
+    write_audit(
+        db, company_id=tenancy.company_id, actor_user_id=actor_user_id,
+        action="payment.recorded", entity_type="payment", entity_id=payment.id,
+        data={"tenancy_id": tenancy.id, "invoice_id": open_invoice_id, "amount": str(amount),
+              "method": method, "reference": reference, "source": source},
+    )
+    return payment
+
+
+def void_invoice(db: Session, invoice: Invoice, *, reason: str,
+                 actor_user_id: int | None) -> Invoice:
+    """Void an open invoice that has no matched payments (spec §8 "Void").
+
+    Posts one reversing `adjustment` entry per line (−amount, category 'void', invoice_id set),
+    sets status 'void' + reason, and re-opens the invoice(s) this one closed when it was issued
+    (from its `invoice.issued` audit row) if they are still closed. Audits `invoice.voided`.
+    409 invoice_not_open / invoice_has_payments.
+    """
+    lock_tenancies(db, [invoice.tenancy_id])
+    db.refresh(invoice, with_for_update=True)
+    if invoice.status != "open":
+        raise DomainError(409, "invoice_not_open")
+    has_payments = db.scalar(
+        select(Payment.id).where(Payment.invoice_id == invoice.id, Payment.status == "matched")
+        .limit(1)
+    )
+    if has_payments is not None:
+        raise DomainError(409, "invoice_has_payments")
+    today = clock.today()
+    lines = db.scalars(
+        select(InvoiceLine).where(InvoiceLine.invoice_id == invoice.id).order_by(InvoiceLine.id)
+    ).all()
+    for ln in lines:
+        db.add(LedgerEntry(
+            company_id=invoice.company_id, tenancy_id=invoice.tenancy_id, entry_date=today,
+            entry_type="adjustment", category="void", amount=-ln.amount,
+            description=f"Void {invoice.number}: {ln.description}", invoice_id=invoice.id,
+            created_by=actor_user_id,
+        ))
+    issued = db.scalars(
+        select(AuditLog.data).where(AuditLog.action == "invoice.issued",
+                                    AuditLog.entity_type == "invoice",
+                                    AuditLog.entity_id == invoice.id)
+        .order_by(AuditLog.id.desc()).limit(1)
+    ).first()
+    closed_ids = (issued or {}).get("closed_invoice_ids") or []
+    reopened = list(db.scalars(
+        update(Invoice)
+        .where(Invoice.id.in_(closed_ids), Invoice.tenancy_id == invoice.tenancy_id,
+               Invoice.status == "closed")
+        .values(status="open")
+        .returning(Invoice.id)
+    )) if closed_ids else []
+    invoice.status, invoice.void_reason = "void", reason
+    db.flush()
+    write_audit(
+        db, company_id=invoice.company_id, actor_user_id=actor_user_id,
+        action="invoice.voided", entity_type="invoice", entity_id=invoice.id,
+        data={"number": invoice.number, "reason": reason, "reopened_invoice_ids": reopened,
+              "reversed": str(money(sum((ln.amount for ln in lines), ZERO)))},
     )
     return invoice

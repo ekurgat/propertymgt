@@ -36,6 +36,16 @@ const MESSAGES: Record<string, string> = {
   reading_already_billed: 'A different reading on that date has already been billed.',
   no_previous_reading: 'There is no earlier meter reading to bill water from.',
   tenancy_overlap: "The move-in date is before the previous tenancy's move-out date.",
+  reading_above_next: 'The meter reading is higher than a later reading for this unit.',
+  duplicate_unit: 'Each unit can only have one reading per date.',
+  run_exists: 'A billing run for that month already exists.',
+  run_issued: 'This billing run has already been issued.',
+  invalid_period: 'The billing period must be the first day of a month.',
+  amount_required: 'Enter an amount, or both a quantity and a rate.',
+  invoice_not_open: 'Only an open invoice can be voided.',
+  invoice_has_payments: 'This invoice has payments against it and cannot be voided.',
+  duplicate_reference: 'A payment with this reference has already been recorded.',
+  invalid_amount: 'The amount must be greater than zero.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

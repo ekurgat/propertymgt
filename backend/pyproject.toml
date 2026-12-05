@@ -17,6 +17,7 @@ dependencies = [
     "pyjwt",
     "email-validator",
     "python-multipart",
+    "reportlab>=4.0",
     # fastapi hard-depends on opentelemetry-api>=1.44.0. Verified: fastapi 0.165.1 + opentelemetry-api 1.46.0
     # fails every request with "TypeError: get_logger() takes 1 positional argument but 3 positional
     # arguments (and 1 keyword-only argument) were given" (fastapi/telemetry/_asgi.py); 1.45.3 works.

@@ -18,7 +18,6 @@ from app.models import (
     BillingRun,
     Company,
     Invoice,
-    InvoiceLine,
     LedgerEntry,
     Membership,
     MeterReading,
@@ -29,6 +28,7 @@ from app.models import (
     Tenant,
     Unit,
 )
+from app.readings import service as readings
 from app.staff.router import create_invitation
 from app.tenants.schemas import (
     ChargeIn,
@@ -112,69 +112,9 @@ def _month_label(d: date) -> str:
     return d.strftime("%B %Y")
 
 
-def _reading_billed(ctx: CompanyContext, reading_id: int) -> bool:
-    """True if a non-void invoice's water line references this reading (meta.reading_id)."""
-    return ctx.db.scalar(
-        select(InvoiceLine.id)
-        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-        .where(Invoice.status != "void", InvoiceLine.category == "water",
-               InvoiceLine.meta["reading_id"].astext == str(reading_id))
-        .limit(1)
-    ) is not None
-
-
 def _save_reading(ctx: CompanyContext, unit_id: int, on: date, value: Decimal) -> MeterReading:
-    """Record the unit's reading on a date (insert, or correct an unbilled one).
-
-    A reading already billed is never changed: the same value is accepted as is, a different
-    one is 409 reading_already_billed. A value below the unit's previous reading is 422.
-    """
-    prev = ctx.db.scalars(
-        select(MeterReading)
-        .where(MeterReading.unit_id == unit_id, MeterReading.reading_date < on)
-        .order_by(MeterReading.reading_date.desc())
-    ).first()
-    if prev is not None and value < prev.value:
-        raise DomainError(422, "reading_below_previous")
-    r = ctx.db.scalars(
-        select(MeterReading).where(MeterReading.unit_id == unit_id,
-                                   MeterReading.reading_date == on)
-        .with_for_update()
-    ).first()
-    if r is None:
-        r = MeterReading(company_id=ctx.company_id, unit_id=unit_id, reading_date=on,
-                         value=value, entered_by=ctx.user.id)
-        ctx.db.add(r)
-    elif r.value != value:
-        if _reading_billed(ctx, r.id):
-            raise DomainError(409, "reading_already_billed")
-        r.value, r.entered_by = value, ctx.user.id
-    ctx.db.flush()
-    return r
-
-
-def _opening_reading(ctx: CompanyContext, t: Tenancy) -> MeterReading | None:
-    """Latest reading of the unit on or before the tenancy start (captured at move-in)."""
-    return ctx.db.scalars(
-        select(MeterReading)
-        .where(MeterReading.unit_id == t.unit_id, MeterReading.reading_date <= t.start_date)
-        .order_by(MeterReading.reading_date.desc())
-    ).first()
-
-
-def _last_billed_reading(ctx: CompanyContext, t: Tenancy) -> tuple[Decimal, date] | None:
-    """(value, date) water was last billed up to on this tenancy, else the opening reading."""
-    meta = ctx.db.scalars(
-        select(InvoiceLine.meta)
-        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
-        .where(Invoice.tenancy_id == t.id, Invoice.status != "void",
-               InvoiceLine.category == "water", InvoiceLine.meta["curr_date"].astext.isnot(None))
-        .order_by(InvoiceLine.meta["curr_date"].astext.desc())
-    ).first()
-    if meta is not None:
-        return Decimal(str(meta["curr_value"])), date.fromisoformat(meta["curr_date"])
-    r = _opening_reading(ctx, t)
-    return None if r is None else (r.value, r.reading_date)
+    return readings.save_reading(ctx.db, company_id=ctx.company_id, user_id=ctx.user.id,
+                                 unit_id=unit_id, on=on, value=value)
 
 
 def _tenancy_out(ctx: CompanyContext, t: Tenancy) -> TenancyOut:
@@ -440,10 +380,10 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
 
     lines: list[LineSpec] = []
     if body.final_reading is not None:
-        prev = _last_billed_reading(ctx, t)
+        prev = readings.last_billed_reading(db, t)
         if prev is None:
             raise DomainError(422, "no_previous_reading")
-        prev_value, prev_date = prev
+        prev_value, prev_date = prev.value, prev.on
         if body.end_date <= prev_date:
             raise DomainError(422, "end_before_last_reading")
         if body.final_reading < prev_value:
@@ -563,7 +503,7 @@ def tenancy_payments(tenancy_id: int, ctx: Ctx) -> list[Payment]:
 def tenancy_readings(tenancy_id: int, ctx: Ctx) -> list[MeterReading]:
     """Readings of the unit during the tenancy, from its opening reading to its end."""
     t = _get_tenancy(ctx, tenancy_id)
-    opening = _opening_reading(ctx, t)
+    opening = readings.opening_reading(ctx.db, t)
     since = opening.reading_date if opening is not None else t.start_date
     stmt = select(MeterReading).where(MeterReading.unit_id == t.unit_id,
                                       MeterReading.reading_date >= since)
