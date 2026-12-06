@@ -71,7 +71,7 @@ def test_tenant_register(client, co, owner_engine):
     assert [r["tenant_name"] for r in rows] == ["Stephen Kosgey"]  # default: active
     assert rows[0] == {
         "tenant_id": co["steve"]["tenant_id"], "tenant_name": "Stephen Kosgey", "phone": None,
-        "email": "steve@x.com", "id_number": None, "tenancy_id": co["steve"]["tenancy_id"],
+        "email": "steve@x.com", "id_number": None, "vehicles": "", "tenancy_id": co["steve"]["tenancy_id"],
         "account_number": "0015080106", "property_id": co["property"],
         "property_name": "Elim Springs", "unit_id": co["units"][0], "unit_label": "508",
         "start_date": "2026-10-01", "end_date": None, "monthly_rent": "19000.00",

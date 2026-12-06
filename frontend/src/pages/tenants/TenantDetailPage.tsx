@@ -4,6 +4,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { api } from '../../api/client'
+import { toVehiclesIn, vehicleErrors, type VehicleDraft } from './vehicles'
+import { VehiclesEditor } from './VehiclesEditor'
 import type { TenancyOut, TenantDetail } from '../../api/types'
 import { formatDate } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
@@ -15,19 +17,22 @@ import { RecordPaymentModal } from '../payments/PaymentModals'
 import { IconCash } from '@tabler/icons-react'
 
 const PROFILE_FIELDS = ['title', 'full_name', 'email', 'phone', 'id_number', 'emergency_name', 'emergency_phone'] as const
-type Profile = Record<(typeof PROFILE_FIELDS)[number], string>
+type Profile = Record<(typeof PROFILE_FIELDS)[number], string> & { vehicles: VehicleDraft[] }
 
-const toProfile = (t: TenantDetail): Profile =>
-  Object.fromEntries(PROFILE_FIELDS.map((f) => [f, t[f] ?? ''])) as Profile
+const toProfile = (t: TenantDetail): Profile => ({
+  ...(Object.fromEntries(PROFILE_FIELDS.map((f) => [f, t[f] ?? ''])) as Record<(typeof PROFILE_FIELDS)[number], string>),
+  vehicles: (t.vehicles ?? []).map((v) => ({ ...v })),
+})
 
 function DetailsTab({ tenant }: { tenant: TenantDetail }) {
   const qc = useQueryClient()
   const form = useForm<Profile>({
     initialValues: toProfile(tenant),
-    validate: {
-      full_name: (v) => (v.trim() ? null : 'Full name is required'),
-      email: (v) => (!v.trim() || /^\S+@\S+\.\S+$/.test(v.trim()) ? null : 'Enter a valid email'),
-    },
+    validate: (v) => ({
+      full_name: v.full_name.trim() ? null : 'Full name is required',
+      email: !v.email.trim() || /^\S+@\S+\.\S+$/.test(v.email.trim()) ? null : 'Enter a valid email',
+      ...vehicleErrors(v.vehicles),
+    }),
   })
   const { setValues, resetDirty } = form
   useEffect(() => {
@@ -38,7 +43,10 @@ function DetailsTab({ tenant }: { tenant: TenantDetail }) {
     mutationFn: (v: Profile) =>
       api<TenantDetail>(`/tenants/${tenant.id}`, {
         method: 'PATCH',
-        json: Object.fromEntries(PROFILE_FIELDS.map((f) => [f, f === 'full_name' ? v[f].trim() : v[f].trim() || null])),
+        json: {
+          ...Object.fromEntries(PROFILE_FIELDS.map((f) => [f, f === 'full_name' ? v[f].trim() : v[f].trim() || null])),
+          vehicles: toVehiclesIn(v.vehicles),
+        },
       }),
     onSuccess: (t) => {
       qc.setQueryData(['tenant', tenant.id], t)
@@ -48,7 +56,7 @@ function DetailsTab({ tenant }: { tenant: TenantDetail }) {
     onError: notifyError,
   })
   return (
-    <SectionCard title="Tenant details" description="Contact details shown on invoices and used for the tenant portal invitation.">
+    <SectionCard title="Tenant details" description="Contact details shown on invoices and used for the tenant portal invitation, and the tenant's vehicles.">
       <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
         <Stack gap="md">
           <Group gap="md" align="flex-start" wrap="nowrap" maw={640}>
@@ -62,6 +70,7 @@ function DetailsTab({ tenant }: { tenant: TenantDetail }) {
             <TextInput label="Emergency contact name" {...form.getInputProps('emergency_name')} />
             <TextInput label="Emergency contact phone" inputMode="tel" {...form.getInputProps('emergency_phone')} />
           </SimpleGrid>
+          <VehiclesEditor value={form.values.vehicles} onChange={(next) => form.setFieldValue('vehicles', next)} errors={form.errors} />
           <Group justify="flex-end">
             <Button type="submit" loading={save.isPending} disabled={!form.isDirty()}>
               Save details

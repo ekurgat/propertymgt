@@ -224,6 +224,7 @@ class TenantRegisterRow(BaseModel):
     phone: str | None
     email: str | None
     id_number: str | None
+    vehicles: str  # "KDA 123A (White); KCB 9X (Blue)", "" when none
     tenancy_id: int | None
     account_number: str | None
     property_id: int | None
@@ -246,6 +247,7 @@ def tenant_register_report(ctx: Ctx, status: TenancyFilter = "active", format: F
     def report():
         cols = [pdf.Col("tenant_name", "Tenant", width=1.8), pdf.Col("phone", "Phone", width=1.2),
                 pdf.Col("id_number", "ID no.", width=0.9),
+                pdf.Col("vehicles", "Vehicles", width=1.4),
                 pdf.Col("account_number", "Account", width=1),
                 pdf.Col("property_name", "Property", width=1.5),
                 pdf.Col("unit_label", "Unit", width=0.6),

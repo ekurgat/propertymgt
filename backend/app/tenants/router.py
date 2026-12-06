@@ -128,6 +128,7 @@ def _tenant_detail(ctx: CompanyContext, tenant: Tenant) -> TenantDetail:
     ).all()
     return TenantDetail(
         **{f: getattr(tenant, f) for f in TENANT_FIELDS}, id=tenant.id,
+        vehicles=tenant.vehicles or [],
         has_portal_account=tenant.user_id is not None,
         tenancies=[_tenancy_out(ctx, t) for t in tenancies],
     )
@@ -273,7 +274,9 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
         tenant = Tenant(company_id=ctx.company_id,
                         **{f: getattr(body, f) for f in TENANT_FIELDS})
         db.add(tenant)
-        _flush_unique(ctx, "duplicate_email")
+    if body.vehicles or tenant.vehicles is None:  # a returning tenant keeps theirs unless new ones are given
+        tenant.vehicles = [v.model_dump() for v in body.vehicles]
+    _flush_unique(ctx, "duplicate_email")
 
     account = body.account_number or service.allocate_account_number(db)
     rent = unit.default_rent if body.monthly_rent is None else body.monthly_rent
@@ -305,7 +308,7 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
         "monthly_rent": str(rent), "deposit_amount": str(body.deposit_amount),
         "account_number": account, "charges": _charges_json(body.charges),
         "opening_reading": None if body.opening_reading is None else str(body.opening_reading),
-        "move_in_invoice_id": invoice.id,
+        "move_in_invoice_id": invoice.id, "vehicles": tenant.vehicles,
     })
     invitation_id = _invite_tenant(ctx, tenant, sender) if body.invite else None
     return EnrolOut(tenant_id=tenant.id, tenancy_id=tenancy.id, account_number=account,
@@ -321,7 +324,7 @@ def get_tenant(tenant_id: int, ctx: Ctx) -> TenantDetail:
 @router.patch("/tenants/{tenant_id}", response_model=TenantDetail)
 def update_tenant(tenant_id: int, body: TenantPatch, ctx: Ctx) -> TenantDetail:
     tenant = _get_tenant(ctx, tenant_id)
-    changes = body.model_dump(exclude_unset=True)
+    changes = body.model_dump(exclude_unset=True)  # vehicles dump to plain dicts
     for k, v in changes.items():
         setattr(tenant, k, v)
     if changes:

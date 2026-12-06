@@ -870,6 +870,11 @@ export interface ChargeIn {
 }
 
 /** POST /api/tenants/enrol. Optional text fields are omitted when blank. */
+export interface Vehicle {
+  reg_number: string
+  color: string
+}
+
 export interface EnrolIn {
   title?: string
   full_name: string
@@ -878,6 +883,7 @@ export interface EnrolIn {
   id_number?: string
   emergency_name?: string
   emergency_phone?: string
+  vehicles?: Vehicle[]
   unit_id: number
   start_date: string
   monthly_rent: string
@@ -950,6 +956,7 @@ export interface TenantDetail {
   id_number: string | null
   emergency_name: string | null
   emergency_phone: string | null
+  vehicles: Vehicle[]
   has_portal_account: boolean
   /** Newest first. */
   tenancies: TenancyOut[]

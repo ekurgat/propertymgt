@@ -11,6 +11,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedMixin, IdMixin
@@ -28,6 +29,8 @@ class Tenant(IdMixin, CreatedMixin, Base):
     id_number: Mapped[str | None] = mapped_column(Text)
     emergency_name: Mapped[str | None] = mapped_column(Text)
     emergency_phone: Mapped[str | None] = mapped_column(Text)
+    # [{"reg_number": "KDA 123A", "color": "White"}, ...] (migration 0014)
+    vehicles: Mapped[list[dict]] = mapped_column(JSONB, server_default=text("'[]'::jsonb"))
     user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
 
 

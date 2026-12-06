@@ -614,3 +614,32 @@ def test_deposit_line_of_final_invoice_counts_as_applied(client, owner_engine):
     assert r.status_code == 200, r.text
     t = client.get(f"/api/tenants/{end['tenancy']['tenant_id']}").json()["tenancies"][0]
     assert (t["balance"], t["deposit_held"]) == ("23500.00", "5000.00")
+
+
+def test_enrol_records_vehicles_and_patch_replaces_them(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    r = _enrol(client, uid, vehicles=[{"reg_number": " kda  123a ", "color": "White"},
+                                      {"reg_number": "KCB 9X", "color": " Dark  blue "}])
+    assert r.status_code == 201, r.text
+    tid = r.json()["tenant_id"]
+    assert client.get(f"/api/tenants/{tid}").json()["vehicles"] == [
+        {"reg_number": "KDA 123A", "color": "White"}, {"reg_number": "KCB 9X", "color": "Dark blue"}]
+    r = client.patch(f"/api/tenants/{tid}", json={"vehicles": [{"reg_number": "KDD 1", "color": "Red"}]})
+    assert r.status_code == 200 and r.json()["vehicles"] == [{"reg_number": "KDD 1", "color": "Red"}]
+    assert client.patch(f"/api/tenants/{tid}", json={"phone": "0700"}).json()["vehicles"] == [
+        {"reg_number": "KDD 1", "color": "Red"}]  # omitted: unchanged
+    assert client.patch(f"/api/tenants/{tid}", json={"vehicles": []}).json()["vehicles"] == []
+    reg = client.get("/api/reports/tenant-register").json()
+    assert reg[0]["vehicles"] == ""
+
+
+def test_vehicle_validation(client, owner_engine):
+    _, _, uid = _setup(owner_engine, client)
+    dup = [{"reg_number": "KDA 1A", "color": "White"}, {"reg_number": "kda 1a", "color": "Red"}]
+    assert _enrol(client, uid, vehicles=dup).status_code == 422
+    assert _enrol(client, uid, vehicles=[{"reg_number": "KDA 1A", "color": ""}]).status_code == 422
+    many = [{"reg_number": f"KDA {n}A", "color": "Grey"} for n in range(11)]
+    assert _enrol(client, uid, vehicles=many).status_code == 422
+    tid = _enrol(client, uid).json()["tenant_id"]
+    assert client.get(f"/api/tenants/{tid}").json()["vehicles"] == []
+    assert client.patch(f"/api/tenants/{tid}", json={"vehicles": None}).status_code == 422

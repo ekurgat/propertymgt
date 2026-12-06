@@ -14,7 +14,7 @@ vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) })
 const mocked = vi.mocked(api)
 const tenant: TenantDetail = {
   id: 42, title: 'Mr', full_name: 'Steve Otieno', email: 'steve@example.com', phone: '0712000000', id_number: null,
-  emergency_name: null, emergency_phone: null, has_portal_account: false,
+  emergency_name: null, emergency_phone: null, vehicles: [], has_portal_account: false,
   tenancies: [{
     id: 7, tenant_id: 42, unit_id: 10, unit_label: 'A1', property_id: 1, property_name: 'Elim Springs',
     start_date: '2026-11-16', end_date: null, monthly_rent: '19000.00', deposit_amount: '19000.00', account_number: 'A1001',

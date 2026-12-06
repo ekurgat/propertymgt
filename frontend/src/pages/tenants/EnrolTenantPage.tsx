@@ -14,6 +14,8 @@ import { DataTable, Money, PageHeader, SectionCard, useIsPhone, type DataColumn 
 import { chargeErrors, toChargesIn } from './chargeDrafts'
 import { ChargesEditor } from './charges'
 import { enrolPayload, type EnrolValues } from './enrol'
+import { vehicleErrors, vehiclesText, toVehiclesIn } from './vehicles'
+import { VehiclesEditor } from './VehiclesEditor'
 import { moveInPreview, type PreviewLine } from './moveIn'
 
 const STEPS = [
@@ -60,6 +62,7 @@ export function EnrolTenantPage() {
       id_number: '',
       emergency_name: '',
       emergency_phone: '',
+      vehicles: [],
       property_id: params.get('property'),
       unit_id: params.get('unit'),
       start_date: todayISO(),
@@ -75,6 +78,7 @@ export function EnrolTenantPage() {
         return {
           full_name: v.full_name.trim() ? null : 'Full name is required',
           email: !v.email.trim() || /^\S+@\S+\.\S+$/.test(v.email.trim()) ? null : 'Enter a valid email',
+          ...vehicleErrors(v.vehicles),
         }
       }
       if (active === 1) {
@@ -197,6 +201,7 @@ export function EnrolTenantPage() {
                 <TextInput label="Emergency contact name" {...form.getInputProps('emergency_name')} />
                 <TextInput label="Emergency contact phone" inputMode="tel" {...form.getInputProps('emergency_phone')} />
               </SimpleGrid>
+              <VehiclesEditor value={form.values.vehicles} onChange={(next) => form.setFieldValue('vehicles', next)} errors={form.errors} />
             </Stack>
           )}
 
@@ -273,6 +278,7 @@ export function EnrolTenantPage() {
                   <Field label="Tenant">{[v.title, v.full_name.trim()].filter(Boolean).join(' ')}</Field>
                   <Field label="Phone">{v.phone.trim() || '—'}</Field>
                   <Field label="Email">{v.email.trim() || '—'}</Field>
+                  <Field label="Vehicles">{v.vehicles.length ? vehiclesText(toVehiclesIn(v.vehicles)) : 'None'}</Field>
                   <Field label="Portal invite">{v.invite && v.email.trim() ? 'Yes' : 'No'}</Field>
                 </dl>
                 <dl className="tenms-stack-pairs">

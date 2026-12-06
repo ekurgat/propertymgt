@@ -34,6 +34,32 @@ OptEmail = Annotated[str | None, BeforeValidator(_email)]
 AccountNumber = Annotated[str | None, BeforeValidator(_account)]
 
 
+def _reg(v):
+    """Registration plates compare and display in one form: upper case, single spaces."""
+    if isinstance(v, str):
+        v = " ".join(v.split()).upper()
+    return v
+
+
+def _trim(v):
+    return " ".join(v.split()) if isinstance(v, str) else v
+
+
+class Vehicle(BaseModel):
+    reg_number: Annotated[str, BeforeValidator(_reg), Field(min_length=2, max_length=20)]
+    color: Annotated[str, BeforeValidator(_trim), Field(min_length=1, max_length=30)]
+
+
+def _unique_regs(v: list[Vehicle]) -> list[Vehicle]:
+    regs = [x.reg_number for x in v]
+    if len(set(regs)) != len(regs):
+        raise ValueError("the same registration number is listed twice")
+    return v
+
+
+Vehicles = Annotated[list[Vehicle], Field(max_length=10)]
+
+
 class ChargeIn(BaseModel):
     category: ChargeCategory
     name: Name
@@ -48,6 +74,12 @@ class TenantFields(BaseModel):
     id_number: OptText = None
     emergency_name: OptText = None
     emergency_phone: OptText = None
+    vehicles: Vehicles = []
+
+    @field_validator("vehicles")
+    @classmethod
+    def _vehicles(cls, v):
+        return _unique_regs(v)
 
 
 class EnrolIn(TenantFields):
@@ -69,6 +101,14 @@ class TenantPatch(BaseModel):
     id_number: OptText = None
     emergency_name: OptText = None
     emergency_phone: OptText = None
+    vehicles: Vehicles | None = None  # the whole list; omit to leave unchanged
+
+    @field_validator("vehicles")
+    @classmethod
+    def _vehicles(cls, v):
+        if v is None:
+            raise ValueError("vehicles cannot be null (send [] to clear)")
+        return _unique_regs(v)
 
     @field_validator("full_name")
     @classmethod
@@ -163,6 +203,7 @@ class TenantDetail(BaseModel):
     id_number: str | None
     emergency_name: str | None
     emergency_phone: str | None
+    vehicles: list[Vehicle]
     has_portal_account: bool
     tenancies: list[TenancyOut]
 

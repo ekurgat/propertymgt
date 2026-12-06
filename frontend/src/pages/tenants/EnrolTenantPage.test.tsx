@@ -124,7 +124,7 @@ describe('EnrolTenantPage', () => {
 
 describe('enrolPayload', () => {
   const values: EnrolValues = {
-    title: '', full_name: ' Ann ', email: '  ', phone: '', id_number: '', emergency_name: '', emergency_phone: '',
+    title: '', full_name: ' Ann ', email: '  ', phone: '', id_number: '', emergency_name: '', emergency_phone: '', vehicles: [],
     property_id: '1', unit_id: '10', start_date: '2026-12-05', monthly_rent: '19000', deposit_amount: '',
     account_number: ' a77 ', charges: [], opening_reading: '', invite: true,
   }

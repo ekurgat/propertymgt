@@ -353,6 +353,7 @@ def tenant_register(db: Session, status: str = "active") -> list[dict]:
         out.append({
             "tenant_id": tn.id, "tenant_name": tn.full_name, "phone": tn.phone,
             "email": tn.email, "id_number": tn.id_number,
+            "vehicles": "; ".join(f"{v['reg_number']} ({v['color']})" for v in (tn.vehicles or [])),
             "tenancy_id": ty and ty.id, "account_number": ty and ty.account_number,
             "property_id": p and p.id, "property_name": p and p.name,
             "unit_id": u and u.id, "unit_label": u and u.label,

@@ -1,6 +1,7 @@
 import type { EnrolIn } from '../../api/types'
 import { toMoneyString } from '../../format'
 import { toChargesIn, type ChargeDraft } from './chargeDrafts'
+import { toVehiclesIn, type VehicleDraft } from './vehicles'
 
 export interface EnrolValues {
   title: string
@@ -10,6 +11,7 @@ export interface EnrolValues {
   id_number: string
   emergency_name: string
   emergency_phone: string
+  vehicles: VehicleDraft[]
   property_id: string | null
   unit_id: string | null
   start_date: string | null
@@ -32,6 +34,7 @@ export function enrolPayload(v: EnrolValues): EnrolIn {
     id_number: opt(v.id_number),
     emergency_name: opt(v.emergency_name),
     emergency_phone: opt(v.emergency_phone),
+    vehicles: v.vehicles.length ? toVehiclesIn(v.vehicles) : undefined,
     unit_id: Number(v.unit_id),
     start_date: v.start_date ?? '',
     monthly_rent: toMoneyString(v.monthly_rent) ?? v.monthly_rent,
