@@ -5,6 +5,7 @@ import csv
 import io
 import re
 from datetime import date
+from decimal import Decimal
 
 import pytest
 from sqlalchemy import text
@@ -354,3 +355,36 @@ def test_reports_require_staff(client):
                  "/api/reports/deposits", "/api/reports/executive",
                  "/api/reports/maintenance", "/api/tenancies/1/statement"):
         assert client.get(path).status_code in (401, 403)
+
+
+# --- late penalties count as billed -------------------------------------------------------
+
+from datetime import timedelta
+
+from app import clock
+from tests import test_penalties as tpen
+
+acme = tpen.acme
+
+
+def test_penalty_counts_as_billed_in_its_month(client, acme, monkeypatch):
+    # test_penalties' helpers drive their own CLOCK; point the app clock at it
+    monkeypatch.setattr(clock, "today", lambda: tpen.CLOCK["today"])
+    tid = tpen._enrol(client, acme, 0)
+    tpen._run(client)
+
+    def nov_billed():
+        r = client.get("/api/reports/collections?from=2026-11-01&to=2026-11-30")
+        assert r.status_code == 200, r.text
+        (row,) = [x for x in r.json() if x["property_id"] == acme["property"]]
+        return Decimal(row["billed"])
+
+    base = nov_billed()
+    assert base == Decimal("19000.00")
+    tpen._apply(acme, tpen.NOV_DUE + timedelta(days=1))  # penalty 1900 dated Nov 7
+    assert nov_billed() == base + Decimal(1900)
+    dash = client.get("/api/dashboard").json()
+    assert Decimal(dash["billed_this_month"]) == base + Decimal(1900)
+    tpen.CLOCK["today"] = date(2026, 11, 20)
+    tpen._waive(acme, client.get(f"/api/tenancies/{tid}/ledger").json()[-1]["invoice_id"])
+    assert nov_billed() == base

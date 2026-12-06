@@ -2,7 +2,9 @@
 
 Definitions (shared by the dashboard and the reports):
 - billed in a month = lines of issued (open/closed) invoices whose `period` is that month,
-  excluding deposit lines (new charges only, never B/F; void and draft invoices excluded);
+  excluding deposit lines (new charges only, never B/F; void and draft invoices excluded),
+  plus late-rent penalties: the net `late_penalty` ledger entries (charges less waivers)
+  dated in that month;
 - collected in a month = matched payments whose paid_at falls in that Nairobi month
   (unmatched and reversed payments excluded);
 - arrears = unpaid non-deposit charges by oldest-debit-first allocation (`age_entries`).
@@ -53,7 +55,8 @@ def _local(d: date) -> datetime:
 
 
 def billed_by_month(db: Session, first: date, last: date) -> dict[tuple[date, int], Decimal]:
-    """(month, property_id) → billed (see module docstring) for months first..last."""
+    """(month, property_id) → billed (see module docstring) for months first..last: invoice
+    lines by invoice period, plus net late-penalty ledger entries by entry_date month."""
     stmt = (
         select(Invoice.period, Unit.property_id, func.sum(InvoiceLine.amount))
         .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
@@ -63,7 +66,20 @@ def billed_by_month(db: Session, first: date, last: date) -> dict[tuple[date, in
                Invoice.period >= first, Invoice.period <= last)
         .group_by(Invoice.period, Unit.property_id)
     )
-    return {(p.replace(day=1), pid): money(v) for p, pid, v in db.execute(stmt)}
+    out = {(p.replace(day=1), pid): money(v) for p, pid, v in db.execute(stmt)}
+    month = func.date_trunc("month", LedgerEntry.entry_date)
+    pen = (
+        select(month, Unit.property_id, func.sum(LedgerEntry.amount))
+        .join(Tenancy, Tenancy.id == LedgerEntry.tenancy_id)
+        .join(Unit, Unit.id == Tenancy.unit_id)
+        .where(LedgerEntry.category == "late_penalty", LedgerEntry.entry_date >= first,
+               LedgerEntry.entry_date < add_months(last, 1))
+        .group_by(month, Unit.property_id)
+    )
+    for m, pid, v in db.execute(pen):
+        key = (m.date() if isinstance(m, datetime) else m, pid)
+        out[key] = out.get(key, ZERO) + money(v)
+    return out
 
 
 def collected_by_month(db: Session, first: date, last: date) -> dict[tuple[date, int], Decimal]:
