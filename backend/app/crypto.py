@@ -59,7 +59,8 @@ MIN_JWT_SECRET = 32
 
 def check_startup_settings(settings: Settings) -> None:
     """Refuse to start outside dev/test with a placeholder or short (< 32 characters)
-    JWT_SECRET, an unusable TENMS_SECRET_KEY or a PUBLIC_BASE_URL that is not public https."""
+    JWT_SECRET, an unusable TENMS_SECRET_KEY, a PUBLIC_BASE_URL that is not public https or
+    no SMTP email backend."""
     if settings.env in ("dev", "test"):
         return
     jwt = settings.jwt_secret or ""
@@ -72,3 +73,6 @@ def check_startup_settings(settings: Settings) -> None:
     if not public_url_ok(settings):
         raise RuntimeError("PUBLIC_BASE_URL must be a public https URL outside dev/test "
                            f"(got {settings.public_base_url!r})")
+    if settings.email_backend != "smtp" or not (settings.smtp_host or "").strip():
+        raise RuntimeError("EMAIL_BACKEND must be 'smtp' with SMTP_HOST set outside dev/test "
+                           "(invitations and password resets are sent by email)")

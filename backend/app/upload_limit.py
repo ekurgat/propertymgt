@@ -6,26 +6,44 @@ _BODY = b'{"detail":"file_too_large"}'
 
 
 class UploadLimitMiddleware:
-    """Pure ASGI size limit for POST uploads. Content-Length over the limit is refused
+    """Pure ASGI request-body size limit: POST uploads (paths / path_limits) and a default cap
+    for every other request. Content-Length over the limit is refused
     before anything is read; a body without one (chunked) is counted as it streams, and
     once it passes the limit the app is fed a disconnect, whatever it then answers is
     dropped, and the client gets 413 file_too_large."""
 
-    def __init__(self, app: ASGIApp, paths: set[str], limit: int | Callable[[], int]) -> None:
+    def __init__(self, app: ASGIApp, paths: set[str], limit: int | Callable[[], int],
+                 path_limits: dict[str, int | Callable[[], int]] | None = None,
+                 default_limit: int | None = None) -> None:
         self.app = app
         self.paths = paths
         self._limit = limit
+        self.path_limits = path_limits or {}
+        self.default_limit = default_limit
+
+    @staticmethod
+    def _value(v: int | Callable[[], int]) -> int:
+        return v() if callable(v) else v
 
     @property
     def limit(self) -> int:
-        return self._limit() if callable(self._limit) else self._limit
+        return self._value(self._limit)
+
+    def _limit_for(self, scope: Scope) -> int | None:
+        """POST uploads and per-path limits first, every other request gets the default."""
+        path = scope["path"]
+        if scope["method"] == "POST":
+            if path in self.paths:
+                return self.limit
+            if path in self.path_limits:
+                return self._value(self.path_limits[path])
+        return self.default_limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
-        if (scope["type"] != "http" or scope["method"] != "POST"
-                or scope["path"] not in self.paths):
+        limit = self._limit_for(scope) if scope["type"] == "http" else None
+        if limit is None:
             await self.app(scope, receive, send)
             return
-        limit = self.limit
         try:
             declared = int(dict(scope["headers"]).get(b"content-length") or 0)
         except ValueError:

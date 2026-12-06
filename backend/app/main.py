@@ -9,6 +9,7 @@ from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
 from app.billing.penalties_router import router as penalties_router
 from app.billing.router import router as billing_router
+from app.company import router as company_router_mod
 from app.company.router import router as company_router
 from app.config import get_settings
 from app.crypto import check_startup_settings
@@ -48,6 +49,7 @@ app = FastAPI(title="TenMS", lifespan=lifespan)
 
 CSRF_HEADER = "X-CSRF-Token"
 UPLOAD_ENVELOPE = 64 * 1024  # multipart boundaries and part headers around an uploaded file
+DEFAULT_BODY_LIMIT = 1024 * 1024  # every request without a bigger upload allowance
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
 UPLOAD_PATHS = {"/api/statements", "/api/imports"}  # CSV/XLSX uploads (statements.MAX_BYTES)
 CSRF_EXEMPT = (
@@ -77,8 +79,11 @@ async def csrf_middleware(request: Request, call_next):
 
 
 # added last = outermost: the size limit applies before anything reads the body
-app.add_middleware(UploadLimitMiddleware, paths=UPLOAD_PATHS,
-                   limit=lambda: statements.MAX_BYTES + UPLOAD_ENVELOPE)
+app.add_middleware(
+    UploadLimitMiddleware, paths=UPLOAD_PATHS,
+    limit=lambda: statements.MAX_BYTES + UPLOAD_ENVELOPE,
+    path_limits={"/api/company/logo": lambda: company_router_mod.MAX_LOGO_BYTES + UPLOAD_ENVELOPE},
+    default_limit=DEFAULT_BODY_LIMIT)
 
 app.include_router(auth_router)
 app.include_router(signup_router)

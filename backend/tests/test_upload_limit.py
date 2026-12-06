@@ -92,3 +92,71 @@ def test_upload_under_limit_ok(client, co):  # noqa: F811
 def test_upload_limit_is_installed_first():
     # outermost user middleware, so nothing reads the body before the count
     assert app.user_middleware[0].cls is UploadLimitMiddleware
+
+
+def test_oversized_json_body_to_a_normal_endpoint_413_unauthenticated(client):
+    r = client.post("/api/auth/login", content=b'{"x":"' + b"a" * (1024 * 1024 + 10) + b'"}',
+                    headers={"content-type": "application/json"})
+    assert (r.status_code, r.json()) == (413, TOO_LARGE)
+
+
+def test_oversized_chunked_json_body_413(client):
+    r = client.post("/api/auth/login", content=(b"a" * 1024 for _ in range(1100)),
+                    headers={"content-type": "application/json"})
+    assert (r.status_code, r.json()) == (413, TOO_LARGE)
+
+
+def test_normal_requests_unaffected_by_default_cap(client, co):  # noqa: F811
+    assert client.get("/api/auth/me").status_code == 200
+    r = client.post("/api/auth/login", json={"email": "nobody@x.io", "password": "p"})
+    assert r.status_code != 413
+
+
+def test_daraja_callback_with_normal_payload_unaffected(client):
+    r = client.post("/api/daraja/sometoken/confirmation", json={"TransID": "X" * 10})
+    assert r.status_code != 413
+
+
+def test_logo_over_its_cap_chunked_413_before_form_parse(client, co, monkeypatch):  # noqa: F811
+    from starlette import formparsers
+
+    from app.company import router as company_router_mod
+
+    monkeypatch.setattr(company_router_mod, "MAX_LOGO_BYTES", 1000)
+    limit = 1000 + UPLOAD_ENVELOPE
+    created = []
+    orig_init = formparsers.MultiPartParser.__init__
+    fed = [0]
+
+    def spy_init(self, headers, stream, *a, **k):
+        created.append(1)
+
+        async def counted():
+            async for chunk in stream:
+                fed[0] += len(chunk)
+                yield chunk
+        orig_init(self, headers, counted(), *a, **k)
+
+    monkeypatch.setattr(formparsers.MultiPartParser, "__init__", spy_init)
+    boundary = "bnd"
+    head = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+            f'filename="l.png"\r\nContent-Type: image/png\r\n\r\n').encode()
+
+    def body():
+        yield head
+        for _ in range(400):
+            yield b"x" * 1024
+        yield f"\r\n--{boundary}--\r\n".encode()
+
+    r = client.post("/api/company/logo", content=body(),
+                    headers={"content-type": f"multipart/form-data; boundary={boundary}"})
+    assert (r.status_code, r.json()) == (413, TOO_LARGE)
+    assert fed[0] <= limit
+
+
+def test_logo_over_its_cap_with_content_length_413_unauthenticated(client, monkeypatch):
+    from app.company import router as company_router_mod
+
+    monkeypatch.setattr(company_router_mod, "MAX_LOGO_BYTES", 1000)
+    r = client.post("/api/company/logo", files={"file": ("l.png", b"x" * 70000, "image/png")})
+    assert (r.status_code, r.json()) == (413, TOO_LARGE)

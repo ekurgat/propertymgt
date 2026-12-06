@@ -473,7 +473,8 @@ GOOD_JWT = "j" * 32
 
 
 def _settings(**kw) -> Settings:
-    return get_settings().model_copy(update={"env": "prod", "jwt_secret": GOOD_JWT, **kw})
+    return get_settings().model_copy(update={"env": "prod", "jwt_secret": GOOD_JWT,
+                                            "email_backend": "smtp", "smtp_host": "smtp.example.com", **kw})
 
 
 GOOD_KEY = Fernet.generate_key().decode()
@@ -494,6 +495,15 @@ def test_startup_needs_public_https_outside_dev():
         _settings(tenms_secret_key=GOOD_KEY, public_base_url="https://tenms.example.com"))
     # dev/test: checked lazily, with the same clear message
     crypto.check_startup_settings(_settings(env="test", tenms_secret_key=None))
+
+
+@pytest.mark.parametrize("kw", [{"email_backend": "console"}, {"smtp_host": None}, {"smtp_host": ""}])
+def test_startup_refuses_without_smtp_outside_dev(kw):
+    good = {"tenms_secret_key": GOOD_KEY, "public_base_url": "https://tenms.example.com"}
+    with pytest.raises(RuntimeError, match="SMTP"):
+        crypto.check_startup_settings(_settings(**good, **kw))
+    crypto.check_startup_settings(_settings(env="dev", **good, **kw))
+    crypto.check_startup_settings(_settings(env="test", **good, **kw))
 
 
 @pytest.mark.parametrize("jwt", ["", "CHANGE_ME_long_random_string_that_is_long_enough_x",
