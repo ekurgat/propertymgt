@@ -106,6 +106,13 @@ def _operations_chain(c, company_id, property_id, key):
         "amount, invoice_id) values (:c, :t, '2026-11-01', 'charge', 'rent', 100, :i)",
         c=company_id, t=ids["tenancy"], i=ids["invoice"],
     )
+    ids["maintenance_request"] = _ins(
+        c,
+        "insert into maintenance_requests (company_id, property_id, unit_id, tenancy_id, kind, "
+        "category, title, description) values (:c, :p, :u, :t, 'maintenance', 'plumbing', "
+        "'Leak', '')",
+        c=company_id, p=property_id, u=ids["unit"], t=ids["tenancy"],
+    )
     return ids
 
 
@@ -300,7 +307,7 @@ OPERATIONS_TABLES = [
     "daraja_callbacks",
 ]  # fmt: skip
 SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
-                 "imports"]
+                 "imports", "maintenance_requests"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -378,6 +385,11 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
             "insert into daraja_callbacks (company_id, raw) values (:b, '{}')", {}
         ),
         "imports": ("insert into imports (company_id, filename) values (:b, 'evil.csv')", {}),
+        "maintenance_requests": (
+            ("insert into maintenance_requests (company_id, property_id, kind, category, title, "
+             "description) values (:b, :p, 'complaint', 'noise', 'Evil', '')"),
+            {"p": b["property"]},
+        ),
     }
     sql, extra = inserts[table]
     with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
@@ -434,6 +446,7 @@ TENANT_OWNED = {
     "tenants": "tenant", "tenancies": "tenancy", "tenancy_charges": "tenancy_charge",
     "meter_readings": "meter_reading", "invoices": "invoice", "invoice_lines": "invoice_line",
     "payments": "payment", "ledger_entries": "ledger_entry",
+    "maintenance_requests": "maintenance_request",
 }  # fmt: skip
 
 
@@ -666,7 +679,8 @@ DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines")
     [(t, "draft") for t in DRAFT_DELETABLE]
     + [(t, "import") for t in IMPORT_DELETABLE]
     + [(t, None) for t in [*OPERATIONS_TABLES, "imports", "memberships", "invitations",
-                           "audit_log"] if t not in (*DRAFT_DELETABLE, *IMPORT_DELETABLE)],
+                           "audit_log", "maintenance_requests"]
+       if t not in (*DRAFT_DELETABLE, *IMPORT_DELETABLE)],
 )
 def test_delete_granted_only_on_draft_editable_tables(app_engine_t, two_tenants, table, allowed):
     a = two_tenants["a"]
@@ -872,3 +886,24 @@ def test_import_guards_are_installed_and_enabled(owner_engine):
     assert {"ledger_entries.ledger_entries_delete_untouched",
             "tenancies.tenancies_delete_untouched"} <= policies
     assert "tenms_app" not in owners  # the app role cannot drop or disable them
+
+
+@pytest.mark.parametrize("target", ["other_tenancy", "common_area"])
+def test_tenant_context_cannot_file_request_outside_own_tenancy(
+    app_engine_t, two_tenants_one_company, target
+):
+    """Portal inserts into maintenance_requests must name one of the tenant's tenancies (0013):
+    not another tenant's, and not a common area (no tenancy, staff only)."""
+    w = two_tenants_one_company
+    a2 = w["a2"]
+    tenancy = a2["tenancy"] if target == "other_tenancy" else None
+    with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:
+        prop = db.execute(text("select property_id from units where id = :u"),
+                          {"u": a2["unit"]}).scalar_one()
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(text(
+                "insert into maintenance_requests (company_id, property_id, unit_id, tenancy_id, "
+                "kind, category, title, description) values (:c, :p, :u, :t, 'complaint', "
+                "'noise', 'x', '')"),
+                {"c": w["company"], "p": prop, "u": a2["unit"], "t": tenancy})
+        assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)

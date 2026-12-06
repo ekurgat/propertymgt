@@ -1,44 +1,39 @@
-import { Alert, Button, Group, SimpleGrid, Stack, Tabs, Text } from '@mantine/core'
+import { Button, Group, SimpleGrid, Stack, Tabs, Text } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
-import { IconChartBar, IconDownload } from '@tabler/icons-react'
+import { IconChartBar } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
-import { useState, type ReactNode } from 'react'
+import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { ArrearsRow, CollectionsRow, OccupancyRow } from '../../api/types'
 import { formatMonth, todayISO } from '../../dates'
-import { formatKsh, fromCents, toCents } from '../../format'
+import { formatKsh, toCents } from '../../format'
 import { plural } from '../payments/payments'
 import { arrearsTotals } from './arrears'
-import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
+import { DepositsReport } from './DepositsReport'
+import { ExecutiveReport } from './ExecutiveReport'
+import { MaintenanceReport } from './MaintenanceReport'
+import { RegisterReport } from './RegisterReport'
+import { RentRollReport } from './RentRollReport'
+import { ReportActions, ReportBody } from './shared'
+import { sumCents } from './paths'
 
-type ReportTab = 'arrears' | 'collections' | 'occupancy'
-const TABS: ReportTab[] = ['arrears', 'collections', 'occupancy']
 
-/** A plain link: the session cookie is same-origin, so the browser downloads the CSV itself. */
-export function CsvLink({ path }: { path: string }) {
-  const href = `/api${path}${path.includes('?') ? '&' : '?'}format=csv`
-  return (
-    <Button component="a" href={href} download variant="default" size="xs" leftSection={<IconDownload size={14} stroke={2} />}>
-      Download CSV
-    </Button>
-  )
-}
-
-function ReportBody<T>({ query, cols, empty, children }: { query: { data?: T[]; isLoading: boolean; isError: boolean }; cols: number; empty: ReactNode; children: (rows: T[]) => ReactNode }) {
-  if (query.isLoading) return <TableSkeleton cols={cols} />
-  if (query.isError)
-    return (
-      <Alert color="red" variant="light" m="md">
-        Could not load the report.
-      </Alert>
-    )
-  if (!query.data?.length) return <>{empty}</>
-  return <>{children(query.data)}</>
-}
-
-const sumCents = <T,>(rows: T[], pick: (r: T) => string) => fromCents(rows.reduce((s, r) => s + toCents(pick(r)), 0))
+const TABS = [
+  { value: 'register', label: 'Tenant register' },
+  { value: 'rent-roll', label: 'Rent roll' },
+  { value: 'collections', label: 'Collections' },
+  { value: 'arrears', label: 'Arrears' },
+  { value: 'occupancy', label: 'Occupancy' },
+  { value: 'deposits', label: 'Deposits' },
+  { value: 'maintenance', label: 'Maintenance' },
+  { value: 'executive', label: 'Executive summary' },
+] as const
+type ReportTab = (typeof TABS)[number]['value']
+/** Arrears stays the landing tab: the dashboard links to it and it is the report staff open most. */
+const DEFAULT_TAB: ReportTab = 'arrears'
 
 const arrearsColumns: DataColumn<ArrearsRow>[] = [
   {
@@ -68,9 +63,9 @@ function ArrearsReport() {
   const query = useQuery({ queryKey: ['reports', 'arrears'], queryFn: () => api<ArrearsRow[]>('/reports/arrears') })
   const t = query.data && arrearsTotals(query.data)
   return (
-    <Stack gap="lg">
+    <Stack gap="md">
       {t && (
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing={{ base: 'md', sm: 'lg' }}>
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 3 }} spacing="sm">
           <StatCard
             label="Active tenancies"
             value={<Money value={t.active} />}
@@ -85,7 +80,7 @@ function ArrearsReport() {
         flush
         title="Arrears"
         description="Tenancies that owe money, aged by the date of the unpaid charge. Payments clear the oldest charges first; unpaid deposits are shown apart."
-        actions={<CsvLink path="/reports/arrears" />}
+        actions={<ReportActions path="/reports/arrears" title="Arrears and ageing" />}
       >
         <ReportBody query={query} cols={6} empty={<EmptyState icon={<IconChartBar size={20} stroke={1.75} />} title="No arrears" description="Every tenancy is paid up." />}>
           {(r) => <DataTable caption="Arrears" minWidth={920} rows={r} rowKey={(x) => x.tenancy_id} columns={arrearsColumns} />}
@@ -121,11 +116,11 @@ function CollectionsReport() {
           ? `Billed ${formatKsh(sumCents(rows, (r) => r.billed))}, collected ${formatKsh(sumCents(rows, (r) => r.collected))}. Billed counts new charges by invoice month, deposits excluded.`
           : 'Billed and collected per property and month.'
       }
-      actions={<CsvLink path={path} />}
+      actions={<ReportActions path={path} title="Rent collection" />}
     >
-      <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="sm">
-        <MonthPickerInput label="From" valueFormat="MMM YYYY" value={from} onChange={setFrom} maxDate={to ?? undefined} clearable w={160} />
-        <MonthPickerInput label="To" valueFormat="MMM YYYY" value={to} onChange={setTo} minDate={from ?? undefined} clearable w={160} />
+      <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="xs">
+        <MonthPickerInput size="xs" label="From" valueFormat="MMM YYYY" value={from} onChange={setFrom} maxDate={to ?? undefined} clearable w={160} />
+        <MonthPickerInput size="xs" label="To" valueFormat="MMM YYYY" value={to} onChange={setTo} minDate={from ?? undefined} clearable w={160} />
       </Group>
       <ReportBody query={query} cols={4} empty={<EmptyState title="Nothing billed or collected" description="Pick a different range of months." />}>
         {(r) => <DataTable caption="Collections" minWidth={640} rows={r} rowKey={(x) => `${x.month}-${x.property_id}`} columns={collectionsColumns} />}
@@ -152,7 +147,7 @@ function OccupancyReport() {
       flush
       title="Occupancy"
       description={rows.length ? `${occupied} of ${total} active units let across ${plural(rows.length, 'property', 'properties')}.` : 'Let and vacant units per active property.'}
-      actions={<CsvLink path="/reports/occupancy" />}
+      actions={<ReportActions path="/reports/occupancy" title="Occupancy and vacancy" />}
     >
       <ReportBody
         query={query}
@@ -177,28 +172,42 @@ function OccupancyReport() {
 
 export function ReportsPage() {
   const [params, setParams] = useSearchParams()
-  const requested = params.get('tab') as ReportTab | null
-  const tab: ReportTab = requested && TABS.includes(requested) ? requested : 'arrears'
+  const requested = params.get('tab')
+  const tab: ReportTab = TABS.find((t) => t.value === requested)?.value ?? DEFAULT_TAB
   return (
     <>
-      <PageHeader
-        title="Reports"
-        description="Arrears, collections and occupancy across the company. Each report downloads as CSV with the same columns."
-      />
-      <Tabs value={tab} onChange={(v) => setParams({ tab: v ?? 'arrears' }, { replace: true })} keepMounted={false}>
+      <PageHeader title="Reports" description="Company-wide reports. Each one previews as a PDF with the filters you set, and most download as CSV." />
+      <Tabs value={tab} onChange={(v) => setParams({ tab: v ?? DEFAULT_TAB }, { replace: true })} keepMounted={false}>
         <Tabs.List mb="sm">
-          <Tabs.Tab value="arrears">Arrears</Tabs.Tab>
-          <Tabs.Tab value="collections">Collections</Tabs.Tab>
-          <Tabs.Tab value="occupancy">Occupancy</Tabs.Tab>
+          {TABS.map((t) => (
+            <Tabs.Tab key={t.value} value={t.value}>
+              {t.label}
+            </Tabs.Tab>
+          ))}
         </Tabs.List>
-        <Tabs.Panel value="arrears">
-          <ArrearsReport />
+        <Tabs.Panel value="register">
+          <RegisterReport />
+        </Tabs.Panel>
+        <Tabs.Panel value="rent-roll">
+          <RentRollReport />
         </Tabs.Panel>
         <Tabs.Panel value="collections">
           <CollectionsReport />
         </Tabs.Panel>
+        <Tabs.Panel value="arrears">
+          <ArrearsReport />
+        </Tabs.Panel>
         <Tabs.Panel value="occupancy">
           <OccupancyReport />
+        </Tabs.Panel>
+        <Tabs.Panel value="deposits">
+          <DepositsReport />
+        </Tabs.Panel>
+        <Tabs.Panel value="maintenance">
+          <MaintenanceReport />
+        </Tabs.Panel>
+        <Tabs.Panel value="executive">
+          <ExecutiveReport />
         </Tabs.Panel>
       </Tabs>
     </>

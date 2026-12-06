@@ -12,6 +12,7 @@ from app.config import get_settings
 from app.crypto import check_startup_settings
 from app.errors import DomainError
 from app.imports.router import router as imports_router
+from app.maintenance.router import router as maintenance_router
 from app.mpesa.router import public_router as daraja_callbacks_router
 from app.mpesa.router import router as mpesa_router
 from app.payments import statements
@@ -89,6 +90,7 @@ app.include_router(readings_router)
 app.include_router(billing_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(maintenance_router)
 app.include_router(search_router)
 app.include_router(portal_router)
 app.include_router(imports_router)

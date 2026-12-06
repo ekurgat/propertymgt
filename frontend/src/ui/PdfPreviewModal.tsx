@@ -1,0 +1,147 @@
+import { ActionIcon, Alert, Button, Group, Modal, Skeleton, Text, Tooltip } from '@mantine/core'
+import { IconDownload, IconExternalLink, IconFileTypePdf, IconRefresh } from '@tabler/icons-react'
+import { useEffect, useState } from 'react'
+import { apiBlob } from '../api/client'
+import { friendlyError } from '../pages/auth/errors'
+import { fallbackPdfName, pdfPath } from './pdf'
+import { useIsPhone } from './useIsPhone'
+
+/** The outcome of one fetch, tagged with the request it answers; any other request reads as loading. */
+type PdfResult = { request: string } & ({ status: 'ready'; url: string; name: string } | { status: 'error'; message: string })
+
+export interface PdfPreviewModalProps {
+  opened: boolean
+  onClose: () => void
+  /** Report name: the modal title and the basis of the fallback filename. */
+  title: string
+  /** API path of the PDF, with `format=pdf` already on it (see `pdfPath`). */
+  path: string
+  /** Download name when the server sends no Content-Disposition filename. */
+  filename?: string
+}
+
+/**
+ * A large in-page PDF viewer: fetches the PDF through the api client (session cookie, refresh,
+ * error codes), shows it in an iframe from a blob URL, and offers Download and Open in new tab.
+ * The blob URL is revoked when the modal closes or the path changes.
+ */
+export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfPreviewModalProps) {
+  const phone = useIsPhone()
+  const [result, setResult] = useState<PdfResult | null>(null)
+  const [attempt, setAttempt] = useState(0)
+  const request = `${path}#${attempt}`
+
+  useEffect(() => {
+    if (!opened) return
+    let cancelled = false
+    let url: string | null = null
+    apiBlob(path)
+      .then(({ blob, filename: served }) => {
+        if (cancelled) return
+        // Some servers send a generic type; the iframe only renders inline as application/pdf.
+        const pdf = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' })
+        url = URL.createObjectURL(pdf)
+        setResult({ request, status: 'ready', url, name: served ?? filename ?? fallbackPdfName(title) })
+      })
+      .catch((err: unknown) => {
+        if (!cancelled) setResult({ request, status: 'error', message: friendlyError(err) })
+      })
+    return () => {
+      cancelled = true
+      if (url) URL.revokeObjectURL(url)
+    }
+  }, [opened, path, request, filename, title])
+
+  // A result for an earlier request (or a closed modal) is stale: its URL has been revoked.
+  const state = opened && result?.request === request ? result : { status: 'loading' as const }
+
+  const ready = state.status === 'ready' ? state : null
+  // Closing revokes the URL (effect cleanup), so forget the result with it.
+  const close = () => {
+    setResult(null)
+    onClose()
+  }
+  const frameHeight = phone ? 'calc(100dvh - 76px)' : 'calc(100vh - 160px)'
+
+  return (
+    <Modal.Root opened={opened} onClose={close} size="90%" fullScreen={phone} centered={!phone}>
+      <Modal.Overlay />
+      <Modal.Content>
+        <Modal.Header py="xs">
+          <Group gap={8} wrap="nowrap" miw={0} style={{ flex: 1 }}>
+            <IconFileTypePdf size={18} stroke={1.75} aria-hidden />
+            <Modal.Title style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</Modal.Title>
+          </Group>
+          <Group gap="xs" wrap="nowrap">
+            {ready &&
+              (phone ? (
+                <>
+                  <Tooltip label="Download PDF">
+                    <ActionIcon component="a" href={ready.url} download={ready.name} variant="default" size="lg" aria-label="Download PDF">
+                      <IconDownload size={16} stroke={2} />
+                    </ActionIcon>
+                  </Tooltip>
+                  <Tooltip label="Open in new tab">
+                    <ActionIcon component="a" href={ready.url} target="_blank" rel="noopener" variant="default" size="lg" aria-label="Open in new tab">
+                      <IconExternalLink size={16} stroke={2} />
+                    </ActionIcon>
+                  </Tooltip>
+                </>
+              ) : (
+                <>
+                  <Button component="a" href={ready.url} target="_blank" rel="noopener" variant="default" size="xs" leftSection={<IconExternalLink size={14} stroke={2} />}>
+                    Open in new tab
+                  </Button>
+                  <Button component="a" href={ready.url} download={ready.name} size="xs" leftSection={<IconDownload size={14} stroke={2} />}>
+                    Download PDF
+                  </Button>
+                </>
+              ))}
+            <Modal.CloseButton aria-label="Close preview" />
+          </Group>
+        </Modal.Header>
+        <Modal.Body p={0}>
+          {state.status === 'loading' && (
+            <div role="status" aria-label="Loading PDF" style={{ padding: 'var(--mantine-spacing-md)' }}>
+              <Skeleton height={`calc(${frameHeight} - 32px)`} radius="sm" />
+            </div>
+          )}
+          {state.status === 'error' && (
+            <Alert color="red" variant="light" m="md" title="Could not load the PDF">
+              <Text size="sm" mb="sm">
+                {state.message}
+              </Text>
+              <Button size="xs" variant="default" leftSection={<IconRefresh size={14} stroke={2} />} onClick={() => setAttempt((n) => n + 1)}>
+                Try again
+              </Button>
+            </Alert>
+          )}
+          {ready && <iframe title={`${title} PDF`} src={ready.url} style={{ display: 'block', width: '100%', height: frameHeight, border: 0 }} />}
+        </Modal.Body>
+      </Modal.Content>
+    </Modal.Root>
+  )
+}
+
+export interface PdfPreviewButtonProps {
+  /** API path of the report without `format`; the button adds `format=pdf`. */
+  path: string
+  title: string
+  filename?: string
+  label?: string
+  variant?: 'default' | 'filled' | 'subtle' | 'light'
+  size?: 'xs' | 'sm' | 'md'
+}
+
+/** "Preview PDF": a button that opens the PdfPreviewModal for a report path. */
+export function PdfPreviewButton({ path, title, filename, label = 'Preview PDF', variant = 'default', size = 'xs' }: PdfPreviewButtonProps) {
+  const [opened, setOpened] = useState(false)
+  return (
+    <>
+      <Button variant={variant} size={size} leftSection={<IconFileTypePdf size={14} stroke={2} />} onClick={() => setOpened(true)}>
+        {label}
+      </Button>
+      <PdfPreviewModal opened={opened} onClose={() => setOpened(false)} title={title} path={pdfPath(path)} filename={filename} />
+    </>
+  )
+}

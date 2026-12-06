@@ -17,6 +17,8 @@ import { PortalInvoicesPage } from './pages/portal/PortalInvoicesPage'
 import { PortalOverviewPage } from './pages/portal/PortalOverviewPage'
 import { PortalPaymentsPage } from './pages/portal/PortalPaymentsPage'
 import { PortalWaterPage } from './pages/portal/PortalWaterPage'
+import { PortalRequestsPage } from './pages/portal/PortalRequestsPage'
+import { MaintenancePage } from './pages/maintenance/MaintenancePage'
 import { DashboardPage } from './pages/dashboard/DashboardPage'
 import { PaymentsPage } from './pages/payments/PaymentsPage'
 import { StatementPage } from './pages/payments/StatementPage'
@@ -60,7 +62,7 @@ function Home() {
   return <Navigate to={homePath(me)} replace />
 }
 
-const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/reports', '/settings', '/platform', '/portal']
+const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/maintenance', '/reports', '/settings', '/platform', '/portal']
 
 export default function App() {
   const { pathname } = useLocation()
@@ -101,6 +103,7 @@ export default function App() {
             <Route path="/settings/mpesa" element={<MpesaSettingsPage />} />
             <Route path="/payments" element={<PaymentsPage />} />
             <Route path="/payments/statements/:id" element={<StatementPage />} />
+            <Route path="/maintenance" element={<MaintenancePage />} />
             <Route path="/reports" element={<ReportsPage />} />
           </Route>
         </Route>
@@ -110,6 +113,7 @@ export default function App() {
             <Route path="/portal/invoices" element={<PortalInvoicesPage />} />
             <Route path="/portal/payments" element={<PortalPaymentsPage />} />
             <Route path="/portal/water" element={<PortalWaterPage />} />
+            <Route path="/portal/requests" element={<PortalRequestsPage />} />
           </Route>
         </Route>
         <Route path="*" element={<Home />} />

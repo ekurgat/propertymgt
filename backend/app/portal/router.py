@@ -1,12 +1,13 @@
-"""Tenant portal (read-only). Every route runs with the RLS tenant context set
+"""Tenant portal (read-only, except reporting a maintenance issue). Every route runs with the RLS tenant context set
 (`set_context(..., tenant_id=...)`), so only the signed-in tenant's rows are visible even if a
 query here forgets a filter. Drafts and voided invoices are never shown."""
 
 from dataclasses import dataclass
+from datetime import date
 from decimal import Decimal
-from typing import Annotated
+from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, Query, Response
 from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -19,10 +20,13 @@ from app.billing.service import ZERO, money
 from app.company.router import find_logo, logo_response
 from app.db import set_context
 from app.errors import DomainError
+from app.maintenance import service as maintenance
+from app.maintenance.schemas import MaintenanceOut, PortalMaintenanceIn
 from app.models import (
     Company,
     Invoice,
     InvoiceLine,
+    MaintenanceRequest,
     Membership,
     MeterReading,
     Payment,
@@ -46,6 +50,9 @@ from app.portal.schemas import (
     PortalWaterTenancy,
 )
 from app.readings import service as readings
+from app.reports import pdf as report_pdf
+from app.reports.statement import statement_pdf, statement_rows
+from app.tenants.schemas import LedgerEntryOut
 
 router = APIRouter(prefix="/api/portal", tags=["portal"])
 
@@ -261,3 +268,54 @@ def water(ctx: Ctx) -> PortalWater:
             start_date=ty.start_date, end_date=ty.end_date, readings=points,
             total_consumption=total))
     return PortalWater(tenancies=out, total_consumption=grand)
+
+
+@router.get("/statement", response_model=list[LedgerEntryOut])
+def statement(ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
+              to: date | None = None, format: Literal["json", "pdf"] = "json"):
+    """Statement of account of the tenant's current tenancy (the active one, else the most
+    recent): ledger rows from..to after an opening-balance row. 409 no_tenancy."""
+    tenancies = _tenancies(ctx)
+    if not tenancies:
+        raise DomainError(409, "no_tenancy")
+    t = tenancies[0][0]
+    rows = statement_rows(ctx.db, t, from_, to)
+    if format == "pdf":
+        return report_pdf.pdf_response(statement_pdf(ctx.db, t, rows, from_, to),
+                                       f"statement-{report_pdf.safe_name(t.account_number)}")
+    return rows
+
+
+@router.get("/maintenance", response_model=list[MaintenanceOut])
+def list_maintenance(ctx: Ctx) -> list[dict]:
+    """The tenant's requests: those of their tenancies (RLS allows no others)."""
+    own = select(Tenancy.id).where(Tenancy.tenant_id == ctx.tenant.id)
+    return maintenance.rows(ctx.db, MaintenanceRequest.tenancy_id.in_(own))
+
+
+@router.post("/maintenance", response_model=MaintenanceOut, status_code=201)
+def create_maintenance(body: PortalMaintenanceIn, ctx: Ctx) -> dict:
+    """Report an issue on the tenant's active tenancy's unit (priority normal, reported via
+    the portal). 409 no_active_tenancy."""
+    active = [ty for ty, _, _ in _tenancies(ctx) if ty.status == "active"]
+    if not active:
+        raise DomainError(409, "no_active_tenancy")
+    ty = active[0]
+    unit = ctx.db.get(Unit, ty.unit_id)
+    m = maintenance.create(
+        ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user_id,
+        property_id=unit.property_id, unit_id=unit.id, tenancy_id=ty.id, kind=body.kind,
+        category=body.category, priority="normal", title=body.title,
+        description=body.description, reported_via="portal")
+    # audit_log is staff-only under RLS (0012): write it outside the tenant context, then
+    # narrow back to the tenant for the rest of the request.
+    set_context(ctx.db, company_id=ctx.company_id, user_id=ctx.user_id)
+    maintenance.audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user_id,
+                      action="maintenance.created", request_id=m.id,
+                      data={"kind": m.kind, "category": m.category, "priority": m.priority,
+                            "title": m.title, "property_id": m.property_id,
+                            "unit_id": m.unit_id, "tenancy_id": m.tenancy_id,
+                            "reported_via": "portal"})
+    set_context(ctx.db, company_id=ctx.company_id, user_id=ctx.user_id,
+                tenant_id=ctx.tenant.id)
+    return maintenance.one(ctx.db, m.id)

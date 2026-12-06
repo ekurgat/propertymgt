@@ -19,7 +19,17 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.billing.service import ZERO, money
-from app.models import Invoice, InvoiceLine, LedgerEntry, Payment, Property, Tenancy, Tenant, Unit
+from app.models import (
+    Invoice,
+    InvoiceLine,
+    LedgerEntry,
+    Payment,
+    Property,
+    Tenancy,
+    TenancyCharge,
+    Tenant,
+    Unit,
+)
 
 BUCKETS = ("days_0_30", "days_31_60", "days_61_90", "days_90_plus")
 
@@ -316,3 +326,226 @@ def arrears(db: Session) -> list[dict]:
         })
     out.sort(key=lambda r: (-r["balance"], r["tenant_name"].lower(), r["tenancy_id"]))
     return out
+
+
+# ------------------------------------------------------------------ more reports (R1.x)
+
+def percent(part, whole) -> Decimal | None:
+    return money(Decimal(part) * 100 / whole) if whole else None
+
+
+def tenant_register(db: Session, status: str = "active") -> list[dict]:
+    """One row per tenancy, plus one row (tenancy fields null, status "none") per tenant with
+    no tenancy at all (only when status is "all"). `status`: active | ended | all.
+    balance = the tenancy's ledger balance (0.00 without a tenancy). Sorted by property name,
+    unit label, tenant name (rows without a tenancy last)."""
+    stmt = (
+        select(Tenant, Tenancy, Unit, Property)
+        .outerjoin(Tenancy, Tenancy.tenant_id == Tenant.id)
+        .outerjoin(Unit, Unit.id == Tenancy.unit_id)
+        .outerjoin(Property, Property.id == Unit.property_id)
+    )
+    if status in ("active", "ended"):
+        stmt = stmt.where(Tenancy.status == status)
+    bal = balances(db)
+    out = []
+    for tn, ty, u, p in db.execute(stmt):
+        out.append({
+            "tenant_id": tn.id, "tenant_name": tn.full_name, "phone": tn.phone,
+            "email": tn.email, "id_number": tn.id_number,
+            "tenancy_id": ty and ty.id, "account_number": ty and ty.account_number,
+            "property_id": p and p.id, "property_name": p and p.name,
+            "unit_id": u and u.id, "unit_label": u and u.label,
+            "start_date": ty and ty.start_date, "end_date": ty and ty.end_date,
+            "monthly_rent": ty and ty.monthly_rent, "deposit_amount": ty and ty.deposit_amount,
+            "status": ty.status if ty else "none",
+            "balance": bal.get(ty.id, ZERO) if ty else ZERO,
+        })
+    out.sort(key=lambda r: (r["property_name"] is None, (r["property_name"] or "").lower(),
+                            (r["unit_label"] or "").lower(), r["tenant_name"].lower(),
+                            r["tenancy_id"] or 0))
+    return out
+
+
+def rent_roll(db: Session, property_id: int | None = None) -> list[dict]:
+    """One row per active unit of an active property (vacant included), with the active
+    tenancy's rent, recurring charges (`tenancy_charges`), expected_monthly = rent + charges
+    and balance; a vacant unit has zeros there and its default_rent as the asking rent."""
+    stmt = (
+        select(Unit, Property, Tenancy, Tenant)
+        .join(Property, Property.id == Unit.property_id)
+        .outerjoin(Tenancy, and_(Tenancy.unit_id == Unit.id, Tenancy.status == "active"))
+        .outerjoin(Tenant, Tenant.id == Tenancy.tenant_id)
+        .where(Unit.is_active, Property.is_active)
+    )
+    if property_id is not None:
+        stmt = stmt.where(Property.id == property_id)
+    rows = db.execute(stmt).all()
+    tids = [ty.id for _, _, ty, _ in rows if ty is not None]
+    charges: dict[int, Decimal] = {}
+    if tids:
+        charges = {t: money(v) for t, v in db.execute(
+            select(TenancyCharge.tenancy_id, func.sum(TenancyCharge.amount))
+            .where(TenancyCharge.tenancy_id.in_(tids)).group_by(TenancyCharge.tenancy_id))}
+    bal = balances(db, Tenancy.id.in_(tids)) if tids else {}
+    out = []
+    for u, p, ty, tn in rows:
+        rent = ty.monthly_rent if ty else ZERO
+        extra = charges.get(ty.id, ZERO) if ty else ZERO
+        out.append({
+            "property_id": p.id, "property_name": p.name, "unit_id": u.id,
+            "unit_label": u.label, "unit_type": u.unit_type, "occupied": ty is not None,
+            "tenant_id": tn and tn.id, "tenant_name": tn and tn.full_name,
+            "account_number": ty and ty.account_number, "start_date": ty and ty.start_date,
+            "monthly_rent": rent, "recurring_charges": extra, "expected_monthly": rent + extra,
+            "default_rent": u.default_rent,
+            "balance": bal.get(ty.id, ZERO) if ty else ZERO,
+        })
+    out.sort(key=lambda r: (r["property_name"].lower(), r["property_id"],
+                            r["unit_label"].lower(), r["unit_id"]))
+    return out
+
+
+DEPOSIT_TOTALS = ("deposit_required", "deposit_paid", "deposit_outstanding", "deposit_applied",
+                  "deposit_refunded", "deposit_held")
+
+
+def deposits(db: Session, status: str = "all") -> list[dict]:
+    """Security deposits: one row per tenancy with deposit_amount > 0 or any deposit ledger
+    activity ('deposit' / 'deposit_applied' entries or imported `deposit_held` entries).
+    `status`: active | ended | all.
+
+    Derivation (entries of void invoices are ignored throughout):
+    - deposit_required = tenancy.deposit_amount;
+    - deposit_outstanding = the unpaid deposit exactly as the arrears report shows it
+      (`age_entries`: payments cover the oldest debits first, a deposit before the same day's
+      rent; deposit applications then cover unpaid deposit first);
+    - deposit_paid = max(0, deposit charged − deposit unpaid by payments alone) + imported,
+      where "unpaid by payments alone" is the same allocation without the deposit
+      applications (applying a deposit is not paying it), deposit charged = positive
+      'deposit' charges, imported = the +X of `deposit_held` entries (a deposit paid before
+      TenMS). Normally deposit_paid + deposit_outstanding = deposit_required; they differ
+      only when a deposit that was never fully paid is applied at move-out;
+    - refunds R = all `refund` entries, applications A = −('deposit_applied' adjustments +
+      negative 'deposit' lines of final invoices) — the same inputs as
+      `billing.service.deposit_held`, so held agrees with the tenant page whenever payments
+      cover the deposit;
+    - deposit_refunded = min(R, deposit_paid);
+    - deposit_applied = min(A, deposit_paid − deposit_refunded): at move-out the whole deposit
+      held is applied and any excess credit refunded, so the refunded part is reported as
+      refunded and only the rest as applied against the final bill;
+    - deposit_held = deposit_paid − deposit_applied − deposit_refunded (never negative).
+    """
+    deposit_rows = select(LedgerEntry.tenancy_id).where(or_(
+        LedgerEntry.category.in_(("deposit", "deposit_applied")),
+        LedgerEntry.entry_type == "deposit_held"))
+    stmt = (
+        select(Tenancy, Tenant, Unit, Property)
+        .join(Tenant, Tenant.id == Tenancy.tenant_id).join(Unit, Unit.id == Tenancy.unit_id)
+        .join(Property, Property.id == Unit.property_id)
+        .where(or_(Tenancy.deposit_amount > 0, Tenancy.id.in_(deposit_rows)))
+    )
+    if status in ("active", "ended"):
+        stmt = stmt.where(Tenancy.status == status)
+    rows = db.execute(stmt).all()
+    if not rows:
+        return []
+    tids = [ty.id for ty, *_ in rows]
+    void_ids = select(Invoice.id).where(Invoice.status == "void")
+    sums: dict[int, dict[str, Decimal]] = defaultdict(lambda: defaultdict(lambda: ZERO))
+    for tid, etype, cat, amount in db.execute(
+        select(LedgerEntry.tenancy_id, LedgerEntry.entry_type, LedgerEntry.category,
+               LedgerEntry.amount)
+        .where(LedgerEntry.tenancy_id.in_(tids),
+               or_(LedgerEntry.invoice_id.is_(None), LedgerEntry.invoice_id.not_in(void_ids)))
+    ):
+        s = sums[tid]
+        if etype == "charge" and cat == "deposit" and amount > 0:
+            s["charged"] += amount
+        elif etype == "deposit_held" and amount > 0:
+            s["imported"] += amount
+        elif etype == "refund":
+            s["refunded"] += amount
+        if _is_deposit_application(cat, amount) and etype in ("adjustment", "charge"):
+            s["applied"] -= amount
+    today = clock.today()
+    entries = _aging_entries(db, tids)
+    out = []
+    for ty, tn, u, p in rows:
+        s = sums[ty.id]
+        mine = entries[ty.id]
+        outstanding = age_entries(mine, today).deposit_outstanding
+        by_payments = age_entries([e for e in mine if not _is_deposit_application(e[1], e[2])],
+                                  today).deposit_outstanding
+        paid = max(ZERO, s["charged"] - by_payments) + s["imported"]
+        refunded = min(s["refunded"], paid)
+        applied = min(s["applied"], paid - refunded)
+        out.append({
+            "tenancy_id": ty.id, "tenant_id": tn.id, "tenant_name": tn.full_name,
+            "account_number": ty.account_number, "property_name": p.name,
+            "unit_label": u.label, "status": ty.status,
+            "deposit_required": money(ty.deposit_amount), "deposit_paid": money(paid),
+            "deposit_outstanding": money(outstanding), "deposit_applied": money(applied),
+            "deposit_refunded": money(refunded),
+            "deposit_held": money(max(ZERO, paid - applied - refunded)),
+        })
+    out.sort(key=lambda r: (r["property_name"].lower(), r["unit_label"].lower(),
+                            r["tenant_name"].lower(), r["tenancy_id"]))
+    return out
+
+
+def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int) -> dict:
+    """Executive summary as at today. Portfolio figures reuse the other reports: occupancy
+    (active units of active properties), rent roll (expected_monthly), dashboard month figures
+    (billed/collected this month; collection_rate = collected / billed %, null when nothing
+    was billed), arrears of active tenancies (`aging`, deposit excluded; arrears_90_plus = its
+    90+ bucket), deposits_held = the deposits report's held total (active and ended
+    tenancies). Per property: the same figures for that property."""
+    today = clock.today()
+    this_month = today.replace(day=1)
+    first = add_months(this_month, -5)
+    billed = billed_by_month(db, first, this_month)
+    collected = collected_by_month(db, first, this_month)
+    occ = occupancy(db)
+    roll = rent_roll(db)
+    aged = aging(db, Tenancy.status == "active")
+    arrears_by_tenancy = {t: sum(a.buckets.values(), ZERO) for t, (_, a) in aged.items()}
+    prop_of = dict(db.execute(select(Tenancy.id, Unit.property_id)
+                              .join(Unit, Unit.id == Tenancy.unit_id)
+                              .where(Tenancy.id.in_(list(aged)))).all()) if aged else {}
+    arrears_by_prop: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for t, v in arrears_by_tenancy.items():
+        arrears_by_prop[prop_of[t]] += v
+    expected_by_prop: dict[int, Decimal] = defaultdict(lambda: ZERO)
+    for r in roll:
+        expected_by_prop[r["property_id"]] += r["expected_monthly"]
+    properties = [{
+        "property_id": p["property_id"], "property_name": p["property_name"],
+        "units": p["total_units"], "occupied": p["occupied"],
+        "occupancy_rate": p["occupancy_rate"],
+        "expected_monthly": expected_by_prop[p["property_id"]],
+        "billed_this_month": billed.get((this_month, p["property_id"]), ZERO),
+        "collected_this_month": collected.get((this_month, p["property_id"]), ZERO),
+        "arrears": arrears_by_prop[p["property_id"]],
+    } for p in occ]
+    units = sum(p["total_units"] for p in occ)
+    occupied = sum(p["occupied"] for p in occ)
+    billed_now, collected_now = _sum_month(billed, this_month), _sum_month(collected, this_month)
+    return {
+        "as_at": today,
+        "portfolio": {
+            "properties": len(occ), "units": units, "occupied": occupied,
+            "vacant": units - occupied, "occupancy_rate": percent(occupied, units) or ZERO,
+            "expected_monthly": sum((r["expected_monthly"] for r in roll), ZERO),
+            "billed_this_month": billed_now, "collected_this_month": collected_now,
+            "collection_rate": percent(collected_now, billed_now),
+            "arrears_total": sum(arrears_by_tenancy.values(), ZERO),
+            "arrears_90_plus": sum((a.buckets["days_90_plus"] for _, a in aged.values()), ZERO),
+            "deposits_held": sum((d["deposit_held"] for d in deposits(db)), ZERO),
+            "open_maintenance": open_maintenance, "urgent_maintenance": urgent_maintenance,
+        },
+        "properties": properties,
+        "collections_by_month": [
+            {"month": m, "billed": _sum_month(billed, m), "collected": _sum_month(collected, m)}
+            for m in months(first, this_month)],
+    }

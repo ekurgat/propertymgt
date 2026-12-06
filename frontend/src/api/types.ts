@@ -459,6 +459,8 @@ export interface Dashboard {
   collections_by_month: MonthFigures[]
   /** Collected so far this month against the same days of last month. */
   collected_trend?: CollectedTrend
+  /** Maintenance requests open or in progress (sidebar badge). Optional until every backend has it. */
+  open_maintenance?: number
 }
 
 export interface CollectedTrend {
@@ -516,6 +518,181 @@ export interface OccupancyRow {
   vacant: number
   /** Percent, 2 decimals. */
   occupancy_rate: string
+}
+
+/** GET /api/reports/tenant-register?status=active|ended|all. One row per tenancy (a tenant with none: once, nulls). */
+export interface TenantRegisterRow {
+  tenant_id: number
+  tenant_name: string
+  phone: string | null
+  email: string | null
+  id_number: string | null
+  tenancy_id: number | null
+  account_number: string | null
+  property_id: number | null
+  property_name: string | null
+  unit_id: number | null
+  unit_label: string | null
+  start_date: string | null
+  end_date: string | null
+  monthly_rent: string | null
+  deposit_amount: string | null
+  status: 'active' | 'ended' | 'none'
+  /** Ledger balance of the tenancy ("0.00" when none); positive = owes. */
+  balance: string
+}
+
+export type RegisterStatus = 'active' | 'ended' | 'all'
+
+/** GET /api/reports/rent-roll?property_id=. One row per active unit, vacant included. */
+export interface RentRollRow {
+  property_id: number
+  property_name: string
+  unit_id: number
+  unit_label: string
+  unit_type: UnitType
+  occupied: boolean
+  tenant_id: number | null
+  tenant_name: string | null
+  account_number: string | null
+  start_date: string | null
+  /** Tenancy rent when occupied, else "0.00". */
+  monthly_rent: string
+  recurring_charges: string
+  /** monthly_rent + recurring_charges. */
+  expected_monthly: string
+  /** The unit's asking rent. */
+  default_rent: string
+  balance: string
+}
+
+/** GET /api/reports/deposits?status=active|ended|all. */
+export interface DepositRow {
+  tenancy_id: number
+  tenant_id: number
+  tenant_name: string
+  account_number: string
+  property_name: string
+  unit_label: string
+  status: 'active' | 'ended'
+  deposit_required: string
+  deposit_paid: string
+  deposit_outstanding: string
+  deposit_applied: string
+  deposit_refunded: string
+  /** paid - applied - refunded: what the company still holds. */
+  deposit_held: string
+}
+
+/** GET /api/reports/executive */
+export interface ExecutivePortfolio {
+  properties: number
+  units: number
+  occupied: number
+  vacant: number
+  /** Percent, 2 decimals. */
+  occupancy_rate: string
+  expected_monthly: string
+  billed_this_month: string
+  collected_this_month: string
+  /** Percent, 2 decimals; null when nothing was billed. */
+  collection_rate: string | null
+  arrears_total: string
+  arrears_90_plus: string
+  deposits_held: string
+  open_maintenance: number
+  urgent_maintenance: number
+}
+
+export interface ExecutiveProperty {
+  property_id: number
+  property_name: string
+  units: number
+  occupied: number
+  occupancy_rate: string
+  expected_monthly: string
+  billed_this_month: string
+  collected_this_month: string
+  arrears: string
+}
+
+export interface ExecutiveReport {
+  as_at: string
+  portfolio: ExecutivePortfolio
+  properties: ExecutiveProperty[]
+  /** Last 6 months, oldest first (as on the dashboard). */
+  collections_by_month: MonthFigures[]
+}
+
+// ---------------------------------------------------------------- complaints and maintenance
+
+export type MaintenanceKind = 'complaint' | 'maintenance'
+export type MaintenanceCategory = 'plumbing' | 'electrical' | 'water' | 'security' | 'cleaning' | 'structural' | 'noise' | 'other'
+export type MaintenancePriority = 'low' | 'normal' | 'high' | 'urgent'
+export type MaintenanceStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
+
+/** A row of GET /api/maintenance (and the body of POST/PATCH). */
+export interface MaintenanceRequest {
+  id: number
+  property_id: number
+  property_name: string
+  /** Null for common areas. */
+  unit_id: number | null
+  unit_label: string | null
+  tenancy_id: number | null
+  tenant_name: string | null
+  kind: MaintenanceKind
+  category: MaintenanceCategory
+  priority: MaintenancePriority
+  title: string
+  description: string
+  status: MaintenanceStatus
+  assigned_to: string | null
+  resolution_note: string | null
+  reported_by_user_id: number | null
+  reported_via: 'staff' | 'portal'
+  created_at: string
+  updated_at: string
+  resolved_at: string | null
+  age_days: number
+}
+
+/** POST /api/maintenance */
+export interface MaintenanceIn {
+  property_id: number
+  unit_id: number | null
+  kind: MaintenanceKind
+  category: MaintenanceCategory
+  priority: MaintenancePriority
+  title: string
+  description: string
+}
+
+/** PATCH /api/maintenance/{id} */
+export interface MaintenancePatch {
+  status?: MaintenanceStatus
+  priority?: MaintenancePriority
+  assigned_to?: string | null
+  resolution_note?: string | null
+}
+
+/** GET /api/reports/maintenance?from&to&status: requests created in the range. */
+export interface MaintenanceReportRow extends Omit<MaintenanceRequest, 'age_days'> {
+  /** Days to resolved_at, or to today while still open. */
+  days_open: number
+  age_days?: number
+}
+
+/** GET /api/portal/maintenance: the tenant's own requests. Assumed to be the staff row shape; only these fields are read. */
+export type PortalMaintenanceRequest = Pick<MaintenanceRequest, 'id' | 'kind' | 'category' | 'priority' | 'title' | 'description' | 'status' | 'created_at'> &
+  Partial<Pick<MaintenanceRequest, 'resolved_at' | 'resolution_note' | 'unit_label' | 'property_name' | 'age_days'>>
+
+/** POST /api/portal/maintenance */
+export interface PortalMaintenanceIn {
+  kind: MaintenanceKind
+  category: MaintenanceCategory
+  title: string
+  description: string
 }
 
 // ---------------------------------------------------------------- tenant portal (/api/portal)

@@ -1,6 +1,7 @@
 import csv
 import io
-from datetime import date
+from collections.abc import Callable
+from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
@@ -9,16 +10,22 @@ from pydantic import BaseModel
 from app import clock
 from app.auth.deps import CompanyContext, require_role
 from app.errors import DomainError
-from app.models import Company
+from app.maintenance import service as maintenance
+from app.maintenance.schemas import MaintenanceReportRow
+from app.maintenance.schemas import Status as MaintenanceStatus
+from app.models import Company, MaintenanceRequest, Tenancy
 from app.payments.router import payment_rows
 from app.payments.schemas import PaymentRow
-from app.reports import service
-from app.tenants.schemas import MoneyOut
+from app.reports import pdf, service
+from app.reports.statement import statement_pdf, statement_rows
+from app.tenants.schemas import LedgerEntryOut, MoneyOut
 
 router = APIRouter(prefix="/api", tags=["reports"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
-Format = Literal["json", "csv"]
+Format = Literal["json", "csv", "pdf"]
+StatementFormat = Literal["json", "pdf"]
+TenancyFilter = Literal["active", "ended", "all"]
 
 
 class Occupancy(BaseModel):
@@ -53,6 +60,7 @@ class Dashboard(BaseModel):
     recent_payments: list[PaymentRow]
     collections_by_month: list[MonthFigures]  # last 6 or 12 months, oldest first
     collected_trend: CollectedTrend
+    open_maintenance: int  # open + in_progress requests
 
 
 class ArrearsRow(BaseModel):
@@ -101,10 +109,14 @@ def _csv_cell(value, dumped):
     return dumped
 
 
-def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel]):
-    """JSON list, or `text/csv` (columns = the model's fields) for ?format=csv."""
+def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel],
+         pdf_report: Callable[[], pdf.Report] | None = None):
+    """JSON list, `text/csv` (columns = the model's fields) for ?format=csv, or the report
+    PDF built by `pdf_report` for ?format=pdf."""
     if fmt == "json":
         return rows
+    if fmt == "pdf":
+        return pdf.pdf_response(pdf.render(pdf_report()), name)
     buf = io.StringIO()
     fields = list(model.model_fields)
     w = csv.writer(buf)
@@ -116,20 +128,50 @@ def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel]):
                     headers={"Content-Disposition": f'attachment; filename="{name}.csv"'})
 
 
+def _company_name(ctx: CompanyContext) -> str:
+    return ctx.db.get(Company, ctx.company_id).name
+
+
+def _report(ctx: CompanyContext, title: str, subtitle: list[str], *blocks) -> pdf.Report:
+    return pdf.Report(company_name=_company_name(ctx), title=title, subtitle=subtitle,
+                      blocks=list(blocks))
+
+
 @router.get("/dashboard", response_model=Dashboard)
 def dashboard(ctx: Ctx, months: int = 6) -> Dashboard:
     if months not in (6, 12):
         raise DomainError(422, "invalid_months")
     company = ctx.db.get(Company, ctx.company_id)
     data = service.dashboard(ctx.db, billing_day=company.billing_day, months_back=months)
-    return Dashboard(**data, recent_payments=payment_rows(ctx.db, limit=5))
+    return Dashboard(**data, recent_payments=payment_rows(ctx.db, limit=5),
+                     open_maintenance=maintenance.open_counts(ctx.db)[0])
+
+
+# ------------------------------------------------------------------ existing reports
+
+ARREARS_MONEY = ("balance", *service.BUCKETS, "deposit_outstanding")
 
 
 @router.get("/reports/arrears", response_model=list[ArrearsRow])
 def arrears_report(ctx: Ctx, format: Format = "json"):
     """Tenancies owing money, with aging buckets (oldest-unpaid-first, deposit excluded)."""
     rows = [ArrearsRow(**r) for r in service.arrears(ctx.db)]
-    return _out(rows, format, "arrears", ArrearsRow)
+
+    def report():
+        cols = [pdf.Col("tenant_name", "Tenant", width=2), pdf.Col("account_number", "Account"),
+                pdf.Col("property_name", "Property", width=1.6),
+                pdf.Col("unit_label", "Unit", width=0.7),
+                pdf.Col("tenancy_status", "Status", "label", 0.8),
+                pdf.Col("balance", "Balance", "money"),
+                pdf.Col("days_0_30", "0-30 days", "money"),
+                pdf.Col("days_31_60", "31-60 days", "money"),
+                pdf.Col("days_61_90", "61-90 days", "money"),
+                pdf.Col("days_90_plus", "90+ days", "money"),
+                pdf.Col("deposit_outstanding", "Deposit due", "money")]
+        return _report(ctx, "Tenant arrears and ageing", [pdf.as_at_label()],
+                       pdf.table_from(rows, cols, totals=pdf.sum_fields(rows, ARREARS_MONEY)))
+
+    return _out(rows, format, "arrears", ArrearsRow, report)
 
 
 @router.get("/reports/collections", response_model=list[CollectionsRow])
@@ -143,10 +185,310 @@ def collections_report(
     if first > last:
         raise DomainError(422, "invalid_date_range")
     rows = [CollectionsRow(**r) for r in service.collections(ctx.db, first, last)]
-    return _out(rows, format, "collections", CollectionsRow)
+
+    def report():
+        cols = [pdf.Col("month", "Month", "month"),
+                pdf.Col("property_name", "Property", width=2.5),
+                pdf.Col("billed", "Billed", "money"), pdf.Col("collected", "Collected", "money")]
+        sub = f"{pdf.fmt_month(first)} to {pdf.fmt_month(last)}"
+        return _report(ctx, "Rent collection", [sub],
+                       pdf.table_from(rows, cols,
+                                      totals=pdf.sum_fields(rows, ("billed", "collected"))))
+
+    return _out(rows, format, "collections", CollectionsRow, report)
 
 
 @router.get("/reports/occupancy", response_model=list[OccupancyRow])
 def occupancy_report(ctx: Ctx, format: Format = "json"):
     rows = [OccupancyRow(**r) for r in service.occupancy(ctx.db)]
-    return _out(rows, format, "occupancy", OccupancyRow)
+
+    def report():
+        cols = [pdf.Col("property_name", "Property", width=3),
+                pdf.Col("total_units", "Units", "int"), pdf.Col("occupied", "Occupied", "int"),
+                pdf.Col("vacant", "Vacant", "int"), pdf.Col("occupancy_rate", "Occupancy", "pct")]
+        units = sum(r.total_units for r in rows)
+        occupied = sum(r.occupied for r in rows)
+        totals = {"total_units": units, "occupied": occupied, "vacant": units - occupied,
+                  "occupancy_rate": service.percent(occupied, units) or service.ZERO}
+        return _report(ctx, "Occupancy and vacancy", [pdf.as_at_label()],
+                       pdf.table_from(rows, cols, totals=totals))
+
+    return _out(rows, format, "occupancy", OccupancyRow, report)
+
+
+# ------------------------------------------------------------------ new reports
+
+class TenantRegisterRow(BaseModel):
+    tenant_id: int
+    tenant_name: str
+    phone: str | None
+    email: str | None
+    id_number: str | None
+    tenancy_id: int | None
+    account_number: str | None
+    property_id: int | None
+    property_name: str | None
+    unit_id: int | None
+    unit_label: str | None
+    start_date: date | None
+    end_date: date | None
+    monthly_rent: MoneyOut | None
+    deposit_amount: MoneyOut | None
+    status: str  # active | ended | none
+    balance: MoneyOut
+
+
+@router.get("/reports/tenant-register", response_model=list[TenantRegisterRow])
+def tenant_register_report(ctx: Ctx, status: TenancyFilter = "active", format: Format = "json"):
+    """One row per tenancy; with status=all also tenants without any tenancy."""
+    rows = [TenantRegisterRow(**r) for r in service.tenant_register(ctx.db, status)]
+
+    def report():
+        cols = [pdf.Col("tenant_name", "Tenant", width=1.8), pdf.Col("phone", "Phone", width=1.2),
+                pdf.Col("id_number", "ID no.", width=0.9),
+                pdf.Col("account_number", "Account", width=1),
+                pdf.Col("property_name", "Property", width=1.5),
+                pdf.Col("unit_label", "Unit", width=0.6),
+                pdf.Col("start_date", "Start", "date", 0.9),
+                pdf.Col("end_date", "End", "date", 0.9),
+                pdf.Col("monthly_rent", "Rent", "money"),
+                pdf.Col("status", "Status", "label", 0.7),
+                pdf.Col("balance", "Balance", "money")]
+        sub = f"{len(rows)} records · tenancies: {status} · {pdf.as_at_label()}"
+        rent = sum((r.monthly_rent or service.ZERO for r in rows), service.ZERO)
+        return _report(ctx, "Tenant register", [sub], pdf.table_from(
+            rows, cols, totals={"monthly_rent": rent, **pdf.sum_fields(rows, ("balance",))}))
+
+    return _out(rows, format, "tenant-register", TenantRegisterRow, report)
+
+
+class RentRollRow(BaseModel):
+    property_id: int
+    property_name: str
+    unit_id: int
+    unit_label: str
+    unit_type: str
+    occupied: bool
+    tenant_id: int | None
+    tenant_name: str | None
+    account_number: str | None
+    start_date: date | None
+    monthly_rent: MoneyOut
+    recurring_charges: MoneyOut
+    expected_monthly: MoneyOut
+    default_rent: MoneyOut
+    balance: MoneyOut
+
+
+ROLL_MONEY = ("monthly_rent", "recurring_charges", "expected_monthly", "balance")
+
+
+@router.get("/reports/rent-roll", response_model=list[RentRollRow])
+def rent_roll_report(ctx: Ctx, property_id: int | None = None, format: Format = "json"):
+    """One row per active unit of an active property, vacant units included."""
+    rows = [RentRollRow(**r) for r in service.rent_roll(ctx.db, property_id)]
+
+    def report():
+        cols = [pdf.Col("property_name", "Property", width=1.6),
+                pdf.Col("unit_label", "Unit", width=0.7),
+                pdf.Col("unit_type", "Type", "label", 1),
+                pdf.Col("tenant_name", "Tenant", width=1.8),
+                pdf.Col("account_number", "Account", width=1),
+                pdf.Col("monthly_rent", "Rent", "money"),
+                pdf.Col("recurring_charges", "Other charges", "money"),
+                pdf.Col("expected_monthly", "Expected", "money"),
+                pdf.Col("balance", "Balance", "money")]
+        vacant = [r for r in rows if not r.occupied]
+        potential = sum((r.default_rent for r in vacant), service.ZERO)
+        sub = [(f"{pdf.as_at_label()} · {len(rows)} units, {len(rows) - len(vacant)} occupied,"
+               f" {len(vacant)} vacant"),
+               f"Vacant-unit potential (asking rent): KSh {pdf.fmt_money(potential)} a month"]
+        if property_id is not None and rows:
+            sub.insert(0, f"Property: {rows[0].property_name}")
+        return _report(ctx, "Rent roll", sub, pdf.table_from(
+            rows, cols, totals=pdf.sum_fields(rows, ROLL_MONEY)))
+
+    return _out(rows, format, "rent-roll", RentRollRow, report)
+
+
+class DepositRow(BaseModel):
+    tenancy_id: int
+    tenant_id: int
+    tenant_name: str
+    account_number: str
+    property_name: str
+    unit_label: str
+    status: str
+    deposit_required: MoneyOut
+    deposit_paid: MoneyOut
+    deposit_outstanding: MoneyOut
+    deposit_applied: MoneyOut
+    deposit_refunded: MoneyOut
+    deposit_held: MoneyOut
+
+
+@router.get("/reports/deposits", response_model=list[DepositRow])
+def deposits_report(ctx: Ctx, status: TenancyFilter = "all", format: Format = "json"):
+    """Security deposits (derivation: `service.deposits`)."""
+    rows = [DepositRow(**r) for r in service.deposits(ctx.db, status)]
+
+    def report():
+        cols = [pdf.Col("tenant_name", "Tenant", width=1.8),
+                pdf.Col("account_number", "Account", width=1),
+                pdf.Col("property_name", "Property", width=1.5),
+                pdf.Col("unit_label", "Unit", width=0.6),
+                pdf.Col("status", "Status", "label", 0.7),
+                pdf.Col("deposit_required", "Required", "money"),
+                pdf.Col("deposit_paid", "Paid", "money"),
+                pdf.Col("deposit_outstanding", "Outstanding", "money"),
+                pdf.Col("deposit_applied", "Applied", "money"),
+                pdf.Col("deposit_refunded", "Refunded", "money"),
+                pdf.Col("deposit_held", "Held", "money")]
+        sub = f"Tenancies: {status} · {pdf.as_at_label()}"
+        return _report(ctx, "Security deposits", [sub], pdf.table_from(
+            rows, cols, totals=pdf.sum_fields(rows, service.DEPOSIT_TOTALS)))
+
+    return _out(rows, format, "deposits", DepositRow, report)
+
+
+class Portfolio(BaseModel):
+    properties: int
+    units: int
+    occupied: int
+    vacant: int
+    occupancy_rate: MoneyOut  # percent, 2dp
+    expected_monthly: MoneyOut
+    billed_this_month: MoneyOut
+    collected_this_month: MoneyOut
+    collection_rate: MoneyOut | None  # percent, 2dp; null when nothing was billed
+    arrears_total: MoneyOut
+    arrears_90_plus: MoneyOut
+    deposits_held: MoneyOut
+    open_maintenance: int
+    urgent_maintenance: int
+
+
+class ExecutiveProperty(BaseModel):
+    property_id: int
+    property_name: str
+    units: int
+    occupied: int
+    occupancy_rate: MoneyOut
+    expected_monthly: MoneyOut
+    billed_this_month: MoneyOut
+    collected_this_month: MoneyOut
+    arrears: MoneyOut
+
+
+class Executive(BaseModel):
+    as_at: date
+    portfolio: Portfolio
+    properties: list[ExecutiveProperty]
+    collections_by_month: list[MonthFigures]
+
+
+EXEC_MONEY = ("expected_monthly", "billed_this_month", "collected_this_month", "arrears")
+
+
+def _executive_pdf(ctx: CompanyContext, data: Executive) -> pdf.Report:
+    p = data.portfolio
+    rate = "-" if p.collection_rate is None else f"{p.collection_rate:.2f}%"
+    kpis = pdf.Kpis(title="Portfolio", per_row=4, items=[
+        ("Properties", str(p.properties)), ("Units", str(p.units)),
+        ("Occupied / vacant", f"{p.occupied} / {p.vacant}"),
+        ("Occupancy", f"{p.occupancy_rate:.2f}%"),
+        ("Expected monthly", f"KSh {pdf.fmt_money(p.expected_monthly)}"),
+        ("Billed this month", f"KSh {pdf.fmt_money(p.billed_this_month)}"),
+        ("Collected this month", f"KSh {pdf.fmt_money(p.collected_this_month)}"),
+        ("Collection rate", rate),
+        ("Arrears", f"KSh {pdf.fmt_money(p.arrears_total)}"),
+        ("Arrears 90+ days", f"KSh {pdf.fmt_money(p.arrears_90_plus)}"),
+        ("Deposits held", f"KSh {pdf.fmt_money(p.deposits_held)}"),
+        ("Open requests (urgent)", f"{p.open_maintenance} ({p.urgent_maintenance})"),
+    ])
+    props = data.properties
+    units = sum(r.units for r in props)
+    occupied = sum(r.occupied for r in props)
+    prop_cols = [pdf.Col("property_name", "Property", width=2.2),
+                 pdf.Col("units", "Units", "int", 0.6),
+                 pdf.Col("occupied", "Occupied", "int", 0.7),
+                 pdf.Col("occupancy_rate", "Occupancy", "pct", 0.9),
+                 pdf.Col("expected_monthly", "Expected", "money"),
+                 pdf.Col("billed_this_month", "Billed", "money"),
+                 pdf.Col("collected_this_month", "Collected", "money"),
+                 pdf.Col("arrears", "Arrears", "money")]
+    prop_table = pdf.table_from(props, prop_cols, title="Properties", totals={
+        "units": units, "occupied": occupied,
+        "occupancy_rate": service.percent(occupied, units) or service.ZERO,
+        **pdf.sum_fields(props, EXEC_MONEY)})
+    month_cols = [pdf.Col("month", "Month", "month"), pdf.Col("billed", "Billed", "money"),
+                  pdf.Col("collected", "Collected", "money")]
+    month_table = pdf.table_from(
+        data.collections_by_month, month_cols, title="Last 6 months",
+        totals=pdf.sum_fields(data.collections_by_month, ("billed", "collected")))
+    return _report(ctx, "Executive summary", [pdf.as_at_label(data.as_at)], kpis, prop_table,
+                   month_table)
+
+
+@router.get("/reports/executive", response_model=Executive)
+def executive_report(ctx: Ctx, format: Format = "json"):
+    """Executive summary (`service.executive`). csv = the per-property table."""
+    open_n, urgent_n = maintenance.open_counts(ctx.db)
+    data = Executive(**service.executive(ctx.db, open_maintenance=open_n,
+                                         urgent_maintenance=urgent_n))
+    if format == "json":
+        return data
+    return _out(data.properties, format, "executive", ExecutiveProperty,
+                lambda: _executive_pdf(ctx, data))
+
+
+@router.get("/reports/maintenance", response_model=list[MaintenanceReportRow])
+def maintenance_report(
+    ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None, status: MaintenanceStatus | None = None, format: Format = "json",
+):
+    """Requests created on Nairobi dates from..to (default: the 90 days up to today), newest
+    first, with days_open (to resolved_at, or to today while unresolved)."""
+    last = to or clock.today()
+    first = from_ or last - timedelta(days=90)
+    if first > last:
+        raise DomainError(422, "invalid_date_range")
+    conds = list(maintenance.created_between(first, last))
+    if status is not None:
+        conds.append(MaintenanceRequest.status == status)
+    rows = [MaintenanceReportRow(**r) for r in maintenance.rows(ctx.db, *conds)]
+
+    def report():
+        cols = [pdf.Col("created_at", "Reported", "date", 0.9),
+                pdf.Col("title", "Title", width=2.2),
+                pdf.Col("kind", "Kind", "label", 0.9), pdf.Col("category", "Category", "label"),
+                pdf.Col("priority", "Priority", "label", 0.7),
+                pdf.Col("property_name", "Property", width=1.4),
+                pdf.Col("unit_label", "Unit", width=0.6),
+                pdf.Col("status", "Status", "label", 0.8),
+                pdf.Col("assigned_to", "Assigned to", width=1.1),
+                pdf.Col("days_open", "Days open", "int", 0.7)]
+        period = f"{pdf.fmt_day(first)} to {pdf.fmt_day(last)}"
+        sub = [period + (f" · status: {status}" if status else ""),
+               *maintenance.summary([r.model_dump() for r in rows])]
+        return _report(ctx, "Complaints and maintenance", sub, pdf.table_from(rows, cols))
+
+    return _out(rows, format, "maintenance", MaintenanceReportRow, report)
+
+
+# ------------------------------------------------------------------ statement of account
+
+@router.get("/tenancies/{tenancy_id}/statement", response_model=list[LedgerEntryOut])
+def tenancy_statement(
+    tenancy_id: int, ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None, format: StatementFormat = "json",
+):
+    """Ledger rows dated from..to after an opening-balance row (`app.reports.statement`)."""
+    t = ctx.db.get(Tenancy, tenancy_id)  # RLS hides other companies' rows
+    if t is None:
+        raise DomainError(404, "not_found")
+    rows = statement_rows(ctx.db, t, from_, to)
+    if format == "pdf":
+        return pdf.pdf_response(statement_pdf(ctx.db, t, rows, from_, to),
+                                f"statement-{pdf.safe_name(t.account_number)}")
+    return rows

@@ -1,0 +1,280 @@
+import { Alert, Button, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
+import { useForm } from '@mantine/form'
+import { IconPlus, IconTool } from '@tabler/icons-react'
+import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useEffect, useState } from 'react'
+import { api } from '../../api/client'
+import type { MaintenanceCategory, MaintenanceIn, MaintenanceKind, MaintenancePatch, MaintenancePriority, MaintenanceRequest, MaintenanceStatus, Property, Unit } from '../../api/types'
+import { formatDate, formatDateTime } from '../../dates'
+import { notifyError, notifyOk } from '../../lib'
+import { DataTable, EmptyState, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
+import { plural } from '../payments/payments'
+import { CATEGORY_OPTIONS, categoryLabel, daysLabel, KIND_OPTIONS, kindLabel, maintenanceKeys, PRIORITY_OPTIONS, STATUS_OPTIONS } from './maintenance'
+
+/** Invalidate the list and the dashboard (its open_maintenance drives the sidebar badge). */
+function useRefreshMaintenance() {
+  const qc = useQueryClient()
+  return () => {
+    void qc.invalidateQueries({ queryKey: maintenanceKeys.all })
+    void qc.invalidateQueries({ queryKey: ['dashboard'] })
+    void qc.invalidateQueries({ queryKey: ['reports', 'maintenance'] })
+  }
+}
+
+const where = (r: MaintenanceRequest) => (r.unit_label ? `${r.unit_label}, ${r.property_name}` : `${r.property_name} (common area)`)
+
+export function NewRequestModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
+  const phone = useIsPhone()
+  const refresh = useRefreshMaintenance()
+  const form = useForm({
+    initialValues: {
+      property_id: null as string | null,
+      unit_id: null as string | null,
+      kind: 'maintenance' as MaintenanceKind,
+      category: 'plumbing' as MaintenanceCategory,
+      priority: 'normal' as MaintenancePriority,
+      title: '',
+      description: '',
+    },
+    validate: {
+      property_id: (v) => (v ? null : 'Choose a property'),
+      title: (v) => (!v.trim() ? 'Give the request a short title' : v.trim().length > 120 ? 'Keep the title to 120 characters' : null),
+      description: (v) => (!v.trim() ? 'Describe the problem' : v.length > 4000 ? 'Keep the description to 4000 characters' : null),
+    },
+  })
+  const { reset } = form
+  useEffect(() => {
+    if (opened) reset()
+  }, [opened, reset])
+  const properties = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties'), enabled: opened })
+  const pid = form.values.property_id
+  const units = useQuery({ queryKey: ['units', Number(pid)], queryFn: () => api<Unit[]>(`/properties/${pid}/units`), enabled: opened && Boolean(pid) })
+
+  const create = useMutation({
+    mutationFn: (v: typeof form.values) => {
+      const json: MaintenanceIn = {
+        property_id: Number(v.property_id),
+        unit_id: v.unit_id ? Number(v.unit_id) : null,
+        kind: v.kind,
+        category: v.category,
+        priority: v.priority,
+        title: v.title.trim(),
+        description: v.description.trim(),
+      }
+      return api<MaintenanceRequest>('/maintenance', { method: 'POST', json })
+    },
+    onSuccess: () => {
+      refresh()
+      notifyOk('Request logged')
+      onClose()
+    },
+    onError: notifyError,
+  })
+
+  return (
+    <Modal opened={opened} onClose={onClose} title="New request" size="lg" fullScreen={phone}>
+      <form onSubmit={form.onSubmit((v) => create.mutate(v))}>
+        <Stack gap="sm">
+          <SegmentedControl aria-label="Kind" data={KIND_OPTIONS} {...form.getInputProps('kind')} />
+          <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+            <Select
+              label="Property"
+              required
+              searchable
+              data={(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+              {...form.getInputProps('property_id')}
+              onChange={(v) => {
+                form.setFieldValue('property_id', v)
+                form.setFieldValue('unit_id', null)
+              }}
+            />
+            <Select
+              label="Unit"
+              placeholder="Common area"
+              clearable
+              searchable
+              disabled={!pid}
+              data={(units.data ?? []).filter((u) => u.is_active).map((u) => ({ value: String(u.id), label: u.tenant_name ? `${u.label} · ${u.tenant_name}` : u.label }))}
+              {...form.getInputProps('unit_id')}
+            />
+            <Select label="Category" required allowDeselect={false} data={CATEGORY_OPTIONS} {...form.getInputProps('category')} />
+            <Select label="Priority" required allowDeselect={false} data={PRIORITY_OPTIONS} {...form.getInputProps('priority')} />
+          </SimpleGrid>
+          <TextInput label="Title" required maxLength={120} placeholder="Kitchen sink leaking" {...form.getInputProps('title')} />
+          <Textarea label="Description" required rows={4} maxLength={4000} {...form.getInputProps('description')} />
+          <Group justify="flex-end" gap="sm">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={create.isPending}>
+              Log request
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
+
+export function UpdateRequestModal({ request, onClose }: { request: MaintenanceRequest | null; onClose: () => void }) {
+  const phone = useIsPhone()
+  const refresh = useRefreshMaintenance()
+  const form = useForm({
+    initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', resolution_note: '' },
+  })
+  const { setValues } = form
+  useEffect(() => {
+    if (request)
+      setValues({ status: request.status, priority: request.priority, assigned_to: request.assigned_to ?? '', resolution_note: request.resolution_note ?? '' })
+  }, [request, setValues])
+
+  const update = useMutation({
+    mutationFn: (v: typeof form.values) => {
+      const json: MaintenancePatch = {
+        status: v.status,
+        priority: v.priority,
+        assigned_to: v.assigned_to.trim() || null,
+        resolution_note: v.resolution_note.trim() || null,
+      }
+      return api<MaintenanceRequest>(`/maintenance/${request!.id}`, { method: 'PATCH', json })
+    },
+    onSuccess: () => {
+      refresh()
+      notifyOk('Request updated')
+      onClose()
+    },
+    onError: notifyError,
+  })
+
+  return (
+    <Modal opened={request !== null} onClose={onClose} title={request ? request.title : 'Request'} size="lg" fullScreen={phone}>
+      {request && (
+        <form onSubmit={form.onSubmit((v) => update.mutate(v))}>
+          <Stack gap="sm">
+            <Text size="sm" c="dimmed">
+              {kindLabel(request.kind)} · {categoryLabel(request.category)} · {where(request)}
+              {request.tenant_name ? ` · ${request.tenant_name}` : ''}. Reported {formatDateTime(request.created_at)}
+              {request.reported_via === 'portal' ? ' through the tenant portal' : ''}.
+            </Text>
+            <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+              {request.description}
+            </Text>
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+              <Select label="Status" allowDeselect={false} data={STATUS_OPTIONS} {...form.getInputProps('status')} />
+              <Select label="Priority" allowDeselect={false} data={PRIORITY_OPTIONS} {...form.getInputProps('priority')} />
+            </SimpleGrid>
+            <TextInput label="Assigned to" placeholder="A person or contractor" {...form.getInputProps('assigned_to')} />
+            <Textarea label="Resolution note" rows={3} placeholder="What was done" {...form.getInputProps('resolution_note')} />
+            <Group justify="flex-end" gap="sm">
+              <Button variant="default" onClick={onClose}>
+                Cancel
+              </Button>
+              <Button type="submit" loading={update.isPending}>
+                Save
+              </Button>
+            </Group>
+          </Stack>
+        </form>
+      )}
+    </Modal>
+  )
+}
+
+export function MaintenancePage() {
+  const [status, setStatus] = useState<string | null>(null)
+  const [propertyId, setPropertyId] = useState<string | null>(null)
+  const [kind, setKind] = useState<string | null>(null)
+  const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<MaintenanceRequest | null>(null)
+  const properties = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties') })
+  const q = new URLSearchParams()
+  if (status) q.set('status', status)
+  if (propertyId) q.set('property_id', propertyId)
+  if (kind) q.set('kind', kind)
+  const path = `/maintenance${q.toString() ? `?${q}` : ''}`
+  const query = useQuery({ queryKey: maintenanceKeys.list({ status, propertyId, kind }), queryFn: () => api<MaintenanceRequest[]>(path), placeholderData: keepPreviousData })
+  const rows = query.data ?? []
+  const filtered = Boolean(status || propertyId || kind)
+
+  const columns: DataColumn<MaintenanceRequest>[] = [
+    {
+      key: 'title',
+      label: 'Request',
+      render: (r) => (
+        <Stack gap={0} align="flex-start">
+          <UnstyledButton className="tenms-rowkey" onClick={() => setEditing(r)} style={{ textAlign: 'left', textDecoration: 'underline', textUnderlineOffset: 2 }}>
+            {r.title}
+          </UnstyledButton>
+          <Text size="xs" c="dimmed">
+            {where(r)}
+            {r.tenant_name ? ` · ${r.tenant_name}` : ''}
+          </Text>
+        </Stack>
+      ),
+    },
+    { key: 'kind', label: 'Kind', render: (r) => `${kindLabel(r.kind)} · ${categoryLabel(r.category)}` },
+    { key: 'priority', label: 'Priority', render: (r) => <StatusBadge status={r.priority} /> },
+    { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
+    { key: 'assigned', label: 'Assigned to', hideOnMobile: true, render: (r) => r.assigned_to ?? <Text span c="dimmed" inherit>Unassigned</Text> },
+    { key: 'reported', label: 'Reported', hideOnMobile: true, render: (r) => formatDate(r.created_at) },
+    { key: 'age', label: 'Age', numeric: true, render: (r) => daysLabel(r.age_days) },
+    {
+      key: 'action',
+      label: 'Actions',
+      hideLabel: true,
+      width: 90,
+      render: (r) => (
+        <Button size="xs" variant="default" onClick={() => setEditing(r)} aria-label={`Update ${r.title}`}>
+          Update
+        </Button>
+      ),
+    },
+  ]
+
+  return (
+    <>
+      <PageHeader
+        title="Maintenance"
+        description="Repairs and complaints from staff and tenants. Update a request as it moves from open to resolved."
+        actions={
+          <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setCreating(true)}>
+            New request
+          </Button>
+        }
+      />
+      <SectionCard flush title="Requests" description={rows.length ? `${plural(rows.length, 'request')}, newest first.` : undefined}>
+        <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="xs">
+          <Select size="xs" aria-label="Status" placeholder="Any status" clearable value={status} onChange={setStatus} data={STATUS_OPTIONS} w={150} />
+          <Select
+            size="xs"
+            aria-label="Property"
+            placeholder="All properties"
+            clearable
+            value={propertyId}
+            onChange={setPropertyId}
+            data={(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+            w={200}
+          />
+          <Select size="xs" aria-label="Kind" placeholder="Any kind" clearable value={kind} onChange={setKind} data={KIND_OPTIONS} w={150} />
+        </Group>
+        {query.isLoading ? (
+          <TableSkeleton cols={7} />
+        ) : query.isError ? (
+          <Alert color="red" variant="light" m="md">
+            Could not load maintenance requests.
+          </Alert>
+        ) : rows.length === 0 ? (
+          <EmptyState
+            icon={<IconTool size={20} stroke={1.75} />}
+            title={filtered ? 'No requests match' : 'No requests yet'}
+            description={filtered ? 'Clear a filter to see more.' : 'Log a repair or complaint, or wait for tenants to report one from their portal.'}
+          />
+        ) : (
+          <DataTable caption="Maintenance requests" minWidth={960} rows={rows} rowKey={(r) => r.id} columns={columns} />
+        )}
+      </SectionCard>
+      <NewRequestModal opened={creating} onClose={() => setCreating(false)} />
+      <UpdateRequestModal request={editing} onClose={() => setEditing(null)} />
+    </>
+  )
+}

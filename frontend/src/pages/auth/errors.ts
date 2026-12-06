@@ -57,6 +57,8 @@ const MESSAGES: Record<string, string> = {
   refund_exceeds_credit:
     "A refund can only pay back the tenant's credit. Apply the deposit to the balance first if you are returning it.",
   reading_conflict: 'Someone saved a reading for this unit and date at the same time. Try again.',
+  no_active_tenancy: 'You have no active tenancy to report an issue against. Contact your property manager.',
+  unit_not_in_property: 'That unit is not in the chosen property.',
   payment_not_unmatched: 'This payment has already been assigned or reversed.',
   payment_already_reversed: 'This payment has already been reversed.',
   payment_changed: 'This payment was changed by someone else. Refresh and try again.',

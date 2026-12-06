@@ -85,7 +85,8 @@ function refreshOnce(): Promise<boolean> {
   return inflightRefresh
 }
 
-export async function api<T = void>(path: string, init: ApiInit = {}): Promise<T> {
+/** Send with one silent refresh on 401; throws ApiError (and signals session changes) when not ok. */
+async function request(path: string, init: ApiInit): Promise<Response> {
   let res = await send(path, init)
   if (res.status === 401 && !NO_REFRESH.has(path)) {
     if (await refreshOnce()) res = await send(path, init)
@@ -99,7 +100,39 @@ export async function api<T = void>(path: string, init: ApiInit = {}): Promise<T
     }
     throw err
   }
+  return res
+}
+
+export async function api<T = void>(path: string, init: ApiInit = {}): Promise<T> {
+  const res = await request(path, init)
   if (res.status === 204) return undefined as T
   const text = await res.text()
   return (text ? JSON.parse(text) : undefined) as T
+}
+
+export interface BlobResult {
+  blob: Blob
+  /** From Content-Disposition, when the server sent one. */
+  filename: string | null
+}
+
+/** The filename in a Content-Disposition header (filename*=UTF-8'' or filename="..."). */
+export function dispositionFilename(header: string | null): string | null {
+  if (!header) return null
+  const star = header.match(/filename\*\s*=\s*(?:UTF-8'')?([^;]+)/i)
+  if (star) {
+    try {
+      return decodeURIComponent(star[1].trim().replace(/^"|"$/g, ''))
+    } catch {
+      /* fall back to the plain filename */
+    }
+  }
+  const plain = header.match(/filename\s*=\s*"?([^";]+)"?/i)
+  return plain ? plain[1].trim() : null
+}
+
+/** GET a binary body (a PDF) with the same cookies, refresh and error handling as `api`. */
+export async function apiBlob(path: string): Promise<BlobResult> {
+  const res = await request(path, {})
+  return { blob: await res.blob(), filename: dispositionFilename(res.headers.get('Content-Disposition')) }
 }

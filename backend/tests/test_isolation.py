@@ -16,7 +16,8 @@ from tests.factories import add_membership, login, make_company, make_user
 
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
 # {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}, {payment_id} (matched),
-# {unmatched_payment_id}, {import_id} (statement), {portfolio_import_id}.
+# {unmatched_payment_id}, {import_id} (statement), {portfolio_import_id}, {request_id}
+# (maintenance request).
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -66,6 +67,9 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/imports/{portfolio_import_id}", None),
     ("POST", "/api/imports/{portfolio_import_id}/commit", None),
     ("POST", "/api/imports/{portfolio_import_id}/rollback", None),
+    ("GET", "/api/tenancies/{tenancy_id}/statement", None),
+    ("GET", "/api/tenancies/{tenancy_id}/statement?format=pdf", None),
+    ("PATCH", "/api/maintenance/{request_id}", {"status": "closed", "assigned_to": "Evil"}),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -169,6 +173,12 @@ def world(owner_engine, client):
                      "returning id"),
                 {"c": co, "r": f"SUS-{key.upper()}", "n": f"{name} Payer", "i": imp},
             ).scalar_one()
+            request = c.execute(
+                text("insert into maintenance_requests (company_id, property_id, unit_id, "
+                     "tenancy_id, kind, category, title, description) values (:c, :p, :u, "
+                     ":t, 'maintenance', 'plumbing', :n, '') returning id"),
+                {"c": co, "p": prop, "u": unit, "t": tenancy, "n": f"{name} leak"},
+            ).scalar_one()
             # a committed portfolio import that "created" the unit (rollback would delete it)
             pimp = c.execute(
                 text("insert into imports (company_id, filename, status, created_ids) values "
@@ -181,6 +191,7 @@ def world(owner_engine, client):
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
                 "run": run, "invoice": invoice, "line": line, "payment": payment,
                 "unmatched": unmatched, "import": imp, "portfolio_import": pimp,
+                "request": request,
             }
     login(client, "admin@a.co.ke")
     return ids
@@ -195,7 +206,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
                       "ledger_entries", "meter_readings", "payments", "invitations",
-                      "statement_imports", "imports")
+                      "statement_imports", "imports", "maintenance_requests")
         }
 
 
@@ -216,6 +227,13 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get("/api/reports/occupancy"),
         client.get("/api/reports/arrears?format=csv"),
         client.get("/api/imports"),
+        client.get("/api/maintenance"),
+        client.get("/api/reports/tenant-register?status=all"),
+        client.get("/api/reports/rent-roll"),
+        client.get("/api/reports/deposits"),
+        client.get("/api/reports/executive"),
+        client.get("/api/reports/maintenance"),
+        client.get("/api/reports/rent-roll?format=csv"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -282,7 +300,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         tenant_id=b["tenant"], tenancy_id=b["tenancy"], run_id=b["run"],
         invoice_id=b["invoice"], line_id=b["line"], payment_id=b["payment"],
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
-        portfolio_import_id=b["portfolio_import"],
+        portfolio_import_id=b["portfolio_import"], request_id=b["request"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]
@@ -317,7 +335,7 @@ def test_portal_tenant_guessing_other_company_ids_is_404(owner_engine, world, me
 
 
 def test_route_list_is_complete():
-    covered = {(m, _canonical(p)) for m, p, _ in COMPANY_SCOPED_ROUTES + PORTAL_SCOPED_ROUTES}
+    covered = {(m, _canonical(p.split("?")[0])) for m, p, _ in COMPANY_SCOPED_ROUTES + PORTAL_SCOPED_ROUTES}
     # app.routes holds lazy router wrappers in this FastAPI version, so the public OpenAPI
     # schema (which flattens every included router) is the reliable (method, path) source.
     actual = set()

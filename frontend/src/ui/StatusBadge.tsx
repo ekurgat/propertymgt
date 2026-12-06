@@ -36,6 +36,18 @@ const STATUSES = {
   // M-Pesa (Daraja) callbacks (duplicate and pending as above)
   recorded: { label: 'Recorded', color: 'green' },
   failed: { label: 'Failed', color: 'red' },
+  // maintenance requests (open and closed as above)
+  in_progress: { label: 'In progress', color: 'orange' },
+  resolved: { label: 'Resolved', color: 'green' },
+  // maintenance priority
+  urgent: { label: 'Urgent', color: 'red' },
+  high: { label: 'High', color: 'orange' },
+  normal: { label: 'Normal', color: 'gray' },
+  low: { label: 'Low', color: 'gray' },
+  // tenant register: a tenant with no tenancy
+  none: { label: 'No tenancy', color: 'gray' },
+  // rent roll: a unit without a tenant
+  vacant: { label: 'Vacant', color: 'gray' },
 } as const
 
 export type KnownStatus = keyof typeof STATUSES

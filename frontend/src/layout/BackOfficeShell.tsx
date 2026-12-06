@@ -18,6 +18,7 @@ import {
   IconReceipt2,
   IconSearch,
   IconSettings,
+  IconTool,
   IconUsers,
   IconUsersGroup,
   type Icon,
@@ -48,6 +49,7 @@ const OPERATIONS: NavItem[] = [
   { to: '/billing', label: 'Billing', icon: IconReceipt2 },
   { to: '/invoices', label: 'Invoices', icon: IconFileInvoice },
   { to: '/payments', label: 'Payments', icon: IconCash },
+  { to: '/maintenance', label: 'Maintenance', icon: IconTool },
   { to: '/reports', label: 'Reports', icon: IconChartBar },
 ]
 const SETTINGS: NavItem[] = [
@@ -167,13 +169,14 @@ export function BackOfficeShell() {
   const active = me?.companies.find((c) => c.id === me.active_company_id)
   const staff = Boolean(active && active.role !== 'tenant')
   const isAdmin = active?.role === 'company_admin'
-  // Nav badges: a draft run waiting to be issued, and payments waiting in Suspense.
+  // Nav badges: a draft run waiting to be issued, payments waiting in Suspense, open maintenance requests.
   const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs'), enabled: staff, staleTime: 60_000 })
   const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff, staleTime: 60_000 })
   if (!me) return null
 
   const hasDraft = Boolean(runs.data?.some((r) => r.status === 'draft'))
   const unmatched = dashboard.data?.unmatched_payments.count ?? 0
+  const openRequests = dashboard.data?.open_maintenance ?? 0
   const badges: Record<string, ReactNode> = {
     '/billing': hasDraft ? (
       <NavBadge tone="draft" srText=", a draft run is waiting">
@@ -184,6 +187,12 @@ export function BackOfficeShell() {
       unmatched > 0 ? (
         <NavBadge tone="count" srText={`, ${unmatched} unmatched`}>
           {unmatched}
+        </NavBadge>
+      ) : null,
+    '/maintenance':
+      openRequests > 0 ? (
+        <NavBadge tone="count" srText={`, ${openRequests} open`}>
+          {openRequests}
         </NavBadge>
       ) : null,
   }

@@ -6,7 +6,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { LedgerEntry, TenancyInvoice, TenancyPayment, TenancyReading } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
-import { Dash, DataTable, EmptyState, Money, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PdfPreviewButton, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { categoryLabel } from './chargeDrafts'
 import { methodLabel } from '../payments/payments'
 import { fromCents, toCents } from './moveIn'
@@ -21,11 +21,13 @@ function Records<T>(props: {
   cols: number
   empty: { title: string; description: string; icon: ReactNode }
   description?: (rows: T[]) => ReactNode
+  /** Controls on the card head (Preview PDF). */
+  actions?: ReactNode
   table: (rows: T[]) => ReactNode
 }) {
   const { data, isLoading, isError } = useQuery({ queryKey: props.queryKey, queryFn: () => api<T[]>(props.path) })
   return (
-    <SectionCard flush title={props.title} description={data && data.length > 0 ? props.description?.(data) : undefined}>
+    <SectionCard flush title={props.title} description={data && data.length > 0 ? props.description?.(data) : undefined} actions={props.actions}>
       {isLoading && <TableSkeleton cols={props.cols} />}
       {isError && (
         <Alert color="red" variant="light" m="md">
@@ -57,6 +59,7 @@ export function StatementTab({ tenancyId }: { tenancyId: number }) {
       path={`/tenancies/${tenancyId}/ledger`}
       queryKey={['tenancy', tenancyId, 'ledger']}
       cols={5}
+      actions={<PdfPreviewButton path={`/tenancies/${tenancyId}/statement`} title="Statement of account" />}
       description={(rows) => `${rows.length} entries, oldest first. Charges raise the balance; payments and credits lower it.`}
       empty={{ icon: <IconReportMoney size={20} stroke={1.75} />, title: 'No entries yet', description: 'Invoices, payments and adjustments for this tenancy appear here.' }}
       table={(rows) => <DataTable caption="Statement" minWidth={720} rows={rows} rowKey={(e) => e.id} columns={ledgerColumns} />}

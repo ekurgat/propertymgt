@@ -1,5 +1,5 @@
 import { AppShell, Box, Group, Menu, Text } from '@mantine/core'
-import { IconBuilding, IconBuildingCommunity, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, type Icon } from '@tabler/icons-react'
+import { IconBuilding, IconBuildingCommunity, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, IconTool, type Icon } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -22,6 +22,7 @@ const PORTAL_NAV: PortalNavItem[] = [
   { to: '/portal/invoices', label: 'Invoices', icon: IconFileInvoice },
   { to: '/portal/payments', label: 'Payments', icon: IconReceipt2 },
   { to: '/portal/water', label: 'Water', icon: IconDroplet },
+  { to: '/portal/requests', label: 'Requests', icon: IconTool },
 ]
 
 const isCurrent = (pathname: string, to: string) => (to === '/portal' ? pathname === '/portal' || pathname === '/portal/' : pathname.startsWith(to))
@@ -29,7 +30,7 @@ const isCurrent = (pathname: string, to: string) => (to === '/portal' ? pathname
 /**
  * Tenant portal chrome: the back office's translucent top bar (brand tile and company name, pill
  * nav from `sm` up, bordered scheme toggle, user pill and account menu) and, on phones, a slate tab
- * bar at the foot of the screen with the same four destinations.
+ * bar at the foot of the screen with the same five destinations.
  */
 export function PortalShell() {
   const { me, logout, switchCompany } = useAuth()

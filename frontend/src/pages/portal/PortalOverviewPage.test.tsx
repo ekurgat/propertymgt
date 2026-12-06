@@ -1,13 +1,13 @@
 import { screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../../api/client'
+import { api, apiBlob } from '../../api/client'
 import type { PortalOverview } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
 import { invoiceRow, portalPayment, tenancy } from './fixtures'
 import { PortalOverviewPage } from './PortalOverviewPage'
 
-vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe('tenant') }) }))
 
 const mocked = vi.mocked(api)
@@ -88,5 +88,24 @@ describe('PortalOverviewPage', () => {
     expect(screen.getByText('No open invoices')).toBeInTheDocument()
     expect(screen.getByText('No payments yet')).toBeInTheDocument()
     expect(stat('Balance')).toHaveTextContent('Nothing owed right now')
+  })
+
+  it('previews the statement of account PDF', async () => {
+    const user = userEvent.setup()
+    vi.mocked(apiBlob).mockResolvedValue({ blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'statement.pdf' })
+    const createObjectURL = vi.fn(() => 'blob:portal-statement')
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL, revokeObjectURL: vi.fn() }))
+    renderPage(<PortalOverviewPage />, '/portal')
+    await user.click(await screen.findByRole('button', { name: 'Statement (PDF)' }))
+    expect(await screen.findByTitle('Statement of account PDF')).toHaveAttribute('src', 'blob:portal-statement')
+    expect(apiBlob).toHaveBeenCalledWith('/portal/statement?format=pdf')
+    vi.unstubAllGlobals()
+  })
+
+  it('no active tenancy: no statement button', async () => {
+    data = overview({ tenancies: [] })
+    renderPage(<PortalOverviewPage />, '/portal')
+    expect(await screen.findByText('No tenancy yet')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Statement (PDF)' })).not.toBeInTheDocument()
   })
 })

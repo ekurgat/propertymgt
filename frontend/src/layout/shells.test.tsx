@@ -20,6 +20,7 @@ const mocked = vi.mocked(api)
 let hasLogo = false
 let runs: BillingRunSummary[] = []
 let unmatchedCount = 0
+let openMaintenance = 0
 let mpesaConfigured = false
 
 function withRoles(...roles: MembershipRole[]): MeOut {
@@ -63,12 +64,13 @@ beforeEach(() => {
   hasLogo = false
   runs = []
   unmatchedCount = 0
+  openMaintenance = 0
   mpesaConfigured = false
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
     if (path === '/portal/overview') return { company: { name: 'Co', has_logo: hasLogo } } as PortalOverview
     if (path === '/billing-runs') return runs
-    if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' } } as Dashboard
+    if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' }, open_maintenance: openMaintenance } as Dashboard
     if (path === '/company/mpesa') return { configured: mpesaConfigured, shortcode: mpesaConfigured ? '600100' : null } as MpesaConfig
     if (path === '/search?q=mary') {
       return { results: [{ kind: 'tenant', id: 7, title: 'Mary Wanjiru', subtitle: 'A1001 · Elim Springs B2', url: '/tenants/7' }] } as SearchResponse
@@ -99,7 +101,7 @@ describe('PortalShell', () => {
     renderShell('portal', '/portal/invoices')
     expect(screen.getByRole('link', { name: 'Co' })).toHaveAttribute('href', '/portal')
     const nav = screen.getByRole('navigation', { name: 'Portal' })
-    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Overview', 'Invoices', 'Payments', 'Water'])
+    expect(within(nav).getAllByRole('link').map((a) => a.textContent)).toEqual(['Overview', 'Invoices', 'Payments', 'Water', 'Requests'])
     expect(within(nav).getByRole('link', { name: 'Invoices' })).toHaveAttribute('aria-current', 'page')
     expect(screen.getByText('TenMS')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
@@ -198,6 +200,16 @@ describe('BackOfficeShell rail', () => {
     expect(await within(nav).findByRole('link', { name: /^Payments.*3 unmatched/ })).toHaveAttribute('href', '/payments')
   })
 
+  it('badges Maintenance with the open request count', async () => {
+    current = withRoles('company_staff')
+    openMaintenance = 4
+    renderShell('back', '/dashboard')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    const link = await within(nav).findByRole('link', { name: /^Maintenance.*4 open/ })
+    expect(link).toHaveAttribute('href', '/maintenance')
+    expect(link).toHaveTextContent('4')
+  })
+
   it('no badges when nothing is waiting', async () => {
     current = withRoles('company_staff')
     renderShell('back', '/dashboard')
@@ -205,6 +217,7 @@ describe('BackOfficeShell rail', () => {
     const nav = screen.getByRole('navigation', { name: 'Main' })
     expect(within(nav).getByRole('link', { name: 'Billing' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Payments' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Maintenance' })).toBeInTheDocument()
   })
 
   it('admins see the M-Pesa status: a set-up link when not connected', async () => {

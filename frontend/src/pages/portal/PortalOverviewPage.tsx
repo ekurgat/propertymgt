@@ -6,7 +6,7 @@ import { api } from '../../api/client'
 import type { PortalInvoiceRow, PortalOverview, PortalPayment, PortalTenancy } from '../../api/types'
 import { formatDate, formatMonth, todayISO } from '../../dates'
 import { toCents } from '../../format'
-import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, PdfPreviewButton, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { methodLabel, plural } from '../payments/payments'
 import { balanceTone, invoiceHref, portalKeys } from './portal'
 import { CopyValue, Pair } from './shared'
@@ -95,7 +95,11 @@ export function PortalOverviewPage() {
 
   return (
     <>
-      <PageHeader title={`Welcome, ${firstName}`} description={`Your tenancy with ${company.name}: what you owe, your invoices and the payments that reached your account.`} />
+      <PageHeader
+        title={`Welcome, ${firstName}`}
+        description={`Your tenancy with ${company.name}: what you owe, your invoices and the payments that reached your account.`}
+        actions={active.length > 0 ? <PdfPreviewButton path="/portal/statement" title="Statement of account" label="Statement (PDF)" size="sm" /> : undefined}
+      />
       <Stack gap="lg">
         <Grid gap="lg">
           <Grid.Col span={{ base: 12, xs: 4 }}>

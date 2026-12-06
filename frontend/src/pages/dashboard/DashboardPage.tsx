@@ -22,6 +22,7 @@ import {
   IconArrowRight,
   IconCalendar,
   IconCash,
+  IconChartBar,
   IconCircleCheck,
   IconInfoCircle,
   IconPlus,
@@ -402,6 +403,9 @@ export function DashboardPage() {
       description="This month's collections, what is owed and what needs attention, in Nairobi dates."
       actions={
         <>
+          <Button component={Link} to="/reports?tab=executive" variant="default" leftSection={<IconChartBar size={16} stroke={1.75} aria-hidden />}>
+            Executive report
+          </Button>
           {draftRun && (
             <Button component={Link} to={`/billing/${draftRun.id}`} variant="default" leftSection={<IconReceipt2 size={16} stroke={1.75} color="var(--mantine-color-amber-5)" aria-hidden />}>
               Review {shortMonth(draftRun.period)} draft
