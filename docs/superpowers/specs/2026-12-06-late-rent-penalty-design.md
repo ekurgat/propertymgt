@@ -78,8 +78,8 @@ active, not suspended or pending):
   next invoice's balance b/f and the statement.
 - Reports (our call): today "billed" figures come from invoice lines only, so penalties would be
   collected but never billed (collection rate > 100%). Penalties (net of waivers) are added to
-  billed totals in the month of the penalty's `entry_date`, shown as their own "Late penalties"
-  figure where reports break billed down (executive, dashboard); arrears aging and statements
+  billed totals in the month of the penalty's `entry_date` (no report breaks billed down by
+  category today, so no new column); arrears aging and statements
   pick them up from the ledger already. Rent roll is unchanged.
 
 ### Waiving
