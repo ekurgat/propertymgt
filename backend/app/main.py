@@ -1,4 +1,5 @@
 import secrets
+from contextlib import asynccontextmanager
 from fnmatch import fnmatch
 
 from fastapi import FastAPI, Request
@@ -12,6 +13,7 @@ from app.config import get_settings
 from app.crypto import check_startup_settings
 from app.errors import DomainError
 from app.imports.router import router as imports_router
+from app.jobs import runner as jobs_runner
 from app.maintenance.router import router as maintenance_router
 from app.mpesa.router import public_router as daraja_callbacks_router
 from app.mpesa.router import router as mpesa_router
@@ -31,7 +33,16 @@ from app.tenants.router import router as tenants_router
 # outside dev/test: refuse to start without a usable secret key and public https base URL
 check_startup_settings(get_settings())
 
-app = FastAPI(title="TenMS")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    jobs_runner.start()
+    try:
+        yield
+    finally:
+        await jobs_runner.stop()
+
+
+app = FastAPI(title="TenMS", lifespan=lifespan)
 
 CSRF_HEADER = "X-CSRF-Token"
 UPLOAD_ENVELOPE = 64 * 1024  # multipart boundaries and part headers around an uploaded file

@@ -32,6 +32,9 @@ class Settings(BaseSettings):
     # Public https base URL Safaricom calls back (M-Pesa confirmation/validation URLs).
     public_base_url: str = "http://localhost:8000"
 
+    # Hourly background jobs (late rent penalties); never started when ENV=test.
+    jobs_enabled: bool = True
+
     # Test database URLs (used by tests/conftest.py only)
     test_database_url: str | None = None
     test_owner_database_url: str | None = None
