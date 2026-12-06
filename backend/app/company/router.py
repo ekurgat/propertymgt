@@ -45,7 +45,7 @@ class CompanySettingsIn(BaseModel):
     billing_day: int = Field(ge=1, le=28)
     due_day: int = Field(ge=1, le=28)
     move_in_charge_mode: Literal["prorated", "full"]
-    # Percent of unpaid rent charged as a late penalty; None = off. The frontend always sends it.
+    # Percent of unpaid rent charged as a late penalty; explicit null = off, omitted = unchanged.
     late_penalty_rate: Decimal | None = Field(default=None, gt=0, le=50, max_digits=5, decimal_places=2)
     # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
     invoice_number_format: str | None = None
@@ -110,6 +110,8 @@ def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
     for field, new in body.model_dump().items():
         if new is None and field in FORMAT_FIELDS:
             continue
+        if field == "late_penalty_rate" and field not in body.model_fields_set:
+            continue  # omitted keeps the current rate; only an explicit null switches it off
         old = getattr(c, field)
         if old != new:
             changed[field] = {

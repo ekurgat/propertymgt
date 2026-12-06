@@ -225,7 +225,10 @@ class LedgerEntryOut(BaseModel):
     invoice_id: int | None
     payment_id: int | None
     balance: MoneyOut  # running balance after this entry
-    penalty_id: int | None = None  # set on a late penalty's charge entry
+    # penalty_id / penalty_waived are filled in by the tenancy ledger endpoint only (set on a
+    # late penalty's charge entry); the statement, apply-deposit and refund endpoints leave
+    # the defaults.
+    penalty_id: int | None = None
     penalty_waived: bool = False
 
 

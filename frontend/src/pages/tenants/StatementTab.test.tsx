@@ -1,4 +1,4 @@
-import { screen } from '@testing-library/react'
+import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, apiBlob } from '../../api/client'
@@ -62,6 +62,28 @@ describe('StatementTab', () => {
     expect(api).toHaveBeenCalledWith('/penalties/9/waive', { method: 'POST', json: { reason: 'Goodwill' } })
     expect(await screen.findByText('Waived')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Waive' })).not.toBeInTheDocument()
+  })
+
+  it('clears the reason when the waive dialog is cancelled or closed', async () => {
+    const other: LedgerEntry = { ...penalty, id: 3, description: 'Late payment penalty 2', balance: '22800.00', penalty_id: 10 }
+    ledger = [entry, penalty, other]
+    const user = userEvent.setup()
+    renderPage(<StatementTab tenancyId={7} />)
+    await screen.findByRole('table', { name: 'Statement' })
+    const [first, second] = screen.getAllByRole('button', { name: 'Waive' })
+    await user.click(first)
+    await user.type(await screen.findByLabelText(/Reason/), 'Stale reason')
+    await user.click(screen.getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(second)
+    expect(await screen.findByLabelText(/Reason/)).toHaveValue('')
+    await user.type(screen.getByLabelText(/Reason/), 'Another stale reason')
+    await user.keyboard('{Escape}')
+    await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
+    await user.click(first)
+    expect(await screen.findByLabelText(/Reason/)).toHaveValue('')
+    await user.click(screen.getByRole('button', { name: 'Waive penalty' }))
+    expect(vi.mocked(api).mock.calls.some(([p]) => String(p).startsWith('/penalties/'))).toBe(false)
   })
 
   it('hides Waive from staff and shows a Waived badge', async () => {

@@ -48,6 +48,7 @@ const MESSAGES: Record<string, string> = {
   invalid_amount: 'Amount must not be zero.',
   negative_amount_not_allowed: 'Only "other" and "damages" lines can be negative.',
   tenancy_has_draft: 'This tenancy has a draft invoice. Issue or remove it before voiding.',
+  penalty_void_admin_only: 'Only an admin can void an invoice that has a late payment penalty.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
   run_not_latest: 'Only the most recent billing run can be refreshed.',
   run_needs_refresh:

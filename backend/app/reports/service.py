@@ -3,8 +3,8 @@
 Definitions (shared by the dashboard and the reports):
 - billed in a month = lines of issued (open/closed) invoices whose `period` is that month,
   excluding deposit lines (new charges only, never B/F; void and draft invoices excluded),
-  plus late-rent penalties: the net `late_penalty` ledger entries (charges less waivers)
-  dated in that month;
+  plus late-rent penalties not waived (a voided invoice's penalty is waived with it), each
+  in the month of its charge entry (the invoice's due day + 1), whenever it was charged;
 - collected in a month = matched payments whose paid_at falls in that Nairobi month
   (unmatched and reversed payments excluded);
 - arrears = unpaid non-deposit charges by oldest-debit-first allocation (`age_entries`).
@@ -24,6 +24,7 @@ from app.billing.service import ZERO, money
 from app.models import (
     Invoice,
     InvoiceLine,
+    LatePenalty,
     LedgerEntry,
     Payment,
     Property,
@@ -55,8 +56,10 @@ def _local(d: date) -> datetime:
 
 
 def billed_by_month(db: Session, first: date, last: date) -> dict[tuple[date, int], Decimal]:
-    """(month, property_id) → billed (see module docstring) for months first..last: invoice
-    lines by invoice period, plus net late-penalty ledger entries by entry_date month."""
+    """(month, property_id) → billed (see module docstring) for the months of first..last:
+    invoice lines by invoice period, plus unwaived late penalties by the month of their
+    charge entry's entry_date."""
+    first, last = first.replace(day=1), last.replace(day=1)
     stmt = (
         select(Invoice.period, Unit.property_id, func.sum(InvoiceLine.amount))
         .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
@@ -69,10 +72,11 @@ def billed_by_month(db: Session, first: date, last: date) -> dict[tuple[date, in
     out = {(p.replace(day=1), pid): money(v) for p, pid, v in db.execute(stmt)}
     month = func.date_trunc("month", LedgerEntry.entry_date)
     pen = (
-        select(month, Unit.property_id, func.sum(LedgerEntry.amount))
-        .join(Tenancy, Tenancy.id == LedgerEntry.tenancy_id)
+        select(month, Unit.property_id, func.sum(LatePenalty.amount))
+        .join(LedgerEntry, LedgerEntry.id == LatePenalty.ledger_entry_id)
+        .join(Tenancy, Tenancy.id == LatePenalty.tenancy_id)
         .join(Unit, Unit.id == Tenancy.unit_id)
-        .where(LedgerEntry.category == "late_penalty", LedgerEntry.entry_date >= first,
+        .where(LatePenalty.waived_at.is_(None), LedgerEntry.entry_date >= first,
                LedgerEntry.entry_date < add_months(last, 1))
         .group_by(month, Unit.property_id)
     )

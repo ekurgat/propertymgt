@@ -388,3 +388,39 @@ def test_penalty_counts_as_billed_in_its_month(client, acme, monkeypatch):
     tpen.CLOCK["today"] = date(2026, 11, 20)
     tpen._waive(acme, client.get(f"/api/tenancies/{tid}/ledger").json()[-1]["invoice_id"])
     assert nov_billed() == base
+
+
+def _billed(client, acme, first, last):
+    r = client.get(f"/api/reports/collections?from={first}&to={last}")
+    assert r.status_code == 200, r.text
+    rows = [x for x in r.json() if x["property_id"] == acme["property"]]
+    return Decimal(rows[0]["billed"]) if rows else Decimal(0)
+
+
+def test_penalty_waived_next_month_leaves_both_months_clean(client, acme, monkeypatch):
+    monkeypatch.setattr(tpen, "CLOCK", {"today": date(2026, 10, 1)})
+    monkeypatch.setattr(clock, "today", lambda: tpen.CLOCK["today"])
+    tid = tpen._enrol(client, acme, 0)
+    inv = tpen._run(client)[tid]
+    tpen._apply(acme, tpen.NOV_DUE + timedelta(days=1))  # penalty 1900 charged Nov 7
+    assert _billed(client, acme, "2026-11-01", "2026-11-30") == Decimal("20900.00")
+    tpen.CLOCK["today"] = date(2026, 12, 3)
+    tpen._waive(acme, inv["id"])  # waived Dec 3
+    assert _billed(client, acme, "2026-11-01", "2026-11-30") == Decimal("19000.00")
+    assert _billed(client, acme, "2026-12-01", "2026-12-31") == Decimal(0)
+    assert _billed(client, acme, "2026-11-01", "2026-12-31") == Decimal("19000.00")
+    dash = client.get("/api/dashboard").json()
+    assert Decimal(dash["billed_this_month"]) == Decimal(0)
+
+
+def test_voided_invoice_penalty_not_billed(client, acme, monkeypatch):
+    monkeypatch.setattr(tpen, "CLOCK", {"today": date(2026, 10, 1)})
+    monkeypatch.setattr(clock, "today", lambda: tpen.CLOCK["today"])
+    tid = tpen._enrol(client, acme, 0)
+    inv = tpen._run(client)[tid]
+    tpen._apply(acme, tpen.NOV_DUE + timedelta(days=1))
+    tpen.CLOCK["today"] = date(2026, 12, 2)
+    r = client.post(f"/api/invoices/{inv['id']}/void", json={"reason": "Billed twice"})
+    assert r.status_code == 200, r.text
+    assert _billed(client, acme, "2026-11-01", "2026-11-30") == Decimal(0)
+    assert _billed(client, acme, "2026-12-01", "2026-12-31") == Decimal(0)

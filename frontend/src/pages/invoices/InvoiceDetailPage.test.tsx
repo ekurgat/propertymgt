@@ -128,6 +128,19 @@ describe('InvoiceDetailPage', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
     expect(await screen.findByText(/has payments against it and cannot be voided/)).toBeInTheDocument()
   })
+
+  it('explains that only an admin can void an invoice with a late payment penalty', async () => {
+    const user = userEvent.setup()
+    voidResult = () => {
+      throw new ApiError(403, 'penalty_void_admin_only')
+    }
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('dialog')
+    await user.type(within(dialog).getByRole('textbox', { name: /reason/i }), 'Duplicate')
+    await user.click(within(dialog).getByRole('button', { name: 'Void invoice' }))
+    expect(await screen.findByText('Only an admin can void an invoice that has a late payment penalty.')).toBeInTheDocument()
+  })
   it('records a payment against the open invoice for its tenancy, prefilled with the balance due', async () => {
     const user = userEvent.setup()
     mocked.mockImplementation(async (path: string, init?: { json?: unknown }) => {

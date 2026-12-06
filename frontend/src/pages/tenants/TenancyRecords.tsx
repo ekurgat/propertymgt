@@ -75,6 +75,11 @@ function ledgerColumns(onWaive?: (e: LedgerEntry) => void): DataColumn<LedgerEnt
 function WaiveModal({ entry, tenancyId, onClose }: { entry: LedgerEntry | null; tenancyId: number; onClose: () => void }) {
   const qc = useQueryClient()
   const form = useForm({ initialValues: { reason: '' }, validate: { reason: (v) => (v.trim() ? null : 'A reason is required') } })
+  // Reset on every close so a reason typed for one penalty is never submitted for another.
+  const close = () => {
+    form.reset()
+    onClose()
+  }
   const waive = useMutation({
     mutationFn: (reason: string) => api(`/penalties/${entry?.penalty_id}/waive`, { method: 'POST', json: { reason } }),
     onSuccess: async () => {
@@ -83,18 +88,17 @@ function WaiveModal({ entry, tenancyId, onClose }: { entry: LedgerEntry | null; 
         qc.invalidateQueries({ queryKey: ['tenant'] }),
       ])
       notifyOk('Penalty waived')
-      form.reset()
-      onClose()
+      close()
     },
     onError: notifyError,
   })
   return (
-    <Modal opened={entry !== null} onClose={onClose} title="Waive late penalty">
+    <Modal opened={entry !== null} onClose={close} title="Waive late penalty">
       <form onSubmit={form.onSubmit((v) => waive.mutate(v.reason.trim()))}>
         <Stack gap="md">
           <Textarea label="Reason" description="Kept on the audit trail." required maxLength={200} data-autofocus {...form.getInputProps('reason')} />
           <Group justify="flex-end" gap="sm">
-            <Button variant="default" onClick={onClose}>
+            <Button variant="default" onClick={close}>
               Cancel
             </Button>
             <Button type="submit" loading={waive.isPending}>

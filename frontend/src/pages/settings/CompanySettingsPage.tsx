@@ -5,6 +5,7 @@ import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Company } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
+import { formatDate } from '../../dates'
 import { ordinal, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
@@ -216,10 +217,15 @@ export function CompanySettingsPage() {
               <Stack gap="md">
                 <Switch
                   label="Charge a late payment penalty"
-                  description={`Charged automatically the day after the due day (the ${ordinal(Number(form.values.due_day) || 1)}) on rent still unpaid. Only months due after you switch this on are charged.`}
+                  description={`Charged automatically the day after the due day (the ${ordinal(Number(form.values.due_day) || 1)}) on rent still unpaid. Only months due on or after the day you switch this on are charged.`}
                   disabled={ro}
                   {...form.getInputProps('penalty_on', { type: 'checkbox' })}
                 />
+                {data?.late_penalty_since && (
+                  <Text size="sm" c="dimmed">
+                    Charging since {formatDate(data.late_penalty_since)}
+                  </Text>
+                )}
                 {form.values.penalty_on && (
                   <TextInput
                     label="Penalty rate (%)"

@@ -80,7 +80,19 @@ def test_jobs_not_started_in_test_env():
     assert runner.task is None
 
 
-def test_start_and_stop_task(monkeypatch):
+@pytest.fixture
+def restore_jobs_logger():
+    """runner.start() configures the app.jobs logger; put it back so later caplog tests see
+    its records."""
+    log = logging.getLogger("app.jobs")
+    saved = (log.level, list(log.handlers), log.propagate)
+    yield
+    log.setLevel(saved[0])
+    log.handlers[:] = saved[1]
+    log.propagate = saved[2]
+
+
+def test_start_and_stop_task(monkeypatch, restore_jobs_logger):
     import asyncio
 
     from app.config import get_settings

@@ -517,3 +517,76 @@ def test_ledger_shows_penalty_id(client, acme, owner_engine):
     rows = client.get(f"/api/tenancies/{tid}/ledger").json()
     pen = [e for e in rows if e["penalty_id"] is not None]
     assert len(pen) == 1 and pen[0]["entry_type"] == "charge" and pen[0]["penalty_waived"] is True
+
+
+# --- voiding an invoice with a penalty is admin-only --------------------------------------
+
+def _login_staff(client, owner_engine, acme):
+    with owner_engine.begin() as c:
+        s = make_user(c, "s@palasy.co.ke")
+        add_membership(c, acme["company"], s, "company_staff")
+    login(client, "s@palasy.co.ke")
+
+
+def _void(client, invoice_id):
+    return client.post(f"/api/invoices/{invoice_id}/void", json={"reason": "Billed twice"})
+
+
+def test_staff_cannot_void_invoice_with_unwaived_penalty(client, acme, owner_engine):
+    tid = _enrol(client, acme, 0)
+    inv = _run(client)[tid]
+    _apply(acme, NOV_DUE + timedelta(days=1))
+    before = _balance(client, tid)
+    _login_staff(client, owner_engine, acme)
+    CLOCK["today"] = date(2026, 11, 8)
+    r = _void(client, inv["id"])
+    assert (r.status_code, r.json()["detail"]) == (403, "penalty_void_admin_only")
+    assert client.get(f"/api/invoices/{inv['id']}").json()["status"] == "open"
+    assert _balance(client, tid) == before
+    with owner_engine.begin() as c:
+        p = c.execute(text("select waived_at from late_penalties")).one()
+        assert p.waived_at is None
+        assert c.execute(text("select count(*) from audit_log "
+                              "where action = 'invoice.voided'")).scalar_one() == 0
+    login(client, "a@palasy.co.ke")
+    r = _void(client, inv["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "void"
+    assert _balance(client, tid) == Decimal(0)
+
+
+def test_staff_can_void_invoice_with_waived_penalty(client, acme, owner_engine):
+    tid = _enrol(client, acme, 0)
+    inv = _run(client)[tid]
+    _apply(acme, NOV_DUE + timedelta(days=1))
+    CLOCK["today"] = date(2026, 11, 8)
+    _waive(acme, inv["id"])
+    _login_staff(client, owner_engine, acme)
+    r = _void(client, inv["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "void"
+    assert _balance(client, tid) == Decimal(0)
+
+
+def test_staff_can_void_invoice_with_no_penalty(client, acme, owner_engine):
+    tid = _enrol(client, acme, 0)
+    inv = _run(client)[tid]
+    _login_staff(client, owner_engine, acme)
+    r = _void(client, inv["id"])
+    assert r.status_code == 200, r.text
+    assert r.json()["status"] == "void"
+
+
+# --- PUT /api/company keeps the rate when the field is omitted ----------------------------
+
+def test_put_without_rate_keeps_rate_and_since(client, owner_engine):
+    _setup(owner_engine, client)
+    assert _put(client, "10").status_code == 200
+    clock.today = lambda: date(2026, 11, 5)
+    r = client.put("/api/company", json={**SETTINGS, "water_rate": "200.00"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["late_penalty_rate"], r.json()["late_penalty_since"]) == (
+        "10.00", "2026-10-01")
+    assert r.json()["water_rate"] == "200.00"
+    r = _put(client, None)
+    assert (r.json()["late_penalty_rate"], r.json()["late_penalty_since"]) == (None, None)

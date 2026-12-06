@@ -86,6 +86,8 @@ describe('CompanySettingsPage', () => {
     expect(screen.queryByLabelText(/penalty rate/i)).not.toBeInTheDocument()
     await user.click(sw)
     expect(screen.getByText(/the 5th\) on rent still unpaid/)).toBeInTheDocument()
+    expect(screen.getByText(/Only months due on or after the day you switch this on are charged\./)).toBeInTheDocument()
+    expect(screen.queryByText(/Charging since/)).not.toBeInTheDocument()
     await user.type(screen.getByLabelText(/penalty rate/i), '10')
     await user.click(screen.getByRole('button', { name: /save/i }))
     await waitFor(() =>
@@ -103,6 +105,16 @@ describe('CompanySettingsPage', () => {
         json: expect.objectContaining({ late_penalty_rate: null }),
       }),
     )
+  })
+
+  it('shows since when the penalty has been charged', async () => {
+    role = 'company_admin'
+    mocked.mockImplementation(async (path: string) =>
+      path === '/company' ? { ...company, late_penalty_rate: '10.00', late_penalty_since: '2026-10-01' } : undefined,
+    )
+    renderPage(<CompanySettingsPage />)
+    expect(await screen.findByText('Charging since 1 Oct 2026')).toBeInTheDocument()
+    expect(screen.getByLabelText(/penalty rate/i)).toHaveValue('10.00')
   })
 
   it('ordinal gives 1st, 2nd, 3rd, 11th, 21st', () => {

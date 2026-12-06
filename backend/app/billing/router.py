@@ -31,6 +31,7 @@ from app.models import (
     BillingRun,
     Invoice,
     InvoiceLine,
+    LatePenalty,
     LedgerEntry,
     Payment,
     Property,
@@ -283,6 +284,11 @@ def void_invoice(invoice_id: int, body: VoidIn, ctx: Ctx) -> InvoiceDetail:
     inv = ctx.db.get(Invoice, invoice_id)
     if inv is None:
         raise DomainError(404, "not_found")
+    # Voiding waives the invoice's late penalty, and waiving is admin-only.
+    if "company_admin" not in ctx.roles and ctx.db.scalar(
+            select(LatePenalty.id).where(LatePenalty.invoice_id == inv.id,
+                                         LatePenalty.waived_at.is_(None)).limit(1)) is not None:
+        raise DomainError(403, "penalty_void_admin_only")
     service.void_invoice(ctx.db, inv, reason=body.reason, actor_user_id=ctx.user.id)
     return _detail_out(_detail(ctx, invoice_id))
 

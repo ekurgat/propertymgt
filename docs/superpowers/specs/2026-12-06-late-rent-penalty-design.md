@@ -77,8 +77,9 @@ active, not suspended or pending):
 - The charge is not added as an invoice line (issued invoices are immutable); it flows into the
   next invoice's balance b/f and the statement.
 - Reports (our call): today "billed" figures come from invoice lines only, so penalties would be
-  collected but never billed (collection rate > 100%). Penalties (net of waivers) are added to
-  billed totals in the month of the penalty's `entry_date` (no report breaks billed down by
+  collected but never billed (collection rate > 100%). Unwaived penalties are added to
+  billed totals in the month of the penalty charge's `entry_date` (a waiver, or the void of
+  the invoice, removes it from that month rather than posting a negative later; no report breaks billed down by
   category today, so no new column); arrears aging and statements
   pick them up from the ledger already. Rent roll is unchanged.
 
