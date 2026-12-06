@@ -453,3 +453,67 @@ def test_reversed_payment_does_not_count_as_paid(client, acme, owner_engine):
         service.reverse_payment(db, pid, reason="Bounced", actor_user_id=acme["user"])
         db.commit()
     assert _apply(acme, date(2026, 11, 8)) == [(tid, ANY, Decimal("1900.00"))]
+
+
+def _penalty_id(owner_engine, acme):
+    with owner_engine.begin() as c:
+        return c.execute(text("select id from late_penalties where company_id = :c"),
+                         {"c": acme["company"]}).scalar_one()
+
+
+def _late_tenancy(client, acme):
+    tid = _enrol(client, acme, 0)
+    _run(client)
+    _apply(acme, NOV_DUE + timedelta(days=1))
+    return tid
+
+
+def test_waive_endpoint_admin_only(client, acme, owner_engine):
+    tid = _late_tenancy(client, acme)
+    pid = _penalty_id(owner_engine, acme)
+    before = _balance(client, tid)
+    with owner_engine.begin() as c:
+        s = make_user(c, "s@palasy.co.ke")
+        add_membership(c, acme["company"], s, "company_staff")
+    login(client, "s@palasy.co.ke")
+    assert client.post(f"/api/penalties/{pid}/waive", json={"reason": "x"}).status_code == 403
+    login(client, "a@palasy.co.ke")
+    for bad in ("", "   ", "x" * 201):
+        r = client.post(f"/api/penalties/{pid}/waive", json={"reason": bad})
+        assert r.status_code == 422, bad
+    r = client.post(f"/api/penalties/{pid}/waive", json={"reason": "  Goodwill  "})
+    assert r.status_code == 200, r.text
+    body = r.json()
+    assert body["id"] == pid and body["amount"] == "1900.00"
+    assert body["waive_reason"] == "Goodwill" and body["waived_at"]
+    assert _balance(client, tid) == before - Decimal(1900)
+    r = client.post(f"/api/penalties/{pid}/waive", json={"reason": "again"})
+    assert (r.status_code, r.json()["detail"]) == (409, "penalty_already_waived")
+
+
+def test_waive_other_company_404(client, acme, owner_engine):
+    _late_tenancy(client, acme)
+    pid = _penalty_id(owner_engine, acme)
+    with owner_engine.begin() as c:
+        co = make_company(c, "Other Ltd")
+        u = make_user(c, "o@other.co.ke")
+        add_membership(c, co, u, "company_admin")
+    login(client, "o@other.co.ke")
+    r = client.post(f"/api/penalties/{pid}/waive", json={"reason": "x"})
+    assert r.status_code == 404
+    assert client.post("/api/penalties/999999/waive", json={"reason": "x"}).status_code == 404
+
+
+def test_ledger_shows_penalty_id(client, acme, owner_engine):
+    tid = _late_tenancy(client, acme)
+    pid = _penalty_id(owner_engine, acme)
+    rows = client.get(f"/api/tenancies/{tid}/ledger").json()
+    pen = [e for e in rows if e["category"] == "late_penalty"]
+    assert len(pen) == 1
+    assert (pen[0]["penalty_id"], pen[0]["penalty_waived"]) == (pid, False)
+    assert all(e["penalty_id"] is None and e["penalty_waived"] is False
+               for e in rows if e is not pen[0])
+    assert client.post(f"/api/penalties/{pid}/waive", json={"reason": "ok"}).status_code == 200
+    rows = client.get(f"/api/tenancies/{tid}/ledger").json()
+    pen = [e for e in rows if e["penalty_id"] is not None]
+    assert len(pen) == 1 and pen[0]["entry_type"] == "charge" and pen[0]["penalty_waived"] is True

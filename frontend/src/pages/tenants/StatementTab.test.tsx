@@ -7,16 +7,21 @@ import { makeMe, renderPage } from '../../test/render'
 import { StatementTab } from './TenancyRecords'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
-vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
+let role: 'company_admin' | 'company_staff' = 'company_admin'
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe(role) }) }))
 
 const entry: LedgerEntry = {
-  id: 1, entry_date: '2026-11-16', entry_type: 'charge', category: 'rent', amount: '19000.00', description: 'Rent November 2026', invoice_id: 3, payment_id: null, balance: '19000.00',
+  id: 1, entry_date: '2026-11-16', entry_type: 'charge', category: 'rent', amount: '19000.00', description: 'Rent November 2026', invoice_id: 3, payment_id: null, balance: '19000.00', penalty_id: null, penalty_waived: false,
 }
+const penalty: LedgerEntry = { ...entry, id: 2, category: 'late_penalty', amount: '1900.00', description: 'Late payment penalty', balance: '20900.00', penalty_id: 9 }
 
+let ledger: LedgerEntry[] = [entry]
 beforeEach(() => {
+  role = 'company_admin'
+  ledger = [entry]
   vi.mocked(api).mockReset()
   vi.mocked(api).mockImplementation(async (path: string) => {
-    if (path === '/tenancies/7/ledger') return [entry]
+    if (path === '/tenancies/7/ledger') return ledger
     throw new Error(`unexpected ${path}`)
   })
   vi.mocked(apiBlob).mockReset()
@@ -33,5 +38,44 @@ describe('StatementTab', () => {
     await user.click(screen.getByRole('button', { name: 'Preview PDF' }))
     expect(await screen.findByTitle('Statement of account PDF')).toHaveAttribute('src', 'blob:statement')
     expect(apiBlob).toHaveBeenCalledWith('/tenancies/7/statement?format=pdf')
+  })
+
+  it('lets an admin waive a penalty with a reason and refetches the statement', async () => {
+    ledger = [entry, penalty]
+    const user = userEvent.setup()
+    renderPage(<StatementTab tenancyId={7} />)
+    await screen.findByRole('table', { name: 'Statement' })
+    expect(screen.getAllByRole('button', { name: 'Waive' })).toHaveLength(1)
+    vi.mocked(api).mockImplementation(async (path: string, init?: { method?: string; json?: unknown }) => {
+      if (path === '/tenancies/7/ledger') return ledger
+      if (path === '/penalties/9/waive') {
+        ledger = [entry, { ...penalty, penalty_waived: true }]
+        return { id: 9 }
+      }
+      throw new Error(`unexpected ${path} ${init?.method}`)
+    })
+    await user.click(screen.getByRole('button', { name: 'Waive' }))
+    await user.click(await screen.findByRole('button', { name: 'Waive penalty' }))
+    expect(vi.mocked(api).mock.calls.some(([p]) => p === '/penalties/9/waive')).toBe(false)
+    await user.type(screen.getByLabelText(/Reason/), 'Goodwill')
+    await user.click(screen.getByRole('button', { name: 'Waive penalty' }))
+    expect(api).toHaveBeenCalledWith('/penalties/9/waive', { method: 'POST', json: { reason: 'Goodwill' } })
+    expect(await screen.findByText('Waived')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Waive' })).not.toBeInTheDocument()
+  })
+
+  it('hides Waive from staff and shows a Waived badge', async () => {
+    role = 'company_staff'
+    ledger = [entry, penalty]
+    renderPage(<StatementTab tenancyId={7} />)
+    await screen.findByRole('table', { name: 'Statement' })
+    expect(screen.queryByRole('button', { name: 'Waive' })).not.toBeInTheDocument()
+  })
+
+  it('shows Waived instead of the button for a waived penalty', async () => {
+    ledger = [entry, { ...penalty, penalty_waived: true }]
+    renderPage(<StatementTab tenancyId={7} />)
+    expect(await screen.findByText('Waived')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Waive' })).not.toBeInTheDocument()
   })
 })

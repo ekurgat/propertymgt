@@ -330,7 +330,8 @@ def test_statement_json_and_pdf(client, co):
     assert full[0] == {"id": 0, "entry_date": ledger[0]["entry_date"],
                        "entry_type": "balance_bf", "category": "balance_bf", "amount": "0.00",
                        "description": "Opening balance", "invoice_id": None,
-                       "payment_id": None, "balance": "0.00"}
+                       "payment_id": None, "balance": "0.00",
+                       "penalty_id": None, "penalty_waived": False}
     assert full[1:] == ledger
 
     part = client.get(f"/api/tenancies/{t}/statement?from=2026-10-10&to=2026-10-31").json()

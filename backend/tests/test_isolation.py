@@ -70,6 +70,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/tenancies/{tenancy_id}/statement", None),
     ("GET", "/api/tenancies/{tenancy_id}/statement?format=pdf", None),
     ("PATCH", "/api/maintenance/{request_id}", {"status": "closed", "assigned_to": "Evil"}),
+    ("POST", "/api/penalties/{penalty_id}/waive", {"reason": "x"}),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -186,8 +187,20 @@ def world(owner_engine, client):
                      "jsonb_build_array(cast(:u as bigint)))) returning id"),
                 {"c": co, "u": unit},
             ).scalar_one()
+            charge = c.execute(
+                text("insert into ledger_entries (company_id, tenancy_id, entry_date, "
+                     "entry_type, category, amount, invoice_id) values (:c, :t, '2026-11-08', "
+                     "'charge', 'late_penalty', 500, :i) returning id"),
+                {"c": co, "t": tenancy, "i": invoice},
+            ).scalar_one()
+            penalty = c.execute(
+                text("insert into late_penalties (company_id, tenancy_id, invoice_id, rate, "
+                     "base_amount, amount, ledger_entry_id) values (:c, :t, :i, 10, 5000, "
+                     "500, :e) returning id"),
+                {"c": co, "t": tenancy, "i": invoice, "e": charge},
+            ).scalar_one()
             ids[key] = {
-                "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
+                "penalty": penalty, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
                 "run": run, "invoice": invoice, "line": line, "payment": payment,
                 "unmatched": unmatched, "import": imp, "portfolio_import": pimp,
@@ -205,7 +218,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             )]
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
-                      "ledger_entries", "meter_readings", "payments", "invitations",
+                      "ledger_entries", "late_penalties", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests")
         }
 
@@ -301,6 +314,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         invoice_id=b["invoice"], line_id=b["line"], payment_id=b["payment"],
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
+        penalty_id=b["penalty"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

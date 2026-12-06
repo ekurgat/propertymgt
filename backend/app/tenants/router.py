@@ -18,6 +18,7 @@ from app.models import (
     BillingRun,
     Company,
     Invoice,
+    LatePenalty,
     LedgerEntry,
     Membership,
     MeterReading,
@@ -494,11 +495,17 @@ def tenancy_ledger(tenancy_id: int, ctx: Ctx) -> list[LedgerEntryOut]:
         select(LedgerEntry).where(LedgerEntry.tenancy_id == t.id)
         .order_by(LedgerEntry.entry_date, LedgerEntry.id)
     ).all()
+    pens = {p.ledger_entry_id: p for p in ctx.db.scalars(
+        select(LatePenalty).where(LatePenalty.tenancy_id == t.id))}
     running = Decimal("0.00")
     out = []
     for e in entries:
         running += e.amount
-        out.append(LedgerEntryOut.model_validate({**_entry_dict(e), "balance": running}))
+        pen = pens.get(e.id)
+        out.append(LedgerEntryOut.model_validate({
+            **_entry_dict(e), "balance": running,
+            "penalty_id": pen.id if pen else None,
+            "penalty_waived": bool(pen and pen.waived_at)}))
     return out
 
 

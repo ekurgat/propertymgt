@@ -1,11 +1,14 @@
-import { Alert, Anchor } from '@mantine/core'
+import { Alert, Anchor, Badge, Button, Group, Modal, Stack, Textarea } from '@mantine/core'
+import { useForm } from '@mantine/form'
 import { IconDroplet, IconFileInvoice, IconReceipt, IconReportMoney } from '@tabler/icons-react'
-import { useQuery } from '@tanstack/react-query'
-import type { ReactNode } from 'react'
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { LedgerEntry, TenancyInvoice, TenancyPayment, TenancyReading } from '../../api/types'
+import { useAuth } from '../../auth/AuthProvider'
 import { formatDate, formatMonth } from '../../dates'
+import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PdfPreviewButton, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { categoryLabel } from './chargeDrafts'
 import { methodLabel } from '../payments/payments'
@@ -42,28 +45,86 @@ function Records<T>(props: {
 
 const abs = (v: string) => v.replace(/^-/, '')
 
-const ledgerColumns: DataColumn<LedgerEntry>[] = [
+function ledgerColumns(onWaive?: (e: LedgerEntry) => void): DataColumn<LedgerEntry>[] {
+  return [
   { key: 'date', label: 'Date', render: (e) => <RowKey>{formatDate(e.entry_date)}</RowKey> },
-  { key: 'description', label: 'Description', render: (e) => e.description ?? categoryLabel(e.category) },
+  { key: 'description', label: 'Description', render: (e) => (
+      <Group gap="xs" wrap="nowrap">
+        <span>{e.description ?? categoryLabel(e.category)}</span>
+        {e.penalty_id !== null && e.penalty_waived && (
+          <Badge variant="light" color="gray" size="sm">
+            Waived
+          </Badge>
+        )}
+        {e.penalty_id !== null && !e.penalty_waived && onWaive && (
+          <Button size="compact-xs" variant="default" onClick={() => onWaive(e)}>
+            Waive
+          </Button>
+        )}
+      </Group>
+    ),
+  },
   { key: 'charges', label: 'Charges', numeric: true, hideOnMobile: true, render: (e) => (toCents(e.amount) > 0 ? <Money value={e.amount} /> : <Dash />) },
   { key: 'credits', label: 'Credits', numeric: true, hideOnMobile: true, render: (e) => (toCents(e.amount) < 0 ? <Money value={abs(e.amount)} /> : <Dash />) },
   // phones: one signed figure; a credit (payment, adjustment) prints with a minus sign
   { key: 'amount', label: 'Amount', numeric: true, mobileOnly: true, render: (e) => <Money value={e.amount} /> },
   { key: 'balance', label: 'Balance', numeric: true, render: (e) => <Money value={e.balance} kind="balance" /> },
 ]
+}
+
+function WaiveModal({ entry, tenancyId, onClose }: { entry: LedgerEntry | null; tenancyId: number; onClose: () => void }) {
+  const qc = useQueryClient()
+  const form = useForm({ initialValues: { reason: '' }, validate: { reason: (v) => (v.trim() ? null : 'A reason is required') } })
+  const waive = useMutation({
+    mutationFn: (reason: string) => api(`/penalties/${entry?.penalty_id}/waive`, { method: 'POST', json: { reason } }),
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: ['tenancy', tenancyId, 'ledger'] }),
+        qc.invalidateQueries({ queryKey: ['tenant'] }),
+      ])
+      notifyOk('Penalty waived')
+      form.reset()
+      onClose()
+    },
+    onError: notifyError,
+  })
+  return (
+    <Modal opened={entry !== null} onClose={onClose} title="Waive late penalty">
+      <form onSubmit={form.onSubmit((v) => waive.mutate(v.reason.trim()))}>
+        <Stack gap="md">
+          <Textarea label="Reason" description="Kept on the audit trail." required maxLength={200} data-autofocus {...form.getInputProps('reason')} />
+          <Group justify="flex-end" gap="sm">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" loading={waive.isPending}>
+              Waive penalty
+            </Button>
+          </Group>
+        </Stack>
+      </form>
+    </Modal>
+  )
+}
 
 export function StatementTab({ tenancyId }: { tenancyId: number }) {
+  const { me } = useAuth()
+  const isAdmin = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
+  const [target, setTarget] = useState<LedgerEntry | null>(null)
   return (
-    <Records<LedgerEntry>
-      title="Statement"
-      path={`/tenancies/${tenancyId}/ledger`}
-      queryKey={['tenancy', tenancyId, 'ledger']}
-      cols={5}
-      actions={<PdfPreviewButton path={`/tenancies/${tenancyId}/statement`} title="Statement of account" />}
-      description={(rows) => `${rows.length} entries, oldest first. Charges raise the balance; payments and credits lower it.`}
-      empty={{ icon: <IconReportMoney size={20} stroke={1.75} />, title: 'No entries yet', description: 'Invoices, payments and adjustments for this tenancy appear here.' }}
-      table={(rows) => <DataTable caption="Statement" minWidth={720} rows={rows} rowKey={(e) => e.id} columns={ledgerColumns} />}
-    />
+    <>
+      <WaiveModal entry={target} tenancyId={tenancyId} onClose={() => setTarget(null)} />
+      <Records<LedgerEntry>
+        title="Statement"
+        path={`/tenancies/${tenancyId}/ledger`}
+        queryKey={['tenancy', tenancyId, 'ledger']}
+        cols={5}
+        actions={<PdfPreviewButton path={`/tenancies/${tenancyId}/statement`} title="Statement of account" />}
+        description={(rows) => `${rows.length} entries, oldest first. Charges raise the balance; payments and credits lower it.`}
+        empty={{ icon: <IconReportMoney size={20} stroke={1.75} />, title: 'No entries yet', description: 'Invoices, payments and adjustments for this tenancy appear here.' }}
+        table={(rows) => <DataTable caption="Statement" minWidth={720} rows={rows} rowKey={(e) => e.id} columns={ledgerColumns(isAdmin ? setTarget : undefined)} />}
+      />
+    </>
   )
 }
 

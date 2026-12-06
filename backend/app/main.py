@@ -7,6 +7,7 @@ from fastapi.responses import JSONResponse
 
 from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
+from app.billing.penalties_router import router as penalties_router
 from app.billing.router import router as billing_router
 from app.company.router import router as company_router
 from app.config import get_settings
@@ -99,6 +100,7 @@ app.include_router(invitations_router)
 app.include_router(tenants_router)
 app.include_router(readings_router)
 app.include_router(billing_router)
+app.include_router(penalties_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
 app.include_router(maintenance_router)

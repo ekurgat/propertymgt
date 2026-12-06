@@ -985,6 +985,9 @@ export interface LedgerEntry {
   payment_id: number | null
   /** Running balance after this entry. */
   balance: string
+  /** Set on a late penalty's charge entry. */
+  penalty_id: number | null
+  penalty_waived: boolean
 }
 
 /** GET /api/tenancies/{id}/invoices */
