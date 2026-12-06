@@ -111,3 +111,30 @@ class LedgerEntry(IdMixin, CreatedMixin, Base):
     invoice_id: Mapped[int | None] = mapped_column(BigInteger)
     payment_id: Mapped[int | None] = mapped_column(BigInteger)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+
+class LatePenalty(IdMixin, CreatedMixin, Base):
+    """One late-rent penalty per invoice; `waived_at` set once reversed by `waive_entry_id`."""
+
+    __tablename__ = "late_penalties"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+        ForeignKeyConstraint(
+            ["invoice_id", "tenancy_id", "company_id"],
+            ["invoices.id", "invoices.tenancy_id", "invoices.company_id"],
+        ),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    invoice_id: Mapped[int] = mapped_column(BigInteger, unique=True)
+    rate: Mapped[Decimal] = mapped_column(Numeric(5, 2))
+    base_amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    ledger_entry_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("ledger_entries.id"))
+    waived_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    waived_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+    waive_reason: Mapped[str | None] = mapped_column(Text)
+    waive_entry_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("ledger_entries.id"))

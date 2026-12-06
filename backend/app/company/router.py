@@ -1,4 +1,5 @@
 import re
+from datetime import date
 from decimal import Decimal
 from pathlib import Path
 from typing import Annotated, Literal
@@ -7,6 +8,7 @@ from fastapi import APIRouter, Depends, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, field_serializer, field_validator
 
+from app import clock
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_role
 from app.config import get_settings
@@ -43,6 +45,8 @@ class CompanySettingsIn(BaseModel):
     billing_day: int = Field(ge=1, le=28)
     due_day: int = Field(ge=1, le=28)
     move_in_charge_mode: Literal["prorated", "full"]
+    # Percent of unpaid rent charged as a late penalty; None = off. The frontend always sends it.
+    late_penalty_rate: Decimal | None = Field(default=None, gt=0, le=50, max_digits=5, decimal_places=2)
     # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
     invoice_number_format: str | None = None
     account_number_format: str | None = None
@@ -79,6 +83,11 @@ class CompanyOut(CompanySettingsIn):
     status: str
     invoice_number_format: str
     account_number_format: str
+    late_penalty_since: date | None = None
+
+    @field_serializer("late_penalty_rate")
+    def _lpr(self, v: Decimal | None) -> str | None:
+        return None if v is None else f"{v:.2f}"
 
     @field_serializer("water_rate")
     def _wr(self, v: Decimal) -> str:
@@ -108,6 +117,13 @@ def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
                 "new": str(new) if isinstance(new, Decimal) else new,
             }
             setattr(c, field, new)
+    if "late_penalty_rate" in changed:
+        # Switched on: only months due from today are charged. Switched off: forget it.
+        # A mere rate change keeps the original date.
+        since = None if body.late_penalty_rate is None else (c.late_penalty_since or clock.today())
+        if since != c.late_penalty_since:
+            c.late_penalty_since = since
+            changed["late_penalty_since"] = {"new": since.isoformat() if since else None}
     if changed:
         ctx.db.flush()
         write_audit(

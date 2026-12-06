@@ -1,7 +1,7 @@
-from datetime import datetime
+from datetime import date, datetime
 from decimal import Decimal
 
-from sqlalchemy import BigInteger, DateTime, Identity, Numeric, SmallInteger, Text, text
+from sqlalchemy import BigInteger, Date, DateTime, Identity, Numeric, SmallInteger, Text, text
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedMixin
@@ -28,4 +28,7 @@ class Company(CreatedMixin, Base):
     next_invoice_number: Mapped[int] = mapped_column(BigInteger, server_default=text("1001"))
     account_number_format: Mapped[str] = mapped_column(Text, server_default="A{n}")
     next_account_number: Mapped[int] = mapped_column(BigInteger, server_default=text("1001"))
+    # percent charged on unpaid rent the day after the due day (None = off); `since` is when it was switched on
+    late_penalty_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
+    late_penalty_since: Mapped[date | None] = mapped_column(Date)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

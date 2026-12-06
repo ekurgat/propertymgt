@@ -1,6 +1,6 @@
 from app.models.audit import AuditLog
 from app.models.base import Base
-from app.models.billing import BillingRun, Invoice, InvoiceLine, LedgerEntry
+from app.models.billing import BillingRun, Invoice, InvoiceLine, LatePenalty, LedgerEntry
 from app.models.company import Company
 from app.models.identity import (
     Invitation,
@@ -18,7 +18,7 @@ from app.models.tenancy import MeterReading, Tenancy, TenancyCharge, Tenant
 
 __all__ = [
     "AuditLog", "Base", "BillingRun", "Company", "DarajaCallback", "DarajaConfig", "Invitation",
-    "Invoice", "InvoiceLine", "LedgerEntry", "LoginAttempt", "MaintenanceRequest", "Membership",
+    "Invoice", "InvoiceLine", "LatePenalty", "LedgerEntry", "LoginAttempt", "MaintenanceRequest", "Membership",
     "MeterReading", "PasswordResetToken", "Payment", "PortfolioImport", "Property", "RefreshToken",
     "StatementImport", "Tenancy", "TenancyCharge", "Tenant", "Unit", "User",
 ]  # fmt: skip

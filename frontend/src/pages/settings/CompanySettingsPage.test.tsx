@@ -3,6 +3,7 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MembershipRole } from '../../api/types'
 import { api } from '../../api/client'
+import { ordinal } from '../../format'
 import { makeMe, renderPage } from '../../test/render'
 import { CompanySettingsPage } from './CompanySettingsPage'
 
@@ -15,6 +16,7 @@ const company = {
   id: 5, status: 'active', name: 'Co', email: null, phone: null, po_box: null, address: null,
   paybill: null, token_paybill: null, water_rate: '150.00', billing_day: 1, due_day: 5, move_in_charge_mode: 'prorated',
   invoice_number_format: 'INV{n}KE', account_number_format: 'A{n}',
+  late_penalty_rate: null, late_penalty_since: null,
 }
 
 beforeEach(() => {
@@ -74,5 +76,38 @@ describe('CompanySettingsPage', () => {
         }),
       }),
     )
+  })
+
+  it('turning the penalty on sends the rate, off sends null', async () => {
+    role = 'company_admin'
+    const user = userEvent.setup()
+    renderPage(<CompanySettingsPage />)
+    const sw = await screen.findByRole('switch', { name: /charge a late payment penalty/i })
+    expect(screen.queryByLabelText(/penalty rate/i)).not.toBeInTheDocument()
+    await user.click(sw)
+    expect(screen.getByText(/the 5th\) on rent still unpaid/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/penalty rate/i), '10')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/company', {
+        method: 'PUT',
+        json: expect.objectContaining({ late_penalty_rate: '10.00' }),
+      }),
+    )
+    await user.click(sw)
+    mocked.mockClear()
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/company', {
+        method: 'PUT',
+        json: expect.objectContaining({ late_penalty_rate: null }),
+      }),
+    )
+  })
+
+  it('ordinal gives 1st, 2nd, 3rd, 11th, 21st', () => {
+    expect([1, 2, 3, 4, 11, 12, 13, 21, 22, 23, 28].map(ordinal)).toEqual([
+      '1st', '2nd', '3rd', '4th', '11th', '12th', '13th', '21st', '22nd', '23rd', '28th',
+    ])
   })
 })

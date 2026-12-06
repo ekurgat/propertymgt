@@ -1,11 +1,11 @@
-import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Company } from '../../api/types'
 import { useAuth } from '../../auth/AuthProvider'
-import { toMoneyString } from '../../format'
+import { ordinal, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
 
@@ -16,6 +16,12 @@ const formatCheck = (v: string) => {
   return t.length > 40 ? 'Keep it to 40 characters or fewer' : null
 }
 const example = (fmt: string, n: number) => (formatCheck(fmt) ? undefined : `Prints like ${fmt.trim().replace('{n}', String(n))}`)
+
+/** A percentage above 0 and at most 50, with up to 2 decimals. */
+const penaltyCheck = (v: string) => {
+  const m = toMoneyString(v)
+  return m !== null && Number(m) > 0 && Number(m) <= 50
+}
 
 const dayCheck = (v: number | string) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 28 ? null : 'Must be between 1 and 28'
@@ -69,6 +75,7 @@ export function CompanySettingsPage() {
       name: '', email: '', phone: '', po_box: '', address: '', paybill: '', token_paybill: '',
       water_rate: '', billing_day: 1 as number | string, due_day: 1 as number | string,
       move_in_charge_mode: 'prorated' as string,
+      penalty_on: false, late_penalty_rate: '',
       invoice_number_format: '', account_number_format: '',
     },
     validate: {
@@ -78,6 +85,7 @@ export function CompanySettingsPage() {
       due_day: dayCheck,
       invoice_number_format: formatCheck,
       account_number_format: formatCheck,
+      late_penalty_rate: (v, all) => (!all.penalty_on || penaltyCheck(v) ? null : 'Enter a rate between 0.01 and 50'),
     },
   })
   const { setValues, resetDirty } = form
@@ -88,6 +96,7 @@ export function CompanySettingsPage() {
       address: data.address ?? '', paybill: data.paybill ?? '', token_paybill: data.token_paybill ?? '',
       water_rate: data.water_rate, billing_day: data.billing_day, due_day: data.due_day,
       move_in_charge_mode: data.move_in_charge_mode,
+      penalty_on: data.late_penalty_rate !== null, late_penalty_rate: data.late_penalty_rate ?? '',
       invoice_number_format: data.invoice_number_format, account_number_format: data.account_number_format,
     }
     setValues(v)
@@ -102,6 +111,7 @@ export function CompanySettingsPage() {
           name: v.name.trim(), email: v.email, phone: v.phone, po_box: v.po_box, address: v.address,
           paybill: v.paybill, token_paybill: v.token_paybill, water_rate: toMoneyString(v.water_rate),
           billing_day: Number(v.billing_day), due_day: Number(v.due_day), move_in_charge_mode: v.move_in_charge_mode,
+          late_penalty_rate: v.penalty_on ? toMoneyString(v.late_penalty_rate) : null,
           invoice_number_format: v.invoice_number_format.trim(), account_number_format: v.account_number_format.trim(),
         },
       }),
@@ -200,6 +210,25 @@ export function CompanySettingsPage() {
                     {...form.getInputProps('move_in_charge_mode')}
                   />
                 </Input.Wrapper>
+              </Stack>
+            </SectionCard>
+            <SectionCard title="Late payment penalty">
+              <Stack gap="md">
+                <Switch
+                  label="Charge a late payment penalty"
+                  description={`Charged automatically the day after the due day (the ${ordinal(Number(form.values.due_day) || 1)}) on rent still unpaid. Only months due after you switch this on are charged.`}
+                  disabled={ro}
+                  {...form.getInputProps('penalty_on', { type: 'checkbox' })}
+                />
+                {form.values.penalty_on && (
+                  <TextInput
+                    label="Penalty rate (%)"
+                    inputMode="decimal"
+                    disabled={ro}
+                    styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+                    {...form.getInputProps('late_penalty_rate')}
+                  />
+                )}
               </Stack>
             </SectionCard>
             {canEdit && (

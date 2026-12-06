@@ -74,6 +74,10 @@ export interface Company {
   billing_day: number
   due_day: number
   move_in_charge_mode: 'prorated' | 'full'
+  /** Percent charged on unpaid rent the day after the due day, e.g. "10.00"; null = off. */
+  late_penalty_rate: string | null
+  /** Day the penalty was switched on (read-only); only months due after it are charged. */
+  late_penalty_since: string | null
   /** `{n}` is replaced by the next number, e.g. INV{n}KE → INV1001KE. */
   invoice_number_format: string
   account_number_format: string

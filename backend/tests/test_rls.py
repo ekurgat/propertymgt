@@ -113,6 +113,12 @@ def _operations_chain(c, company_id, property_id, key):
         "'Leak', '')",
         c=company_id, p=property_id, u=ids["unit"], t=ids["tenancy"],
     )
+    ids["late_penalty"] = _ins(
+        c,
+        "insert into late_penalties (company_id, tenancy_id, invoice_id, rate, base_amount, "
+        "amount) values (:c, :t, :i, 10, 100, 10)",
+        c=company_id, t=ids["tenancy"], i=ids["invoice"],
+    )
     return ids
 
 
@@ -307,7 +313,7 @@ OPERATIONS_TABLES = [
     "daraja_callbacks",
 ]  # fmt: skip
 SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
-                 "imports", "maintenance_requests"]
+                 "imports", "maintenance_requests", "late_penalties"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -389,6 +395,11 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
             ("insert into maintenance_requests (company_id, property_id, kind, category, title, "
              "description) values (:b, :p, 'complaint', 'noise', 'Evil', '')"),
             {"p": b["property"]},
+        ),
+        "late_penalties": (
+            ("insert into late_penalties (company_id, tenancy_id, invoice_id, rate, base_amount, "
+             "amount) values (:b, :t, :i, 10, 100, 10)"),
+            {"t": b["tenancy"], "i": b["invoice"]},
         ),
     }
     sql, extra = inserts[table]

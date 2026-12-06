@@ -44,3 +44,10 @@ export function multiplyMoney(quantity: string, rate: string): string {
   const cents = Number((abs + 50n) / 100n)
   return fromCents(neg ? -cents : cents)
 }
+
+/** 1 -> "1st", 2 -> "2nd", 3 -> "3rd", 11 -> "11th", 21 -> "21st". */
+export function ordinal(n: number): string {
+  const teen = n % 100 >= 11 && n % 100 <= 13
+  const suffix = teen ? 'th' : ({ 1: 'st', 2: 'nd', 3: 'rd' } as Record<number, string>)[n % 10] ?? 'th'
+  return `${n}${suffix}`
+}
