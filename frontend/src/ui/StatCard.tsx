@@ -12,12 +12,12 @@ export interface StatCardProps {
   tone?: 'default' | 'debit' | 'credit'
 }
 
-/** A headline figure under a 2px ink rule, unboxed, on the ground. Lay several out in a SimpleGrid. */
+/** A headline figure on a white card with a soft shadow. Lay several out in a SimpleGrid. */
 export function StatCard({ label, value, hint, tone = 'default' }: StatCardProps) {
   const color = tone === 'debit' ? 'var(--tenms-debit)' : tone === 'credit' ? 'var(--tenms-credit)' : undefined
   return (
     <Box className="tenms-stat">
-      <Text className="tenms-condensed" fw={650} size="sm" c="dimmed">
+      <Text fw={550} size="sm" c="dimmed">
         {label}
       </Text>
       <Text className="tenms-stat-figure" fw={700} lh={1.15} mt={4} c={color}>

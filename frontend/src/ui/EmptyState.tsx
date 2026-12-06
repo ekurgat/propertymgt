@@ -6,7 +6,7 @@ export interface EmptyStateProps {
   title: string
   /** What to do about it, or what will appear here once it exists. */
   description?: ReactNode
-  /** The action that fills it. Use variant="default": the page header keeps the one marigold action. */
+  /** The action that fills it. Use variant="default": the page header keeps the one filled action. */
   action?: ReactNode
   /** A Tabler icon element, 20px. */
   icon?: ReactNode

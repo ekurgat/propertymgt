@@ -26,8 +26,8 @@ const PORTAL_NAV: PortalNavItem[] = [
 const isCurrent = (pathname: string, to: string) => (to === '/portal' ? pathname === '/portal' || pathname === '/portal/' : pathname.startsWith(to))
 
 /**
- * Tenant portal chrome: an ink masthead (company name, nav from `sm` up, scheme toggle, account
- * menu) and, on phones, an ink tab bar at the foot of the screen with the same four destinations.
+ * Tenant portal chrome: a slate masthead (company name, nav from `sm` up, scheme toggle, account
+ * menu) and, on phones, a slate tab bar at the foot of the screen with the same four destinations.
  */
 export function PortalShell() {
   const { me, logout, switchCompany } = useAuth()
@@ -132,7 +132,9 @@ export function PortalShell() {
       </AppShell.Header>
       <AppShell.Main>
         <Box maw={1200} mx="auto">
-          <Outlet key={me.active_company_id ?? 'none'} />
+          <Box key={pathname} className="tenms-page">
+            <Outlet key={me.active_company_id ?? 'none'} />
+          </Box>
           <Box component="footer" className="tenms-portal-footer">
             <Text className="tenms-wordmark" fz={16} c="dimmed">
               TenMS

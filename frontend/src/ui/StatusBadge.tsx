@@ -57,7 +57,7 @@ export function StatusBadge({ status, label }: StatusBadgeProps) {
       color={color}
       variant={variant}
       td={status === 'void' ? 'line-through' : undefined}
-      // the grey tint matches the newsprint ground: a hairline keeps it visible there
+      // the grey tint is close to the card colour: a hairline keeps it visible there
       className={color === 'gray' && variant === 'light' ? 'tenms-badge-neutral' : undefined}
     >
       {label ?? known?.label ?? status}

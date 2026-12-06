@@ -1,6 +1,7 @@
 import {
   ActionIcon,
   AppShell,
+  Avatar,
   Box,
   Burger,
   Group,
@@ -30,7 +31,6 @@ import {
   IconReceipt2,
   IconSettings,
   IconSun,
-  IconUserCircle,
   IconUsers,
   IconUsersGroup,
   type Icon,
@@ -144,7 +144,7 @@ export function BackOfficeShell() {
               <Menu.Target>
                 <UnstyledButton aria-label="User menu" px={6} py={4} style={{ borderRadius: 4 }}>
                   <Group gap={8} wrap="nowrap">
-                    <IconUserCircle size={22} stroke={1.5} />
+                    <Avatar name={me.user.full_name || me.user.email} color="slate" variant="light" size={30} radius="xl" />
                     <Text size="sm" fw={600} visibleFrom="md" maw={180} truncate>
                       {me.user.full_name || me.user.email}
                     </Text>
@@ -169,9 +169,14 @@ export function BackOfficeShell() {
       <AppShell.Navbar className="tenms-rail" withBorder={false}>
         <AppShell.Section px="md" pt="md" pb="sm">
           <Group justify="space-between" wrap="nowrap">
-            <Text className="tenms-wordmark" component={Link} to="/" c="inherit" style={{ textDecoration: 'none' }}>
-              TenMS
-            </Text>
+            <Group renderRoot={(props) => <Link to="/" {...props} />} gap={10} wrap="nowrap" c="inherit" style={{ textDecoration: 'none' }}>
+              <span className="tenms-logomark" aria-hidden>
+                <IconBuildingCommunity size={18} stroke={2} />
+              </span>
+              <Text className="tenms-wordmark" span>
+                TenMS
+              </Text>
+            </Group>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="var(--tenms-rail-text)" aria-label="Close navigation" />
           </Group>
           {me.companies.length > 1 ? (
@@ -209,7 +214,9 @@ export function BackOfficeShell() {
       </AppShell.Navbar>
       <AppShell.Main>
         <Box maw={1200} mx="auto">
-          <Outlet key={me.active_company_id ?? 'none'} />
+          <Box key={pathname} className="tenms-page">
+            <Outlet key={me.active_company_id ?? 'none'} />
+          </Box>
         </Box>
       </AppShell.Main>
     </AppShell>

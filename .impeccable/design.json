@@ -1,59 +1,279 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-12-05T00:00:00Z",
+  "generatedAt": "2026-12-06T00:00:00Z",
   "title": "Design System: TenMS",
   "extensions": {
     "colorMeta": {
-      "marigold": { "role": "primary", "displayName": "Marigold", "tonalRamp": ["#4D3900", "#7A5A00", "#A87C00", "#D49E00", "#F2B705", "#FFD85A", "#FFEFB8", "#FFF8E1"] },
-      "marigold-deep": { "role": "primary", "displayName": "Marigold Deep" },
-      "marigold-pale": { "role": "primary", "displayName": "Marigold Pale" },
-      "ink": { "role": "neutral", "displayName": "Ink", "tonalRamp": ["#0E0F11", "#151719", "#1C1E22", "#25282D", "#41454A", "#6A6F68", "#B9BCB5", "#D9DBD6"] },
-      "newsprint": { "role": "neutral", "displayName": "Newsprint", "tonalRamp": ["#1A1D21", "#2B2F35", "#40454C", "#575D65", "#7A8088", "#C5C9CF", "#DADDE1", "#F3F4F6"] },
-      "column-white": { "role": "neutral", "displayName": "Column White" },
-      "hairline": { "role": "neutral", "displayName": "Hairline" },
-      "field-border": { "role": "neutral", "displayName": "Field Border" },
-      "dimmed-ink": { "role": "neutral", "displayName": "Dimmed Ink" },
-      "rail-text": { "role": "neutral", "displayName": "Rail Text" },
-      "rail-dim": { "role": "neutral", "displayName": "Rail Dim" },
-      "arrears-red": { "role": "state", "displayName": "Arrears Red", "tonalRamp": ["#4A0D08", "#73150E", "#A01F15", "#B42318", "#E8695C", "#F28B80", "#F9B8B1", "#FEF1F0"] },
-      "error-red": { "role": "state", "displayName": "Error Red" },
-      "credit-green": { "role": "state", "displayName": "Credit Green", "tonalRamp": ["#08301D", "#145A39", "#196B44", "#1E7B4F", "#4DAE7C", "#74C197", "#D5EEDF", "#EDF7F1"] },
-      "warning-brown": { "role": "state", "displayName": "Warning Brown", "tonalRamp": ["#461B02", "#833305", "#9C3D07", "#B54708", "#F08A3E", "#FDC596", "#FFE4CC", "#FFF4EA"] },
-      "night-ground": { "role": "neutral", "displayName": "Night Ground (dark scheme)" },
-      "night-panel": { "role": "neutral", "displayName": "Night Panel (dark scheme)" },
-      "night-rule": { "role": "neutral", "displayName": "Night Rule (dark scheme)" },
-      "night-rail": { "role": "neutral", "displayName": "Night Rail (dark scheme)" },
-      "night-ink": { "role": "neutral", "displayName": "Night Ink (dark scheme)" },
-      "night-dimmed": { "role": "neutral", "displayName": "Night Dimmed (dark scheme)" },
-      "night-focus": { "role": "primary", "displayName": "Night Focus (dark scheme)" },
-      "night-arrears": { "role": "state", "displayName": "Night Arrears (dark scheme)" },
-      "night-credit": { "role": "state", "displayName": "Night Credit (dark scheme)" }
+      "slate": {
+        "role": "primary",
+        "displayName": "Slate",
+        "tonalRamp": [
+          "#1A222B",
+          "#242F3B",
+          "#2E3B4A",
+          "#405267",
+          "#627589",
+          "#93A3B7",
+          "#DCE2EA",
+          "#EEF1F5"
+        ]
+      },
+      "slate-deep": {
+        "role": "primary",
+        "displayName": "Slate Deep"
+      },
+      "slate-mist": {
+        "role": "primary",
+        "displayName": "Slate Mist"
+      },
+      "slate-pale": {
+        "role": "primary",
+        "displayName": "Slate Pale"
+      },
+      "ink": {
+        "role": "neutral",
+        "displayName": "Ink",
+        "tonalRamp": [
+          "#0E0F11",
+          "#151719",
+          "#1C1E22",
+          "#25282D",
+          "#41454A",
+          "#6A6F68",
+          "#B9BCB5",
+          "#D9DBD6"
+        ]
+      },
+      "page-white": {
+        "role": "neutral",
+        "displayName": "Page White"
+      },
+      "table-head": {
+        "role": "neutral",
+        "displayName": "Table Head"
+      },
+      "hairline": {
+        "role": "neutral",
+        "displayName": "Hairline",
+        "tonalRamp": [
+          "#1A1D21",
+          "#2B2F35",
+          "#40454C",
+          "#575D65",
+          "#7A8088",
+          "#C5C9CF",
+          "#DADDE1",
+          "#F3F4F6"
+        ]
+      },
+      "field-border": {
+        "role": "neutral",
+        "displayName": "Field Border"
+      },
+      "dimmed-ink": {
+        "role": "neutral",
+        "displayName": "Dimmed Ink"
+      },
+      "rail-text": {
+        "role": "neutral",
+        "displayName": "Rail Text"
+      },
+      "arrears-red": {
+        "role": "state",
+        "displayName": "Arrears Red",
+        "tonalRamp": [
+          "#4A0D08",
+          "#73150E",
+          "#A01F15",
+          "#B42318",
+          "#E8695C",
+          "#F28B80",
+          "#F9B8B1",
+          "#FEF1F0"
+        ]
+      },
+      "error-red": {
+        "role": "state",
+        "displayName": "Error Red"
+      },
+      "credit-green": {
+        "role": "state",
+        "displayName": "Credit Green",
+        "tonalRamp": [
+          "#08301D",
+          "#0F4A2E",
+          "#196B44",
+          "#1E7B4F",
+          "#4DAE7C",
+          "#74C197",
+          "#D5EEDF",
+          "#EDF7F1"
+        ]
+      },
+      "warning-brown": {
+        "role": "state",
+        "displayName": "Warning Brown",
+        "tonalRamp": [
+          "#461B02",
+          "#6A2904",
+          "#9C3D07",
+          "#B54708",
+          "#F08A3E",
+          "#FDC596",
+          "#FFE4CC",
+          "#FFF4EA"
+        ]
+      },
+      "night-ground": {
+        "role": "neutral",
+        "displayName": "Night Ground (dark scheme)"
+      },
+      "night-panel": {
+        "role": "neutral",
+        "displayName": "Night Panel (dark scheme)"
+      },
+      "night-rule": {
+        "role": "neutral",
+        "displayName": "Night Rule (dark scheme)"
+      },
+      "night-rail": {
+        "role": "neutral",
+        "displayName": "Night Rail (dark scheme)"
+      },
+      "night-ink": {
+        "role": "neutral",
+        "displayName": "Night Ink (dark scheme)"
+      },
+      "night-dimmed": {
+        "role": "neutral",
+        "displayName": "Night Dimmed (dark scheme)"
+      },
+      "night-primary": {
+        "role": "primary",
+        "displayName": "Night Primary (dark scheme)"
+      },
+      "night-focus": {
+        "role": "primary",
+        "displayName": "Night Focus (dark scheme)"
+      },
+      "night-arrears": {
+        "role": "state",
+        "displayName": "Night Arrears (dark scheme)"
+      },
+      "night-credit": {
+        "role": "state",
+        "displayName": "Night Credit (dark scheme)"
+      }
     },
     "typographyMeta": {
-      "display": { "displayName": "Display", "purpose": "Auth-page statement only." },
-      "wordmark": { "displayName": "Wordmark", "purpose": "TenMS in the rail and mobile header." },
-      "headline": { "displayName": "Headline", "purpose": "PageHeader title." },
-      "title": { "displayName": "Title", "purpose": "SectionCard and modal headings." },
-      "figure": { "displayName": "Figure", "purpose": "StatCard values." },
-      "body": { "displayName": "Body", "purpose": "Forms and running text." },
-      "body-sm": { "displayName": "Body small", "purpose": "Table cells, descriptions, hints." },
-      "label": { "displayName": "Label", "purpose": "Table heads, stat labels, rail groups, badges." }
+      "display": {
+        "displayName": "Display",
+        "purpose": "Auth-page statement only."
+      },
+      "wordmark": {
+        "displayName": "Wordmark",
+        "purpose": "TenMS in the sidebar, mobile header and portal footer."
+      },
+      "headline": {
+        "displayName": "Headline",
+        "purpose": "PageHeader title."
+      },
+      "title": {
+        "displayName": "Title",
+        "purpose": "SectionCard and modal headings."
+      },
+      "figure": {
+        "displayName": "Figure",
+        "purpose": "StatCard values."
+      },
+      "body": {
+        "displayName": "Body",
+        "purpose": "Forms and running text."
+      },
+      "body-sm": {
+        "displayName": "Body small",
+        "purpose": "Table cells, descriptions, hints."
+      },
+      "label": {
+        "displayName": "Label",
+        "purpose": "Table heads, badges, rail group labels."
+      },
+      "nav": {
+        "displayName": "Nav",
+        "purpose": "Sidebar NavLink labels; 650 when active."
+      }
     },
     "shadows": [
-      { "name": "overlay-md", "value": "0 4px 12px rgb(21 23 26 / 0.10), 0 1px 3px rgb(21 23 26 / 0.06)", "purpose": "Menus and popovers." },
-      { "name": "overlay-xl", "value": "0 18px 44px rgb(21 23 26 / 0.18), 0 4px 10px rgb(21 23 26 / 0.08)", "purpose": "Modals over a 45% unblurred overlay." },
-      { "name": "scroll-edge", "value": "radial-gradient(farthest-side at 0 50%, rgb(21 23 26 / 0.18), transparent) 10px", "purpose": "Hidden-content cue on sideways-scrolling tables." }
+      {
+        "name": "xs",
+        "value": "0 1px 2px rgb(36 47 59 / 0.05)",
+        "purpose": "SectionCards, StatCards and Paper at rest."
+      },
+      {
+        "name": "sm",
+        "value": "0 1px 2px rgb(36 47 59 / 0.04), 0 2px 6px rgb(36 47 59 / 0.05)",
+        "purpose": "Small raised elements; rarely used."
+      },
+      {
+        "name": "md",
+        "value": "0 4px 14px rgb(36 47 59 / 0.08), 0 1px 3px rgb(36 47 59 / 0.05)",
+        "purpose": "Menus and popovers."
+      },
+      {
+        "name": "lg",
+        "value": "0 12px 32px rgb(36 47 59 / 0.12), 0 2px 6px rgb(36 47 59 / 0.05)",
+        "purpose": "Large floating panels."
+      },
+      {
+        "name": "xl",
+        "value": "0 20px 48px rgb(36 47 59 / 0.16), 0 4px 10px rgb(36 47 59 / 0.06)",
+        "purpose": "Modals over a 35% overlay with a 3px blur."
+      },
+      {
+        "name": "scroll-edge",
+        "value": "radial-gradient(farthest-side at 0 50%, rgb(21 23 26 / 0.18), transparent) 10px",
+        "purpose": "Hidden-content cue on sideways-scrolling tables."
+      }
     ],
     "motion": [
-      { "name": "hover-fade", "value": "150ms ease-out", "purpose": "Nav hover background, link underline colour." },
-      { "name": "underline-grow", "value": "180ms cubic-bezier(0.22, 1, 0.36, 1)", "purpose": "RowKey marigold underline growing on hover and focus." },
-      { "name": "reduced-motion", "value": "0ms", "purpose": "All transitions and animations under prefers-reduced-motion." }
+      {
+        "name": "hover-fade",
+        "value": "150ms ease-out",
+        "purpose": "Nav hover background and colour, anchor underline colour."
+      },
+      {
+        "name": "underline-grow",
+        "value": "180ms cubic-bezier(0.22, 1, 0.36, 1)",
+        "purpose": "RowKey 1px underline growing on hover and focus."
+      },
+      {
+        "name": "overlay-pop",
+        "value": "150ms pop",
+        "purpose": "Menu and popover entrance."
+      },
+      {
+        "name": "reduced-motion",
+        "value": "0ms",
+        "purpose": "All transitions and animations under prefers-reduced-motion."
+      }
     ],
     "breakpoints": [
-      { "name": "xs", "value": "36em" },
-      { "name": "sm", "value": "48em" },
-      { "name": "md", "value": "62em" },
-      { "name": "lg", "value": "75em" }
+      {
+        "name": "xs",
+        "value": "36em"
+      },
+      {
+        "name": "sm",
+        "value": "48em"
+      },
+      {
+        "name": "md",
+        "value": "62em"
+      },
+      {
+        "name": "lg",
+        "value": "75em"
+      }
     ]
   },
   "components": [
@@ -61,9 +281,9 @@
       "name": "Primary Button",
       "kind": "button",
       "refersTo": "button-primary",
-      "description": "The one marigold action per screen: the next step of the cycle.",
+      "description": "The one filled slate action per screen: the next step of the cycle.",
       "html": "<button class=\"ds-btn-primary\">Issue invoices</button>",
-      "css": ".ds-btn-primary { background: #F2B705; color: #15171A; height: 36px; padding: 0 18px; border: 0; border-radius: 4px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-primary:hover { background: #D49E00; } .ds-btn-primary:focus-visible { outline: 2px solid #15171A; outline-offset: 2px; }"
+      "css": ".ds-btn-primary { background: #405267; color: #FFFFFF; height: 36px; padding: 0 18px; border: 0; border-radius: 8px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-primary:hover { background: #374759; } .ds-btn-primary:focus-visible { outline: 2px solid #405267; outline-offset: 2px; }"
     },
     {
       "name": "Default Button",
@@ -71,85 +291,117 @@
       "refersTo": "button-default",
       "description": "Secondary, empty-state and cancel actions.",
       "html": "<button class=\"ds-btn-default\">Export</button>",
-      "css": ".ds-btn-default { background: #FFFFFF; color: #15171A; height: 36px; padding: 0 18px; border: 1px solid #C5C9CF; border-radius: 4px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; } .ds-btn-default:hover { background: #F3F4F6; } .ds-btn-default:focus-visible { outline: 2px solid #15171A; outline-offset: 2px; }"
+      "css": ".ds-btn-default { background: #FFFFFF; color: #15171A; height: 36px; padding: 0 18px; border: 1px solid #C5C9CF; border-radius: 8px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-default:hover { background: #F3F4F6; } .ds-btn-default:focus-visible { outline: 2px solid #405267; outline-offset: 2px; }"
     },
     {
       "name": "Text Input",
       "kind": "input",
       "refersTo": "input",
-      "description": "Standard field on column white.",
+      "description": "Standard field on white with 8px corners.",
       "html": "<label class=\"ds-field\"><span>Unit label</span><input class=\"ds-input\" placeholder=\"A-12\"></label>",
-      "css": ".ds-field { display: grid; gap: 4px; font: 500 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-input { height: 36px; padding: 0 12px; background: #FFFFFF; color: #15171A; border: 1px solid #C5C9CF; border-radius: 4px; font: 400 0.9375rem 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-input::placeholder { color: #575D65; } .ds-input:focus-visible { outline: 2px solid #15171A; outline-offset: 2px; }"
+      "css": ".ds-field { display: grid; gap: 4px; font: 500 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-input { height: 36px; padding: 0 12px; background: #FFFFFF; color: #15171A; border: 1px solid #C5C9CF; border-radius: 8px; font: 400 0.9375rem 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-input::placeholder { color: #575D65; } .ds-input:focus-visible { outline: 2px solid #405267; outline-offset: 2px; }"
     },
     {
-      "name": "Ink Rail",
+      "name": "Slate Sidebar",
       "kind": "nav",
       "refersTo": "rail",
-      "description": "Reversed section-header rail; the current item is a marigold block.",
+      "description": "Solid slate sidebar; the current item is a translucent white pill.",
       "html": "<nav class=\"ds-rail\"><div class=\"ds-wordmark\">TenMS</div><a class=\"ds-nav\" href=\"#\">Dashboard</a><a class=\"ds-nav ds-nav-active\" href=\"#\" aria-current=\"page\">Invoices</a><a class=\"ds-nav\" href=\"#\">Payments</a><div class=\"ds-rail-group\">Settings</div><a class=\"ds-nav\" href=\"#\">Company</a></nav>",
-      "css": ".ds-rail { width: 248px; background: #15171A; color: #E7E8E3; padding: 16px 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-wordmark { font-stretch: 70%; font-weight: 850; font-size: 1.5rem; letter-spacing: -0.01em; padding: 0 8px 16px; } .ds-nav { display: block; padding: 7px 12px; border-radius: 3px; color: #E7E8E3; text-decoration: none; font-stretch: 78%; font-weight: 600; font-size: 0.9688rem; transition: background-color 150ms ease-out; } .ds-nav:hover { background: rgb(255 255 255 / 0.08); } .ds-nav:focus-visible { outline: 2px solid #FCCB2E; outline-offset: 2px; } .ds-nav-active, .ds-nav-active:hover { background: #F2B705; color: #15171A; font-weight: 750; } .ds-rail-group { font-stretch: 78%; font-weight: 650; font-size: 0.75rem; color: #A6AAA2; border-top: 1px solid rgb(255 255 255 / 0.12); padding: 14px 12px 6px; margin-top: 8px; }"
+      "css": ".ds-rail { width: 248px; background: #405267; color: #F1F3F6; padding: 16px 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-wordmark { font-weight: 800; font-size: 1.375rem; letter-spacing: -0.035em; line-height: 1; padding: 0 12px 16px; } .ds-nav { display: block; padding: 8px 12px; margin-bottom: 2px; border-radius: 8px; color: #DCE2EA; text-decoration: none; font-weight: 550; font-size: 0.9375rem; transition: background-color 150ms ease-out, color 150ms ease-out; } .ds-nav:hover { background: rgb(255 255 255 / 0.08); color: #F1F3F6; } .ds-nav:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; } .ds-nav-active, .ds-nav-active:hover { background: rgb(255 255 255 / 0.16); color: #FFFFFF; font-weight: 650; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); } .ds-rail-group { font-weight: 600; font-size: 0.75rem; color: #DCE2EA; padding: 20px 12px 6px; }"
     },
     {
       "name": "Section Card with table",
       "kind": "card",
       "refersTo": "section-card",
-      "description": "White column panel on newsprint, flush DataTable, RowKey, NumTd money.",
+      "description": "White card with hairline and soft shadow, flush DataTable, RowKey, NumTd money.",
       "html": "<div class=\"ds-ground\"><section class=\"ds-section\"><header class=\"ds-section-head\"><h2>Invoices</h2><p>December 2026</p></header><table class=\"ds-table\"><thead><tr><th>Invoice</th><th>Tenant</th><th class=\"ds-num\">Balance</th></tr></thead><tbody><tr><td><a class=\"ds-rowkey\" href=\"#\">INV-0042</a></td><td>Grace Wambui</td><td class=\"ds-num\">KSh 4,500.00</td></tr><tr><td><a class=\"ds-rowkey\" href=\"#\">INV-0038</a></td><td>Mary Atieno</td><td class=\"ds-num ds-credit\">KSh 500.00 CR</td></tr></tbody></table></section></div>",
-      "css": ".ds-ground { background: #E8EAEC; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-section { background: #FFFFFF; border: 1px solid #DADDE1; border-radius: 4px; overflow: hidden; } .ds-section-head { padding: 12px 16px; border-bottom: 1px solid #DADDE1; } .ds-section-head h2 { margin: 0; font-stretch: 78%; font-weight: 700; font-size: 1.0625rem; } .ds-section-head p { margin: 2px 0 0; font-size: 0.8125rem; color: #575D65; } .ds-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; } .ds-table th { text-align: left; padding: 8px 12px; font-stretch: 78%; font-weight: 650; color: #575D65; border-bottom: 1px solid #15171A; } .ds-table td { padding: 8px 12px; border-top: 1px solid #DADDE1; } .ds-table tbody tr:hover { background: #F3F4F6; } .ds-num { text-align: right !important; white-space: nowrap; } .ds-credit { color: #196B44; } .ds-rowkey { font-stretch: 78%; font-weight: 700; color: #15171A; text-decoration: none; background: linear-gradient(#F2B705, #F2B705) 0 100% / 0 2px no-repeat; transition: background-size 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-rowkey:hover, .ds-rowkey:focus-visible { background-size: 100% 2px; outline: none; }"
+      "css": ".ds-ground { background: #FFFFFF; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-section { background: #FFFFFF; border: 1px solid #DADDE1; border-radius: 12px; box-shadow: 0 1px 2px rgb(36 47 59 / 0.05); overflow: hidden; } .ds-section-head { padding: 12px 16px; border-bottom: 1px solid #DADDE1; } .ds-section-head h2 { margin: 0; font-weight: 650; font-size: 1.0625rem; letter-spacing: -0.02em; } .ds-section-head p { margin: 2px 0 0; font-size: 0.8125rem; color: #575D65; } .ds-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; } .ds-table th { text-align: left; padding: 10px 12px; font-weight: 600; font-size: 0.75rem; color: #575D65; background: #F7F8FA; border-bottom: 1px solid #DADDE1; } .ds-table td { padding: 10px 12px; border-top: 1px solid #DADDE1; } .ds-table tbody tr:first-child td { border-top: 0; } .ds-table tbody tr:hover { background: #F3F4F6; } .ds-num { text-align: right !important; white-space: nowrap; } .ds-credit { color: #196B44; } .ds-rowkey { font-weight: 600; color: #15171A; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-rowkey:hover, .ds-rowkey:focus-visible { background-size: 100% 1px; } .ds-rowkey:focus-visible { outline: 2px solid #405267; outline-offset: 2px; }"
     },
     {
       "name": "Stat Card",
-      "kind": "custom",
-      "description": "Unboxed headline figure under a 2px ink rule.",
+      "kind": "card",
+      "refersTo": "stat-card",
+      "description": "Headline figure on its own white card with a soft shadow.",
       "html": "<div class=\"ds-stats\"><div class=\"ds-stat\"><div class=\"ds-stat-label\">Collected</div><div class=\"ds-stat-value\">KSh 962,300.00</div><div class=\"ds-stat-hint\">75% of billed</div></div><div class=\"ds-stat\"><div class=\"ds-stat-label\">Arrears</div><div class=\"ds-stat-value ds-debit\">KSh 322,200.00</div><div class=\"ds-stat-hint\">14 tenants</div></div></div>",
-      "css": ".ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; background: #E8EAEC; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-stat { border-top: 2px solid #15171A; padding-top: 10px; } .ds-stat-label { font-stretch: 78%; font-weight: 650; font-size: 0.8125rem; color: #575D65; } .ds-stat-value { margin-top: 4px; font-size: 28px; font-weight: 700; line-height: 1.15; font-variant-numeric: tabular-nums lining-nums; } .ds-stat-hint { margin-top: 4px; font-size: 0.75rem; color: #575D65; } .ds-debit { color: #A01F15; }"
+      "css": ".ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; background: #FFFFFF; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #15171A; } .ds-stat { background: #FFFFFF; border: 1px solid #DADDE1; border-radius: 12px; box-shadow: 0 1px 2px rgb(36 47 59 / 0.05); padding: 16px 18px; } .ds-stat-label { font-weight: 550; font-size: 0.8125rem; color: #575D65; } .ds-stat-value { margin-top: 4px; font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; } .ds-stat-hint { margin-top: 4px; font-size: 0.75rem; color: #575D65; } .ds-debit { color: #A01F15; }"
     },
     {
       "name": "Status Badges",
       "kind": "chip",
       "refersTo": "status-badge",
-      "description": "The one state vocabulary: light tints, Open outlined, Void struck.",
+      "description": "The one state vocabulary: light-tint pills, Open outlined, Void struck.",
       "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-gray\">Draft</span><span class=\"ds-badge ds-open\">Open</span><span class=\"ds-badge ds-green\">Closed</span><span class=\"ds-badge ds-gray ds-void\">Void</span><span class=\"ds-badge ds-orange\">Unmatched</span><span class=\"ds-badge ds-red\">Reversed</span></div>",
-      "css": ".ds-badges { display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 8px; border-radius: 3px; font-stretch: 78%; font-weight: 650; font-size: 0.75rem; letter-spacing: 0.01em; border: 1px solid transparent; } .ds-gray { background: #E9EBEE; color: #40454C; } .ds-green { background: #D5EEDF; color: #145A39; } .ds-orange { background: #FFE4CC; color: #833305; } .ds-red { background: #FDE0DD; color: #8A1A11; } .ds-open { background: transparent; color: #15171A; border-color: #15171A; } .ds-void { text-decoration: line-through; }"
+      "css": ".ds-badges { display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; border: 1px solid transparent; } .ds-gray { background: #F3F4F6; color: #40454C; border-color: #C5C9CF; } .ds-green { background: #D5EEDF; color: #145A39; } .ds-orange { background: #FFE4CC; color: #833305; } .ds-red { background: #FDE0DD; color: #8A1A11; } .ds-open { background: transparent; color: #30343A; border-color: #30343A; } .ds-void { text-decoration: line-through; }"
     }
   ],
   "narrative": {
-    "northStar": "The To Let Column",
-    "overview": "TenMS is the classifieds page of a Kenyan daily put to work. A cool newsprint-grey ground carries white column panels. Type is near-black ink, and every entry leads with a bold condensed run-in key: a unit, an invoice number, an account number. A solid ink rail on the left works like a reversed section header. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one marigold thing on screen.\n\nHierarchy comes from one variable family, Archivo, using width, weight and size. There are no decorative boxes, icon tiles or tinted cards. The system rejects the category default of a pale-blue SaaS admin with grey cards and icon tiles. Depth comes from the ground and panel tones and from hairline rules, with no lifted cards.",
+    "northStar": "The Slate Ledger",
+    "overview": "**Creative North Star: \"The Slate Ledger\"**\n\nTenMS is a clean ledger kept in slate. A white page carries white cards held by a hairline and the faintest slate-tinted shadow. A solid slate sidebar runs down the left, and slate is also the one colour that means \"press here\" or \"you are here\". Type is near-black ink in a single Archivo family at normal width, with hierarchy from weight and size. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one filled slate button on screen.\n\nDepth is soft and quiet. Cards lift by one pixel of shadow, menus and modals lift further, and nothing glows. Corners are gently rounded (8px controls, 12px cards) and badges are pills. Colour beyond slate and the greys is reserved for a record's state: red, green and orange only ever describe money or status.",
     "keyCharacteristics": [
-      "Newsprint ground, white column panels, ink type; ink rail with reversed type.",
-      "One marigold spot colour, for pressable actions and the current selection only.",
-      "Condensed bold (width 78%) for headings, run-in row keys, nav, badges and table heads; normal width for body text and figures.",
+      "White page, white cards with a 1px hairline, 12px corners and a soft slate-tinted shadow; a solid slate sidebar with reversed type.",
+      "Slate is the single accent: the filled primary button, the active nav pill, selection controls and the focus ring.",
+      "One Archivo family at normal width; hierarchy from weight (550 to 800) and size, with tight negative tracking on headings and figures.",
       "Money is tabular, right-aligned and formatted `KSh 19,000.00`. Credit balances print `KSh 500.00 CR`.",
-      "Squared 4px corners, 1px hairlines, and a 2px ink rule over headline figures, like a boxed ad.",
+      "Pill badges, 8px controls, quiet grey table heads on a pale strip.",
       "Red, green and brown-orange are state colours only."
     ],
     "rules": [
-      { "name": "The One Spot Rule", "body": "Marigold appears only on something you can press or on the current selection. Each screen has exactly one filled marigold button. It is the next step of the cycle and sits last in the PageHeader actions.", "section": "colors" },
-      { "name": "The Control Colour Rule", "body": "Checkboxes, switches and tabs use the virtual colour `control`: ink (`dark`) in light, marigold in dark. They never borrow the action marigold on the light ground.", "section": "colors" },
-      { "name": "The State-Only Rule", "body": "Red, green and orange describe a record's state or a money tone. They never decorate.", "section": "colors" },
-      { "name": "The Width-Not-Boxes Rule", "body": "Hierarchy comes from width, weight and size of Archivo. Never add a coloured box, icon tile or rule to make something important.", "section": "typography" },
-      { "name": "The Tabular Rule", "body": "Every figure (money, counts, readings, dates in the top bar) uses tabular numerals. Money renders only through `Money`/`formatKsh` from 2-decimal strings, never floats.", "section": "typography" },
-      { "name": "The No-Caps Rule", "body": "Badges, labels and table heads are sentence case (`tt=\"none\"`). There are no uppercase tracked kickers.", "section": "typography" },
-      { "name": "The Flat Column Rule", "body": "Panels never lift. If a surface needs separation, use the ground and panel tones and a hairline, not a shadow.", "section": "elevation" }
+      {
+        "name": "The One Filled Button Rule",
+        "body": "Each screen has exactly one filled slate button. It is the next step of the cycle and sits last in the PageHeader actions. Everything else is `variant=\"default\"`, subtle or a link.",
+        "section": "colors"
+      },
+      {
+        "name": "The Control Colour Rule",
+        "body": "Checkboxes, switches, tabs and steppers use the virtual colour `control`, which resolves to slate in both schemes, so selection always speaks in the primary colour.",
+        "section": "colors"
+      },
+      {
+        "name": "The State-Only Rule",
+        "body": "Red, green and orange describe a record's state or a money tone. They never decorate.",
+        "section": "colors"
+      },
+      {
+        "name": "The Weight-and-Size Rule",
+        "body": "Hierarchy comes from the weight and size of one Archivo family at normal width. Never condense type, never add a second display face, and never use a coloured box or icon tile to make something important.",
+        "section": "typography"
+      },
+      {
+        "name": "The Tabular Rule",
+        "body": "Every figure (money, counts, readings, dates in the top bar) uses tabular numerals. Money renders only through `Money`/`formatKsh` from 2-decimal strings, never floats.",
+        "section": "typography"
+      },
+      {
+        "name": "The No-Caps Rule",
+        "body": "Badges, labels and table heads are sentence case (`tt=\"none\"`). There are no uppercase tracked kickers or eyebrows.",
+        "section": "typography"
+      },
+      {
+        "name": "The Soft Lift Rule",
+        "body": "In-page cards always pair a hairline border with the `xs` shadow and never go higher; stronger shadows belong only to things that float above the page. Shadows stay slate-tinted and never animate on hover.",
+        "section": "elevation"
+      }
     ],
     "dos": [
       "Do build every page as a PageHeader followed by SectionCards, with StatCard grids as the only thing allowed directly on the ground.",
-      "Do keep exactly one filled marigold button per screen: the next step of the cycle, last in the PageHeader actions. Secondary, empty-state and cancel actions use `variant=\"default\"`.",
+      "Do keep exactly one filled slate button per screen: the next step of the cycle, last in the PageHeader actions. Secondary, empty-state and cancel actions use `variant=\"default\"`.",
+      "Do give every in-page card a 1px hairline, 12px corners and the `xs` slate-tinted shadow (SectionCard, StatCard and Paper already do).",
       "Do put money in `NumTd` through `Money`, right-aligned with tabular figures, and head the column with `NumTh`.",
       "Do lead every row with its identity in `RowKey` (unit, invoice no., account no.), and give it `to` when the row has a detail page.",
       "Do show loading lists with `TableSkeleton` sized to the coming table.",
       "Do use `color=\"control\"` (the theme default for Checkbox, Switch and Tabs) for selection controls.",
-      "Do check every screen at 360px: tables scroll sideways inside their panel with a sticky first column, and stat grids reflow in whole cells."
+      "Do check every screen at 360px: DataTables become stacked rows with nothing scrolling sideways, and stat grids reflow in whole cells."
     ],
     "donts": [
       "Don't nest a SectionCard inside another SectionCard.",
       "Don't use spinners or Loader for list and table loading.",
-      "Don't use marigold for decoration, headings, icons or non-pressable highlights, or for checkbox and switch fills on the light ground.",
-      "Don't add shadows to panels or cards, or put icon tiles, tinted stat boxes or pale-blue SaaS cards on the ground.",
-      "Don't add uppercase tracked kickers or eyebrows above titles.",
+      "Don't add a second accent colour; marigold and other brand hues are not part of the UI.",
+      "Don't raise in-page cards above the `xs` shadow, use black shadows, or animate a lift on hover.",
+      "Don't fill cards with tinted backgrounds or put icon tiles beside figures.",
+      "Don't condense type (`font-stretch`) or add uppercase tracked kickers or eyebrows above titles.",
       "Don't format money by hand or through floats. Use `Money` or `formatKsh` only.",
-      "Don't invent badge colours outside the StatusBadge map."
+      "Don't invent badge colours outside the StatusBadge map.",
+      "Don't hand-build tables with `<Table>` for lists: use DataTable columns so the phone layout comes for free. Use `hideOnMobile` sparingly, for secondary context, never for the row's deciding figure (balance, amount due) or its action."
     ]
   }
 }

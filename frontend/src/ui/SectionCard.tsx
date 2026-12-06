@@ -13,7 +13,7 @@ export interface SectionCardProps {
   children: ReactNode
 }
 
-/** The white column panel on the newsprint ground. Never nest one inside another. */
+/** A white card with a hairline border and soft shadow. Never nest one inside another. */
 export function SectionCard({ title, description, actions, flush = false, children }: SectionCardProps) {
   const hasHead = title || actions
   return (
