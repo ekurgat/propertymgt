@@ -2,6 +2,7 @@
 
 from datetime import date, datetime, timedelta
 from decimal import Decimal
+from unittest.mock import ANY
 
 import pytest
 from sqlalchemy import text
@@ -123,10 +124,11 @@ def _enrol(client, acme, idx, *, pay_move_in=True, **kw):
 def _pay(acme, tenancy_id, amount, *, ref=None, paid_at=datetime(2026, 10, 2, 10, 0)):
     with AppSession() as db:
         set_context(db, company_id=acme["company"], user_id=acme["user"])
-        service.record_payment(db, tenancy_id=tenancy_id, amount=Decimal(amount),
-                               paid_at=paid_at.replace(tzinfo=clock.TZ), method="mpesa",
-                               reference=ref, actor_user_id=acme["user"])
+        p = service.record_payment(db, tenancy_id=tenancy_id, amount=Decimal(amount),
+                                   paid_at=paid_at.replace(tzinfo=clock.TZ), method="mpesa",
+                                   reference=ref, actor_user_id=acme["user"])
         db.commit()
+        return p.id
 
 
 def _run(client, today=date(2026, 10, 27), period=None):
@@ -298,10 +300,11 @@ def test_unique_invoice_constraint(client, acme, owner_engine):
     _enrol(client, acme, 0)
     _run(client)
     _apply(acme, date(2026, 11, 7))
-    with pytest.raises(IntegrityError), owner_engine.begin() as c:
+    with pytest.raises(IntegrityError) as ei, owner_engine.begin() as c:
         c.execute(text("insert into late_penalties (company_id, tenancy_id, invoice_id, rate, "
                        "base_amount, amount) select company_id, tenancy_id, invoice_id, rate, "
                        "base_amount, amount from late_penalties"))
+    assert ei.value.orig.diag.constraint_name == "late_penalties_invoice_id_key"
 
 
 def test_catch_up_after_downtime(client, acme, owner_engine):
@@ -413,3 +416,40 @@ def test_void_waives_penalty(client, acme, owner_engine):
         p = c.execute(text("select * from late_penalties")).one()
     assert p.waived_at is not None and p.waive_reason == "Invoice voided"
     assert _balance(client, tid) == Decimal(0)
+
+
+def test_only_late_tenancies_are_locked(client, acme, owner_engine, monkeypatch):
+    on_time = _enrol(client, acme, 0)
+    late = _enrol(client, acme, 1)
+    _run(client)
+    _pay(acme, on_time, "19000", ref="P1", paid_at=datetime(2026, 11, 5, 9))
+    locked = []
+    real = service.lock_tenancies
+    monkeypatch.setattr(service, "lock_tenancies",
+                        lambda db, ids: (locked.append(list(ids)), real(db, ids))[1])
+    _apply(acme, date(2026, 11, 7))
+    assert locked == [[late]]
+    assert _amounts(owner_engine, acme) == {late: Decimal("1900.00")}
+    locked.clear()
+    assert _apply(acme, date(2026, 11, 8)) == []
+    assert locked == []  # nothing left to charge: nothing locked
+
+
+def test_invoices_due_more_than_90_days_ago_are_not_charged(client, acme, owner_engine):
+    tid = _enrol(client, acme, 0)
+    inv = _run(client)[tid]
+    assert _apply(acme, NOV_DUE + timedelta(days=91)) == []
+    assert [i for _, i, _ in _apply(acme, NOV_DUE + timedelta(days=90))] == [inv["id"]]
+
+
+def test_reversed_payment_does_not_count_as_paid(client, acme, owner_engine):
+    tid = _enrol(client, acme, 0)
+    _run(client)
+    pid = _pay(acme, tid, "19000", ref="P1", paid_at=datetime(2026, 11, 5, 9))
+    assert _apply(acme, date(2026, 11, 7)) == []
+    CLOCK["today"] = date(2026, 11, 8)
+    with AppSession() as db:
+        set_context(db, company_id=acme["company"], user_id=acme["user"])
+        service.reverse_payment(db, pid, reason="Bounced", actor_user_id=acme["user"])
+        db.commit()
+    assert _apply(acme, date(2026, 11, 8)) == [(tid, ANY, Decimal("1900.00"))]

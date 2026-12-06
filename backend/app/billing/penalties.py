@@ -21,7 +21,15 @@ from app.audit import write_audit
 from app.billing import service
 from app.billing.service import ZERO, money
 from app.errors import DomainError
-from app.models import Company, Invoice, InvoiceLine, LatePenalty, LedgerEntry, Tenancy
+from app.models import (
+    Company,
+    Invoice,
+    InvoiceLine,
+    LatePenalty,
+    LedgerEntry,
+    Payment,
+    Tenancy,
+)
 
 
 def unpaid_rent(rent: Decimal, other_charges: Decimal, balance_at_deadline: Decimal) -> Decimal:
@@ -40,6 +48,11 @@ def _rate_text(rate: Decimal) -> str:
     return format(Decimal(rate).normalize(), "f")
 
 
+# Invoices due longer ago than this are never charged (bounds every run's work; a run that
+# has been down this long needs a human decision anyway).
+LOOKBACK = timedelta(days=90)
+
+
 def _eligible(company: Company, today: date, invoice_id: int | None = None):
     """Monthly invoices of the company that are late and not penalised yet (see the global
     constraints of the design), oldest due first."""
@@ -54,6 +67,7 @@ def _eligible(company: Company, today: date, invoice_id: int | None = None):
             Invoice.number.is_not(None),
             Invoice.due_on < today,
             Invoice.due_on >= company.late_penalty_since,
+            Invoice.due_on >= today - LOOKBACK,
             ~exists().where(LatePenalty.invoice_id == Invoice.id),
             ~exists().where(final.tenancy_id == Invoice.tenancy_id, final.kind == "final",
                             final.status.in_(("open", "closed"))),
@@ -77,33 +91,49 @@ def _line_sums(db: Session, invoice_id: int) -> tuple[Decimal, Decimal]:
     return money(rent), money(other)
 
 
+def _compute(db: Session, invoice: Invoice, rate: Decimal) -> tuple[Decimal, Decimal]:
+    """(base, amount) of the invoice's penalty. The balance at the deadline leaves out the
+    entries of payments no longer matched (a reversed payment and its reversal), so a payment
+    that bounced after the due day does not count as paid on time."""
+    rent, other = _line_sums(db, invoice.id)
+    not_matched = select(Payment.id).where(Payment.status != "matched")
+    balance = service._ledger_sum(
+        db, invoice.tenancy_id, LedgerEntry.entry_date <= invoice.due_on,
+        or_(LedgerEntry.payment_id.is_(None), LedgerEntry.payment_id.not_in(not_matched)))
+    base = unpaid_rent(rent, other, balance)
+    return base, penalty_amount(base, rate)
+
+
 def apply_late_penalties(db: Session, company_id: int, today: date) -> list[LatePenalty]:
     """Charge the penalty of every late monthly invoice of the company not charged yet
     (catching up on missed days: each is dated its own due_on + 1). Returns the new rows.
 
-    The caller has set the RLS context of `company_id` and commits. Candidate tenancies are
-    locked (ascending id) before each invoice is re-checked, so concurrent runs, voids and
-    move-outs cannot charge twice or charge a voided invoice.
+    The caller has set the RLS context of `company_id` and commits. Only invoices due in the
+    last LOOKBACK days are considered. Tenancies with a penalty to charge are locked
+    (ascending id, one call) before each invoice is re-checked and recomputed, so concurrent
+    runs, voids and move-outs cannot charge twice or charge a voided invoice.
     """
     company = db.get(Company, company_id, populate_existing=True)
     if (company is None or company.status != "active" or company.late_penalty_rate is None
             or company.late_penalty_since is None):
         return []
-    candidates = db.scalars(_eligible(company, today)).all()
-    if not candidates:
-        return []
-    service.lock_tenancies(db, sorted({inv.tenancy_id for inv in candidates}))
     rate = company.late_penalty_rate
+    candidates = db.scalars(_eligible(company, today)).all()
+    # Lock only tenancies with something to charge, so on-time payers are never blocked.
+    # Every candidate of a locked tenancy is then recomputed under the lock (an earlier
+    # month's penalty, inserted below, counts in a later month's balance).
+    late = {inv.tenancy_id for inv in candidates if _compute(db, inv, rate)[1] > 0}
+    if not late:
+        return []
+    service.lock_tenancies(db, sorted(late))
     created: list[LatePenalty] = []
     for candidate in candidates:
+        if candidate.tenancy_id not in late:
+            continue
         invoice = db.scalars(_eligible(company, today, candidate.id)).first()
         if invoice is None:  # charged, voided or moved out while we waited for the lock
             continue
-        rent, other = _line_sums(db, invoice.id)
-        balance = service._ledger_sum(db, invoice.tenancy_id,
-                                      LedgerEntry.entry_date <= invoice.due_on)
-        base = unpaid_rent(rent, other, balance)
-        amount = penalty_amount(base, rate)
+        base, amount = _compute(db, invoice, rate)
         if amount <= 0:
             continue
         entry = LedgerEntry(

@@ -556,7 +556,8 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
 
     Posts one reversing `adjustment` entry per line (−amount, category 'void', invoice_id set),
     sets status 'void' + reason, and re-opens the invoice(s) this one closed
-    (`closed_by_invoice_id`) if they are still closed. Audits `invoice.voided`.
+    (`closed_by_invoice_id`) if they are still closed. Audits `invoice.voided`. An unwaived
+    late penalty charged on the invoice is waived (reason "Invoice voided").
     409 invoice_not_open / invoice_has_payments / tenancy_has_draft (a draft of the same
     tenancy may already bill from this invoice's water reading; void or issue it first).
     """
