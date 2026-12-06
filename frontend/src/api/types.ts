@@ -78,6 +78,8 @@ export interface Company {
   late_penalty_rate: string | null
   /** Day the penalty was switched on (read-only); only months due after it are charged. */
   late_penalty_since: string | null
+  /** Days after the due day to wait before charging, so late-recorded payments still count (0-15). */
+  late_penalty_grace_days: number
   /** `{n}` is replaced by the next number, e.g. INV{n}KE → INV1001KE. */
   invoice_number_format: string
   account_number_format: string

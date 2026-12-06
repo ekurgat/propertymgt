@@ -19,6 +19,17 @@ const formatCheck = (v: string) => {
 const example = (fmt: string, n: number) => (formatCheck(fmt) ? undefined : `Prints like ${fmt.trim().replace('{n}', String(n))}`)
 
 /** A percentage above 0 and at most 50, with up to 2 decimals. */
+const graceCheck = (v: number | string) => /^\d{1,2}$/.test(String(v).trim()) && Number(v) <= 15
+
+/** When the penalty is actually charged, so payments recorded late (statement imports) still count. */
+function chargeDayText(dueDay: number | string, grace: number | string): string {
+  const due = Number(dueDay) || 1
+  if (!graceCheck(grace)) return 'Payments dated by the due day but recorded later still count.'
+  const day = due + Number(grace) + 1
+  const when = day <= 28 ? `charged on the ${ordinal(day)}` : `charged ${Number(grace) + 1} days after the due day`
+  return `Payments dated by the due day but recorded later still count; ${when}.`
+}
+
 const penaltyCheck = (v: string) => {
   const m = toMoneyString(v)
   return m !== null && Number(m) > 0 && Number(m) <= 50
@@ -76,7 +87,7 @@ export function CompanySettingsPage() {
       name: '', email: '', phone: '', po_box: '', address: '', paybill: '', token_paybill: '',
       water_rate: '', billing_day: 1 as number | string, due_day: 1 as number | string,
       move_in_charge_mode: 'prorated' as string,
-      penalty_on: false, late_penalty_rate: '',
+      penalty_on: false, late_penalty_rate: '', late_penalty_grace_days: 3 as number | string,
       invoice_number_format: '', account_number_format: '',
     },
     validate: {
@@ -86,6 +97,7 @@ export function CompanySettingsPage() {
       due_day: dayCheck,
       invoice_number_format: formatCheck,
       account_number_format: formatCheck,
+      late_penalty_grace_days: (v, all) => (!all.penalty_on || graceCheck(v) ? null : 'Enter 0 to 15 days'),
       late_penalty_rate: (v, all) => (!all.penalty_on || penaltyCheck(v) ? null : 'Enter a rate between 0.01 and 50'),
     },
   })
@@ -98,6 +110,7 @@ export function CompanySettingsPage() {
       water_rate: data.water_rate, billing_day: data.billing_day, due_day: data.due_day,
       move_in_charge_mode: data.move_in_charge_mode,
       penalty_on: data.late_penalty_rate !== null, late_penalty_rate: data.late_penalty_rate ?? '',
+      late_penalty_grace_days: data.late_penalty_grace_days,
       invoice_number_format: data.invoice_number_format, account_number_format: data.account_number_format,
     }
     setValues(v)
@@ -113,6 +126,7 @@ export function CompanySettingsPage() {
           paybill: v.paybill, token_paybill: v.token_paybill, water_rate: toMoneyString(v.water_rate),
           billing_day: Number(v.billing_day), due_day: Number(v.due_day), move_in_charge_mode: v.move_in_charge_mode,
           late_penalty_rate: v.penalty_on ? toMoneyString(v.late_penalty_rate) : null,
+          ...(v.penalty_on && graceCheck(v.late_penalty_grace_days) ? { late_penalty_grace_days: Number(v.late_penalty_grace_days) } : {}),
           invoice_number_format: v.invoice_number_format.trim(), account_number_format: v.account_number_format.trim(),
         },
       }),
@@ -217,7 +231,7 @@ export function CompanySettingsPage() {
               <Stack gap="md">
                 <Switch
                   label="Charge a late payment penalty"
-                  description={`Charged automatically the day after the due day (the ${ordinal(Number(form.values.due_day) || 1)}) on rent still unpaid. Only months due on or after the day you switch this on are charged.`}
+                  description={`Charged automatically on rent still unpaid at the end of the due day (the ${ordinal(Number(form.values.due_day) || 1)}). Only months due on or after the day you switch this on are charged.`}
                   disabled={ro}
                   {...form.getInputProps('penalty_on', { type: 'checkbox' })}
                 />
@@ -227,13 +241,23 @@ export function CompanySettingsPage() {
                   </Text>
                 )}
                 {form.values.penalty_on && (
-                  <TextInput
-                    label="Penalty rate (%)"
-                    inputMode="decimal"
-                    disabled={ro}
-                    styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
-                    {...form.getInputProps('late_penalty_rate')}
-                  />
+                  <SimpleGrid cols={{ base: 1, sm: 2 }}>
+                    <TextInput
+                      label="Penalty rate (%)"
+                      inputMode="decimal"
+                      disabled={ro}
+                      styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+                      {...form.getInputProps('late_penalty_rate')}
+                    />
+                    <TextInput
+                      label="Days to wait before charging"
+                      inputMode="numeric"
+                      disabled={ro}
+                      description={chargeDayText(form.values.due_day, form.values.late_penalty_grace_days)}
+                      styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+                      {...form.getInputProps('late_penalty_grace_days')}
+                    />
+                  </SimpleGrid>
                 )}
               </Stack>
             </SectionCard>

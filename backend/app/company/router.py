@@ -47,6 +47,8 @@ class CompanySettingsIn(BaseModel):
     move_in_charge_mode: Literal["prorated", "full"]
     # Percent of unpaid rent charged as a late penalty; explicit null = off, omitted = unchanged.
     late_penalty_rate: Decimal | None = Field(default=None, gt=0, le=50, max_digits=5, decimal_places=2)
+    # Days after the due day to wait before charging (late-recorded payments); omitted = unchanged.
+    late_penalty_grace_days: int | None = Field(default=None, ge=0, le=15)
     # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
     invoice_number_format: str | None = None
     account_number_format: str | None = None
@@ -84,6 +86,7 @@ class CompanyOut(CompanySettingsIn):
     invoice_number_format: str
     account_number_format: str
     late_penalty_since: date | None = None
+    late_penalty_grace_days: int
 
     @field_serializer("late_penalty_rate")
     def _lpr(self, v: Decimal | None) -> str | None:
@@ -108,7 +111,7 @@ def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
     c = ctx.db.get(Company, ctx.company_id)
     changed: dict[str, dict] = {}
     for field, new in body.model_dump().items():
-        if new is None and field in FORMAT_FIELDS:
+        if new is None and field in FORMAT_FIELDS | {"late_penalty_grace_days"}:
             continue
         if field == "late_penalty_rate" and field not in body.model_fields_set:
             continue  # omitted keeps the current rate; only an explicit null switches it off

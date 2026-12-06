@@ -29,3 +29,7 @@ Plan: docs/superpowers/plans/2026-12-06-late-rent-penalty.md · Spec: docs/super
 - Task 4: minor (deferred): test_isolation.py:257 >100 chars; StatementTab test name mentions badge it doesn't assert.
 - Task 5: minor (deferred): billed_by_month penalty bounds assume first-of-month args (normalise); test_reports_more mid-file imports/fixture alias.
 - Task 6: minor (deferred): BrandLogo import order / stray blank line in BackOfficeShell, PortalShell; authenticated shells not screenshotted.
+
+
+## Resolved 2026-12-06: grace days (I-1)
+Owner said "carry on" to the proposal. `companies.late_penalty_grace_days` (0-15, default 3, migration 0018): the charge waits that many days after the due day, so payments dated by the due day but recorded later (PayBill statement imports) still count. The deadline and the charge date (due_on + 1) are unchanged. Settings page: "Days to wait before charging".

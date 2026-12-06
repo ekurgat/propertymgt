@@ -16,7 +16,7 @@ const company = {
   id: 5, status: 'active', name: 'Co', email: null, phone: null, po_box: null, address: null,
   paybill: null, token_paybill: null, water_rate: '150.00', billing_day: 1, due_day: 5, move_in_charge_mode: 'prorated',
   invoice_number_format: 'INV{n}KE', account_number_format: 'A{n}',
-  late_penalty_rate: null, late_penalty_since: null,
+  late_penalty_rate: null, late_penalty_since: null, late_penalty_grace_days: 3,
 }
 
 beforeEach(() => {
@@ -85,7 +85,7 @@ describe('CompanySettingsPage', () => {
     const sw = await screen.findByRole('switch', { name: /charge a late payment penalty/i })
     expect(screen.queryByLabelText(/penalty rate/i)).not.toBeInTheDocument()
     await user.click(sw)
-    expect(screen.getByText(/the 5th\) on rent still unpaid/)).toBeInTheDocument()
+    expect(screen.getByText(/rent still unpaid at the end of the due day \(the 5th\)/)).toBeInTheDocument()
     expect(screen.getByText(/Only months due on or after the day you switch this on are charged\./)).toBeInTheDocument()
     expect(screen.queryByText(/Charging since/)).not.toBeInTheDocument()
     await user.type(screen.getByLabelText(/penalty rate/i), '10')
@@ -115,6 +115,27 @@ describe('CompanySettingsPage', () => {
     renderPage(<CompanySettingsPage />)
     expect(await screen.findByText('Charging since 1 Oct 2026')).toBeInTheDocument()
     expect(screen.getByLabelText(/penalty rate/i)).toHaveValue('10.00')
+  })
+
+  it('sends the grace days and shows when charging happens', async () => {
+    role = 'company_admin'
+    const user = userEvent.setup()
+    renderPage(<CompanySettingsPage />)
+    await user.click(await screen.findByRole('switch', { name: /charge a late payment penalty/i }))
+    const grace = screen.getByLabelText(/days to wait before charging/i)
+    expect(grace).toHaveValue('3')
+    expect(screen.getByText(/charged on the 9th/)).toBeInTheDocument()
+    await user.clear(grace)
+    await user.type(grace, '0')
+    expect(screen.getByText(/charged on the 6th/)).toBeInTheDocument()
+    await user.type(screen.getByLabelText(/penalty rate/i), '10')
+    await user.click(screen.getByRole('button', { name: /save/i }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/company', {
+        method: 'PUT',
+        json: expect.objectContaining({ late_penalty_rate: '10.00', late_penalty_grace_days: 0 }),
+      }),
+    )
   })
 
   it('ordinal gives 1st, 2nd, 3rd, 11th, 21st', () => {

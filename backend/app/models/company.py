@@ -31,4 +31,5 @@ class Company(CreatedMixin, Base):
     # percent charged on unpaid rent the day after the due day (None = off); `since` is when it was switched on
     late_penalty_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     late_penalty_since: Mapped[date | None] = mapped_column(Date)
+    late_penalty_grace_days: Mapped[int] = mapped_column(SmallInteger, server_default="3")
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -65,6 +65,21 @@ def test_settings_rate_validation(client, owner_engine):
     assert _put(client, "50").status_code == 200
 
 
+def test_settings_grace_days(client, owner_engine):
+    _setup(owner_engine, client)
+    assert client.get("/api/company").json()["late_penalty_grace_days"] == 3
+    r = client.put("/api/company", json={**SETTINGS, "late_penalty_grace_days": 5})
+    assert r.status_code == 200, r.text
+    assert r.json()["late_penalty_grace_days"] == 5
+    # omitted keeps the current value
+    assert _put(client, "10").json()["late_penalty_grace_days"] == 5
+    for bad in (-1, 16):
+        r = client.put("/api/company", json={**SETTINGS, "late_penalty_grace_days": bad})
+        assert r.status_code == 422, bad
+    assert client.put("/api/company", json={**SETTINGS, "late_penalty_grace_days": 0}
+                      ).json()["late_penalty_grace_days"] == 0
+
+
 def test_staff_cannot_set_rate(client, owner_engine):
     _setup(owner_engine, client, role="company_staff")
     assert _put(client, "10").status_code == 403
@@ -91,7 +106,8 @@ def acme(owner_engine, client):
     with owner_engine.begin() as c:
         co = make_company(c, "Palasy Ltd")
         c.execute(text("update companies set water_rate = 180, late_penalty_rate = 10, "
-                       "late_penalty_since = '2026-10-01' where id = :c"), {"c": co})
+                       "late_penalty_since = '2026-10-01', late_penalty_grace_days = 0 "
+                       "where id = :c"), {"c": co})
         user = make_user(c, "a@palasy.co.ke")
         add_membership(c, co, user, "company_admin")
     login(client, "a@palasy.co.ke")
@@ -590,3 +606,22 @@ def test_put_without_rate_keeps_rate_and_since(client, owner_engine):
     assert r.json()["water_rate"] == "200.00"
     r = _put(client, None)
     assert (r.json()["late_penalty_rate"], r.json()["late_penalty_since"]) == (None, None)
+
+
+def test_grace_days_delay_the_charge_not_the_deadline(client, acme, owner_engine):
+    """With 3 grace days, a payment dated on the due day but recorded later (statement import)
+    stops the penalty; a payment dated after the due day does not. The charge is still dated
+    due_on + 1."""
+    _company(owner_engine, acme, late_penalty_grace_days=3)
+    on_time = _enrol(client, acme, 0)
+    late = _enrol(client, acme, 1)
+    _run(client)
+    for day in (7, 8, 9):
+        assert _apply(acme, date(2026, 11, day)) == []
+    # imported on the 9th: one dated the due day, one dated after it
+    _pay(acme, on_time, "19000", ref="P1", paid_at=datetime(2026, 11, 6, 15, 0))
+    _pay(acme, late, "19000", ref="P2", paid_at=datetime(2026, 11, 8, 9, 0))
+    _apply(acme, date(2026, 11, 10))
+    assert _amounts(owner_engine, acme) == {late: Decimal("1900.00")}
+    (p,) = _penalties(owner_engine, acme)
+    assert p.entry_date == date(2026, 11, 7)

@@ -1,7 +1,8 @@
 """Late-rent penalty (spec: docs/superpowers/specs/2026-12-06-late-rent-penalty-design.md).
 
 A monthly invoice whose rent is still unpaid at the end of its due day is charged a penalty of
-`rate`% of the unpaid rent, once, dated the day after it fell due. Within the tenancy, older
+`rate`% of the unpaid rent, once, dated the day after it fell due. The charge waits the
+company's grace days, so payments dated by the due day but recorded later still count. Within the tenancy, older
 arrears are paid first and, within the month, rent before the other charges (water etc.), so
 
     unpaid rent = min(rent, max(0, balance at the due day - the invoice's other charges))
@@ -65,7 +66,8 @@ def _eligible(company: Company, today: date, invoice_id: int | None = None):
             Invoice.kind == "monthly",
             Invoice.status.in_(("open", "closed")),
             Invoice.number.is_not(None),
-            Invoice.due_on < today,
+            # wait the grace days before charging; the deadline stays the due day
+            Invoice.due_on < today - timedelta(days=company.late_penalty_grace_days),
             Invoice.due_on >= company.late_penalty_since,
             Invoice.due_on >= today - LOOKBACK,
             ~exists().where(LatePenalty.invoice_id == Invoice.id),
