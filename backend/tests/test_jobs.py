@@ -89,8 +89,27 @@ def test_start_and_stop_task(monkeypatch):
 
     async def go():
         runner.start()
+        assert logging.getLogger("app.jobs").getEffectiveLevel() == logging.INFO
         assert runner.task is not None and not runner.task.done()
         await runner.stop()
         assert runner.task is None
 
     asyncio.run(go())
+
+
+def test_failure_after_write_rolls_back_only_that_company(companies, owner_engine, monkeypatch):
+    calls = []
+
+    def fake(db, company_id, today):
+        db.execute(text("insert into audit_log (company_id, action) values (:c, 'jobs.test')"),
+                   {"c": company_id})
+        if company_id == companies[0]:
+            raise RuntimeError("boom")
+        calls.append(company_id)
+        return [object()]
+
+    monkeypatch.setattr(late_penalties, "apply_late_penalties", fake)
+    assert late_penalties.run_late_penalties(TODAY) == 1
+    with owner_engine.begin() as c:
+        rows = c.execute(text("select company_id from audit_log where action = 'jobs.test'")).all()
+    assert [r.company_id for r in rows] == [companies[1]]

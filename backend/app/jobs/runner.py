@@ -1,5 +1,6 @@
 import asyncio
 import logging
+import os
 from collections.abc import Callable
 from datetime import date
 
@@ -11,7 +12,7 @@ from app.jobs.late_penalties import run_late_penalties
 logger = logging.getLogger(__name__)
 
 LOCK_KEY = 7351001
-FIRST_RUN_DELAY = 60
+FIRST_RUN_DELAY = int(os.environ.get("JOBS_FIRST_RUN_DELAY", "60"))  # seconds; env for dev checks
 INTERVAL = 3600
 
 JOBS: list[Callable[[date], object]] = [run_late_penalties]
@@ -34,8 +35,10 @@ def run_due_jobs(today: date) -> None:
                 except Exception:
                     logger.exception("jobs: %s failed", getattr(job, "__name__", job))
         finally:
-            conn.exec_driver_sql("select pg_advisory_unlock(%s)", (LOCK_KEY,))
-            conn.rollback()
+            try:
+                conn.exec_driver_sql("select pg_advisory_unlock(%s)", (LOCK_KEY,))
+            finally:
+                conn.rollback()
 
 
 async def _loop() -> None:
@@ -48,11 +51,23 @@ async def _loop() -> None:
         await asyncio.sleep(INTERVAL)
 
 
+def _configure_logging() -> None:
+    """uvicorn leaves the root logger at WARNING, so make app.jobs emit INFO itself."""
+    log = logging.getLogger("app.jobs")
+    log.setLevel(logging.INFO)
+    if not log.handlers:
+        h = logging.StreamHandler()
+        h.setFormatter(logging.Formatter("%(levelname)s:     %(name)s: %(message)s"))
+        log.addHandler(h)
+        log.propagate = False  # no duplicate lines via root handlers
+
+
 def start() -> None:
     global task
     s = get_settings()
     if s.env == "test" or not s.jobs_enabled:
         return
+    _configure_logging()
     task = asyncio.create_task(_loop())
 
 
