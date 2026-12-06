@@ -75,16 +75,21 @@ class UnitIn(BaseModel):
 
 
 class UnitBulkIn(BaseModel):
-    """Numbered units in one step: labels are prefix + n for n in start..start+count-1."""
+    """Numbered units in one step: for n in start..start+count-1 the label is text + n
+    (position "before", e.g. A1) or n + text (position "after", e.g. 1A)."""
 
     prefix: Annotated[str, BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v), Field(max_length=20)] = ""
+    position: Literal["before", "after"] = "before"
     start: Annotated[int, Field(ge=0, le=99999)] = 1
     count: Annotated[int, Field(ge=1, le=200)]
     unit_type: UnitType
     default_rent: Money
 
     def labels(self) -> list[str]:
-        return [f"{self.prefix}{n}" for n in range(self.start, self.start + self.count)]
+        nums = range(self.start, self.start + self.count)
+        if self.position == "after":
+            return [f"{n}{self.prefix}" for n in nums]
+        return [f"{self.prefix}{n}" for n in nums]
 
 
 class UnitPatch(BaseModel):

@@ -284,3 +284,12 @@ def test_bulk_units_validation(client, owner_engine):
     assert _bulk(client, pid, count=201).status_code == 422
     assert _bulk(client, pid, default_rent="-1").status_code == 422
     assert _bulk(client, 999999).status_code == 404
+
+
+def test_bulk_units_text_after_number(client, owner_engine):
+    _setup(owner_engine, client)
+    pid = _prop(client).json()["id"]
+    r = _bulk(client, pid, prefix="B", start=1, count=3, position="after")
+    assert r.status_code == 201, r.text
+    assert [u["label"] for u in r.json()] == ["1B", "2B", "3B"]
+    assert _bulk(client, pid, position="middle").status_code == 422
