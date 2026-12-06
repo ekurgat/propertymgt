@@ -68,7 +68,7 @@ def list_imports(ctx: AdminOnly) -> list[ImportListItem]:
 def upload_import(ctx: AdminOnly, file: Annotated[UploadFile, File()]) -> ImportOut:
     """Portfolio spreadsheet (CSV or XLSX, ≤ 5 MB, ≤ 20,000 rows; the template's columns) →
     stored preview with per-row errors. Nothing else is written. A Content-Length over the
-    limit is refused before the body is read (`upload_limit` middleware). 413 file_too_large,
+    limit is refused before the body is read (`UploadLimitMiddleware`). 413 file_too_large,
     415 unsupported_file, 422 import_empty / import_columns_missing."""
     content = file.file.read(statements.MAX_BYTES + 1)
     if len(content) > statements.MAX_BYTES:

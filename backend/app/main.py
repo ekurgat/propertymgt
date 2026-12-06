@@ -30,6 +30,7 @@ from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
 from app.tenants.router import router as tenants_router
+from app.upload_limit import UploadLimitMiddleware
 
 # outside dev/test: refuse to start without a usable secret key and public https base URL
 check_startup_settings(get_settings())
@@ -64,21 +65,6 @@ async def domain_error_handler(request: Request, exc: DomainError) -> JSONRespon
 
 
 @app.middleware("http")
-async def upload_limit(request: Request, call_next):
-    """Refuse an upload whose Content-Length is over the limit before its body is read
-    (the endpoint still checks the bytes it reads). The margin covers the multipart
-    envelope around the file."""
-    if request.method == "POST" and request.url.path in UPLOAD_PATHS:
-        try:
-            length = int(request.headers.get("content-length") or 0)
-        except ValueError:
-            length = 0
-        if length > statements.MAX_BYTES + UPLOAD_ENVELOPE:
-            return JSONResponse(status_code=413, content={"detail": "file_too_large"})
-    return await call_next(request)
-
-
-@app.middleware("http")
 async def csrf_middleware(request: Request, call_next):
     if request.method in UNSAFE_METHODS and not any(
         fnmatch(request.url.path, pat) for pat in CSRF_EXEMPT
@@ -89,6 +75,10 @@ async def csrf_middleware(request: Request, call_next):
             return JSONResponse(status_code=403, content={"detail": "csrf_failed"})
     return await call_next(request)
 
+
+# added last = outermost: the size limit applies before anything reads the body
+app.add_middleware(UploadLimitMiddleware, paths=UPLOAD_PATHS,
+                   limit=lambda: statements.MAX_BYTES + UPLOAD_ENVELOPE)
 
 app.include_router(auth_router)
 app.include_router(signup_router)
