@@ -20,7 +20,7 @@ export function RequireAuth({ area = 'staff' }: { area?: 'staff' | 'portal' }) {
   if (!me) return <Navigate to="/login" replace />
   const active = activeMembership(me)
   if (!active) {
-    if (me.user.is_platform_admin) return <Navigate to="/platform/companies" replace />
+    if (me.user.is_platform_admin) return <Navigate to="/platform" replace />
     return <Navigate to="/no-access" replace />
   }
   if (active.status === 'pending') return <Navigate to="/pending" replace />

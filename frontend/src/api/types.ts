@@ -1045,3 +1045,36 @@ export interface MpesaCallback {
   payment_id: number | null
   payment_status: PaymentStatus | null
 }
+
+// ---------------------------------------------------------------- platform dashboard
+
+export interface PlatformDashboard {
+  as_at: string
+  companies: { total: number; pending: number; active: number; suspended: number; new_this_month: number }
+  totals: {
+    properties: number
+    units: number
+    occupied: number
+    active_tenancies: number
+    staff_users: number
+    portal_tenants: number
+    collected_this_month: string
+    payments_this_month: number
+    open_maintenance: number
+  }
+  signups_by_month: { month: string; signups: number }[]
+  pending: PlatformCompany[]
+  by_company: {
+    id: number
+    name: string
+    status: string
+    created_at: string
+    admin_email: string | null
+    properties: number
+    units: number
+    occupied: number
+    staff_users: number
+    collected_this_month: string
+    last_activity: string | null
+  }[]
+}

@@ -4,6 +4,7 @@ import { spotlight } from '@mantine/spotlight'
 import {
   IconBuildingCommunity,
   IconBuildingSkyscraper,
+  IconChartPie,
   IconCash,
   IconChartBar,
   IconCheck,
@@ -61,7 +62,10 @@ const ADMIN_SETTINGS: NavItem[] = [
   { to: '/settings/mpesa', label: 'M-Pesa', icon: IconDeviceMobileDollar },
   { to: '/settings/import', label: 'Import', icon: IconFileImport },
 ]
-const PLATFORM: NavItem[] = [{ to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper }]
+const PLATFORM: NavItem[] = [
+  { to: '/platform', label: 'Platform overview', icon: IconChartPie },
+  { to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper },
+]
 
 function RailGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -202,7 +206,8 @@ export function BackOfficeShell() {
   const name = me.user.full_name || me.user.email
 
   const link = ({ to, label, icon: I }: NavItem) => {
-    const current = pathname === to || pathname.startsWith(`${to}/`)
+    // The platform overview (/platform) is a parent path of /platform/companies: match it exactly.
+    const current = pathname === to || (to !== '/platform' && pathname.startsWith(`${to}/`))
     return (
       <NavLink
         key={to}

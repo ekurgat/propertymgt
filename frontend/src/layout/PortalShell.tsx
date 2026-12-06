@@ -110,7 +110,7 @@ export function PortalShell() {
                   </Menu.Item>
                 )}
                 {me.user.is_platform_admin && (
-                  <Menu.Item component={Link} to="/platform/companies" leftSection={<IconBuildingSkyscraper size={14} />}>
+                  <Menu.Item component={Link} to="/platform" leftSection={<IconBuildingSkyscraper size={14} />}>
                     Platform
                   </Menu.Item>
                 )}

@@ -14,6 +14,6 @@ export const hasTenantRole = (m: CompanyMembership | undefined) => Boolean(m?.ro
 /** Where a signed-in user lands: the portal for a tenant-only role, else the back office. */
 export function homePath(me: MeOut): string {
   const active = activeMembership(me)
-  if (!active) return me.user.is_platform_admin ? '/platform/companies' : '/no-access'
+  if (!active) return me.user.is_platform_admin ? '/platform' : '/no-access'
   return isTenantOnly(active) ? '/portal' : '/dashboard'
 }

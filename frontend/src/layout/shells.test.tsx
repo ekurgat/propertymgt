@@ -142,7 +142,7 @@ describe('PortalShell', () => {
     current = makeMe('tenant', true)
     renderShell('portal', '/portal')
     fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
-    expect(await screen.findByRole('menuitem', { name: 'Platform', hidden: true })).toHaveAttribute('href', '/platform/companies')
+    expect(await screen.findByRole('menuitem', { name: 'Platform', hidden: true })).toHaveAttribute('href', '/platform')
   })
 
   it('shows the company logo when the company has one, else the name', async () => {

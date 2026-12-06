@@ -957,3 +957,10 @@ a.tenms-rowkey:focus-visible {
     padding: 0.75rem 0.875rem;
   }
 }
+
+/* A grid child spanning two columns from md up (platform sign-ups chart). */
+@media (min-width: 62em) {
+  .tenms-span-2 {
+    grid-column: span 2;
+  }
+}

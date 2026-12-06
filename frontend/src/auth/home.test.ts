@@ -14,6 +14,6 @@ describe('homePath (login, accept-invite and company switch land here)', () => {
   it('tenant-only -> /portal', () => expect(homePath(me(['tenant']))).toBe('/portal'))
   it('staff + tenant -> /dashboard', () => expect(homePath(me(['company_staff', 'tenant']))).toBe('/dashboard'))
   it('admin -> /dashboard', () => expect(homePath(me(['company_admin']))).toBe('/dashboard'))
-  it('platform admin without a company -> /platform/companies', () => expect(homePath(me(null, true))).toBe('/platform/companies'))
+  it('platform admin without a company -> /platform', () => expect(homePath(me(null, true))).toBe('/platform'))
   it('no company -> /no-access', () => expect(homePath(me(null))).toBe('/no-access'))
 })

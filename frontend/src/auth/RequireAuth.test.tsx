@@ -41,7 +41,7 @@ function renderAt(m: MeOut | null, path = '/app') {
           <Route path="/pending" element={<div>pending page</div>} />
           <Route path="/no-access" element={<div>no access page</div>} />
           <Route path="/suspended" element={<div>suspended page</div>} />
-          <Route path="/platform/companies" element={<div>platform page</div>} />
+          <Route path="/platform" element={<div>platform page</div>} />
         </Routes>
       </MemoryRouter>
     </MantineProvider>,
@@ -61,7 +61,7 @@ describe('RequireAuth', () => {
     renderAt(me('suspended'))
     expect(screen.getByText('suspended page')).toBeInTheDocument()
   })
-  it('platform admin without company -> /platform/companies', () => {
+  it('platform admin without company -> /platform', () => {
     renderAt(me(null, true))
     expect(screen.getByText('platform page')).toBeInTheDocument()
   })
@@ -101,7 +101,7 @@ describe('RequireAuth', () => {
     renderAt(m, '/portal')
     expect(screen.getByText('suspended page')).toBeInTheDocument()
   })
-  it('portal: platform admin without a company -> /platform/companies', () => {
+  it('portal: platform admin without a company -> /platform', () => {
     renderAt(me(null, true), '/portal')
     expect(screen.getByText('platform page')).toBeInTheDocument()
   })

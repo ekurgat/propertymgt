@@ -29,6 +29,7 @@ import { InvoiceDetailPage } from './pages/invoices/InvoiceDetailPage'
 import { InvoicesPage } from './pages/invoices/InvoicesPage'
 import { ReadingsPage } from './pages/readings/ReadingsPage'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
+import { PlatformDashboardPage } from './pages/platform/PlatformDashboardPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
 import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
@@ -81,6 +82,7 @@ export default function App() {
         <Route path="/suspended" element={<PendingApprovalPage status="suspended" />} />
         <Route element={<RequirePlatformAdmin />}>
           <Route element={<BackOfficeShell />}>
+            <Route path="/platform" element={<PlatformDashboardPage />} />
             <Route path="/platform/companies" element={<CompaniesPage />} />
           </Route>
         </Route>

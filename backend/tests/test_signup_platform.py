@@ -119,3 +119,30 @@ def test_platform_actions_audited(client, owner_engine):
             text("select company_id from audit_log where action = 'platform.company.approve'")
         ).all()
     assert [r[0] for r in rows] == [cid]
+
+
+def test_platform_dashboard_counts_every_company(client, owner_engine):
+    with owner_engine.begin() as c:
+        pending_id = make_company(c, "Waiting Ltd", "pending")
+        active = make_company(c, "Live Ltd", "active")
+        prop = c.execute(text("insert into properties (company_id, name) values (:c, 'Block A') returning id"), {"c": active}).scalar()
+        for label in ("1", "2"):
+            c.execute(text("insert into units (company_id, property_id, label, unit_type, default_rent) "
+                           "values (:c, :p, :l, 'studio', 1000)"), {"c": active, "p": prop, "l": label})
+    _platform_admin(owner_engine, client)
+    r = client.get("/api/platform/dashboard")
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["companies"]["pending"] >= 1 and d["companies"]["active"] >= 1
+    assert d["companies"]["total"] == d["companies"]["pending"] + d["companies"]["active"] + d["companies"]["suspended"]
+    assert len(d["signups_by_month"]) == 12 and d["signups_by_month"][-1]["signups"] >= 2
+    live = next(x for x in d["by_company"] if x["id"] == active)
+    assert (live["properties"], live["units"], live["occupied"]) == (1, 2, 0)
+    assert live["collected_this_month"] == "0.00"
+    assert pending_id in [x["id"] for x in d["pending"]]
+    assert d["totals"]["units"] >= 2
+
+
+def test_platform_dashboard_is_platform_admin_only(client, owner_engine):
+    client.post("/api/signup", json=SIGNUP)  # signed in as a company admin, not platform
+    assert client.get("/api/platform/dashboard").status_code in (401, 403)
