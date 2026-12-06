@@ -1,6 +1,6 @@
 import { ActionIcon, Alert, Anchor, Button, Group, Skeleton, Switch, Text, Tooltip } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconArchive, IconDoor, IconPencil, IconPlus, IconUserPlus } from '@tabler/icons-react'
+import { IconArchive, IconDoor, IconPencil, IconPlus, IconStack2, IconUserPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -8,6 +8,7 @@ import { api } from '../../api/client'
 import type { Property, Unit } from '../../api/types'
 import { notifyError, notifyOk, unitTypeLabel } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { BulkUnitsModal } from './BulkUnitsModal'
 import { UnitModal } from './UnitModal'
 
 export function PropertyDetailPage() {
@@ -16,6 +17,7 @@ export function PropertyDetailPage() {
   const [archived, setArchived] = useState(false)
   const [editing, setEditing] = useState<Unit | null>(null)
   const [open, setOpen] = useState(false)
+  const [bulkOpen, setBulkOpen] = useState(false)
   const property = useQuery({ queryKey: ['property', id], queryFn: () => api<Property>(`/properties/${id}`) })
   const units = useQuery({
     queryKey: ['units', id, { archived }],
@@ -138,6 +140,11 @@ export function PropertyDetailPage() {
       Add unit
     </Button>
   )
+  const bulkButton = (
+    <Button variant="default" leftSection={<IconStack2 size={16} stroke={1.75} />} onClick={() => setBulkOpen(true)}>
+      Add several
+    </Button>
+  )
   return (
     <>
       <PageHeader
@@ -147,6 +154,7 @@ export function PropertyDetailPage() {
         actions={
           <>
             <Switch label="Show archived" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
+            {bulkButton}
             {addButton('filled')}
           </>
         }
@@ -157,8 +165,13 @@ export function PropertyDetailPage() {
           <EmptyState
             icon={<IconDoor size={20} stroke={1.75} />}
             title="No units yet"
-            description="Add each rentable unit with its default rent and water meter number. Tenants are enrolled into units."
-            action={addButton('default')}
+            description="Add each rentable unit with its default rent, or several numbered units at once. Tenants are enrolled into units."
+            action={
+              <Group gap="sm" justify="center">
+                {bulkButton}
+                {addButton('default')}
+              </Group>
+            }
           />
         )}
         {units.data && units.data.length > 0 && (
@@ -166,6 +179,7 @@ export function PropertyDetailPage() {
         )}
       </SectionCard>
       <UnitModal propertyId={id} unit={editing} opened={open} onClose={() => setOpen(false)} />
+      <BulkUnitsModal propertyId={id} opened={bulkOpen} onClose={() => setBulkOpen(false)} />
     </>
   )
 }

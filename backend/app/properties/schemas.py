@@ -74,6 +74,19 @@ class UnitIn(BaseModel):
     water_meter_number: OptText = None
 
 
+class UnitBulkIn(BaseModel):
+    """Numbered units in one step: labels are prefix + n for n in start..start+count-1."""
+
+    prefix: Annotated[str, BeforeValidator(lambda v: v.strip() if isinstance(v, str) else v), Field(max_length=20)] = ""
+    start: Annotated[int, Field(ge=0, le=99999)] = 1
+    count: Annotated[int, Field(ge=1, le=200)]
+    unit_type: UnitType
+    default_rent: Money
+
+    def labels(self) -> list[str]:
+        return [f"{self.prefix}{n}" for n in range(self.start, self.start + self.count)]
+
+
 class UnitPatch(BaseModel):
     label: Name | None = None
     unit_type: UnitType | None = None

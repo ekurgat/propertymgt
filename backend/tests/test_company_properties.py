@@ -249,3 +249,38 @@ def test_staff_cannot_upload_logo(client, owner_engine):
     _setup(owner_engine, client, role="company_staff")
     r = client.post("/api/company/logo", files={"file": ("l.png", PNG, "image/png")})
     assert r.status_code == 403
+
+
+def _bulk(client, pid, **kw):
+    body = {"prefix": "A", "start": 1, "count": 3, "unit_type": "bedsitter", "default_rent": "19000", **kw}
+    return client.post(f"/api/properties/{pid}/units/bulk", json=body)
+
+
+def test_bulk_units_created_with_numbered_labels(client, owner_engine):
+    _setup(owner_engine, client)
+    pid = _prop(client).json()["id"]
+    r = _bulk(client, pid, start=8, count=3)
+    assert r.status_code == 201, r.text
+    assert [u["label"] for u in r.json()] == ["A8", "A9", "A10"]
+    assert {u["default_rent"] for u in r.json()} == {"19000.00"}
+    assert len(client.get(f"/api/properties/{pid}/units").json()) == 3
+
+
+def test_bulk_units_all_or_nothing_on_duplicate(client, owner_engine):
+    _setup(owner_engine, client)
+    pid = _prop(client).json()["id"]
+    assert _unit(client, pid, label="a2").status_code == 201
+    r = _bulk(client, pid)
+    assert r.status_code == 409
+    assert r.json()["detail"] == "duplicate_label"
+    assert r.json()["labels"] == ["a2"]
+    assert [u["label"] for u in client.get(f"/api/properties/{pid}/units").json()] == ["a2"]
+
+
+def test_bulk_units_validation(client, owner_engine):
+    _setup(owner_engine, client)
+    pid = _prop(client).json()["id"]
+    assert _bulk(client, pid, count=0).status_code == 422
+    assert _bulk(client, pid, count=201).status_code == 422
+    assert _bulk(client, pid, default_rent="-1").status_code == 422
+    assert _bulk(client, 999999).status_code == 404

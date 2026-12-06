@@ -27,6 +27,11 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
         "/api/properties/{property_id}/units",
         {"label": "999", "unit_type": "studio", "default_rent": "1000"},
     ),
+    (
+        "POST",
+        "/api/properties/{property_id}/units/bulk",
+        {"prefix": "Z", "start": 1, "count": 2, "unit_type": "studio", "default_rent": "1000"},
+    ),
     ("PATCH", "/api/units/{unit_id}", {"label": "Hijacked"}),
     ("POST", "/api/units/{unit_id}/archive", None),
     ("POST", "/api/staff/{membership_id}/deactivate", None),

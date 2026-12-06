@@ -12,6 +12,7 @@ from app.properties.schemas import (
     PropertyIn,
     PropertyOut,
     PropertyPatch,
+    UnitBulkIn,
     UnitIn,
     UnitOut,
     UnitPatch,
@@ -202,6 +203,30 @@ def create_unit(pid: int, body: UnitIn, ctx: Ctx) -> Unit:
     _flush_unique(ctx, "duplicate_label")
     _audit(ctx, "unit.created", "unit", u.id, _jsonable(body.model_dump()))
     return u
+
+
+@router.post("/properties/{pid}/units/bulk", response_model=list[UnitOut], status_code=201)
+def create_units_bulk(pid: int, body: UnitBulkIn, ctx: Ctx) -> list[UnitOut]:
+    """All or nothing: any label already used in the property (any case, archived too) is a 409."""
+    _get_property(ctx, pid)
+    labels = body.labels()
+    taken = ctx.db.scalars(
+        select(Unit.label).where(
+            Unit.property_id == pid, func.lower(Unit.label).in_([lb.lower() for lb in labels])
+        )
+    ).all()
+    if taken:
+        raise DomainError(409, "duplicate_label", labels=sorted(taken))
+    units = [
+        Unit(company_id=ctx.company_id, property_id=pid, label=lb,
+             unit_type=body.unit_type, default_rent=body.default_rent)
+        for lb in labels
+    ]
+    ctx.db.add_all(units)
+    _flush_unique(ctx, "duplicate_label")
+    _audit(ctx, "unit.bulk_created", "property", pid,
+           _jsonable({**body.model_dump(), "labels": ", ".join(labels)}))
+    return _units_out(ctx, units)
 
 
 @router.patch("/units/{uid}", response_model=UnitOut)
