@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.audit import write_audit
 from app.errors import DomainError
-from app.models import Invoice, InvoiceLine, LedgerEntry, Payment, Tenancy
+from app.models import Invoice, InvoiceLine, LatePenalty, LedgerEntry, Payment, Tenancy
 
 CENT = Decimal("0.01")
 ZERO = Decimal("0.00")
@@ -601,6 +601,16 @@ def void_invoice(db: Session, invoice: Invoice, *, reason: str,
         data={"number": invoice.number, "reason": reason, "reopened_invoice_ids": reopened,
               "reversed": str(money(sum((ln.amount for ln in lines), ZERO)))},
     )
+    # a late penalty charged on this invoice goes with it
+    from app.billing import penalties  # penalties imports this module
+
+    penalty = db.scalars(
+        select(LatePenalty).where(LatePenalty.invoice_id == invoice.id,
+                                  LatePenalty.waived_at.is_(None))
+    ).first()
+    if penalty is not None:
+        penalties.waive_penalty(db, penalty, reason="Invoice voided",
+                                actor_user_id=actor_user_id)
     return invoice
 
 
