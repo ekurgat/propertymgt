@@ -3,12 +3,12 @@ import userEvent from '@testing-library/user-event'
 import { QueryClient } from '@tanstack/react-query'
 import { Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiError } from '../../api/client'
+import { api, apiBlob, ApiError } from '../../api/client'
 import type { InvoiceDetail } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
 import { InvoiceDetailPage } from './InvoiceDetailPage'
 
-vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
 
 const mocked = vi.mocked(api)
@@ -51,6 +51,7 @@ const stat = (label: string) => screen.getByText(label, { selector: 'p' }).close
 
 describe('InvoiceDetailPage', () => {
   it('shows the B/F, total, paid and balance due summary, lines, payments and the PDF link', async () => {
+    const user = userEvent.setup()
     renderInvoice()
     expect(await screen.findByRole('heading', { name: 'Invoice INV1005KE' })).toBeInTheDocument()
     expect(within(stat('Balance B/F')).getByText('KSh 500.00 CR')).toHaveAttribute('data-tone', 'credit')
@@ -59,7 +60,15 @@ describe('InvoiceDetailPage', () => {
     expect(within(stat('Balance due')).getByText('KSh 10,660.00')).toBeInTheDocument()
     expect(screen.getByRole('table', { name: 'Invoice lines' })).toHaveTextContent('KSh 2,160.00')
     expect(screen.getByRole('table', { name: 'Payments' })).toHaveTextContent('QKX12ABC')
-    expect(screen.getByRole('link', { name: /download pdf/i })).toHaveAttribute('href', '/api/invoices/30/pdf')
+    // the PDF opens in the preview modal first; downloading happens from there
+    vi.mocked(apiBlob).mockResolvedValue({ blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'INV1005KE.pdf' })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:invoice'), revokeObjectURL: vi.fn() }))
+    await user.click(screen.getByRole('button', { name: 'View PDF' }))
+    expect(await screen.findByTitle('Invoice INV1005KE PDF')).toHaveAttribute('src', 'blob:invoice')
+    expect(apiBlob).toHaveBeenCalledWith('/invoices/30/pdf')
+    expect(screen.getAllByRole('link', { name: /download/i })[0]).toHaveAttribute('download', 'INV1005KE.pdf')
+    vi.unstubAllGlobals()
+    await user.keyboard('{Escape}')
     // issued invoices are not editable
     expect(screen.queryByRole('button', { name: 'Add line' })).not.toBeInTheDocument()
   })

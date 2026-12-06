@@ -124,24 +124,30 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
 }
 
 export interface PdfPreviewButtonProps {
-  /** API path of the report without `format`; the button adds `format=pdf`. */
+  /** API path of the report without `format`; the button adds `format=pdf` (see `isPdfPath`). */
   path: string
+  /** `path` already returns a PDF (e.g. `/invoices/7/pdf`): don't add `format=pdf`. */
+  isPdfPath?: boolean
   title: string
   filename?: string
   label?: string
+  /** Accessible name when the visible label alone is ambiguous (e.g. "PDF" in a table row). */
+  ariaLabel?: string
   variant?: 'default' | 'filled' | 'subtle' | 'light'
   size?: 'xs' | 'sm' | 'md'
 }
 
-/** "Preview PDF": a button that opens the PdfPreviewModal for a report path. */
-export function PdfPreviewButton({ path, title, filename, label = 'Preview PDF', variant = 'default', size = 'xs' }: PdfPreviewButtonProps) {
+/** "Preview PDF": a button that opens the PdfPreviewModal; downloading happens from the modal. */
+export function PdfPreviewButton({
+  path, isPdfPath = false, title, filename, label = 'Preview PDF', ariaLabel, variant = 'default', size = 'xs',
+}: PdfPreviewButtonProps) {
   const [opened, setOpened] = useState(false)
   return (
     <>
-      <Button variant={variant} size={size} leftSection={<IconFileTypePdf size={14} stroke={2} />} onClick={() => setOpened(true)}>
+      <Button variant={variant} size={size} leftSection={<IconFileTypePdf size={14} stroke={2} />} onClick={() => setOpened(true)} aria-label={ariaLabel}>
         {label}
       </Button>
-      <PdfPreviewModal opened={opened} onClose={() => setOpened(false)} title={title} path={pdfPath(path)} filename={filename} />
+      <PdfPreviewModal opened={opened} onClose={() => setOpened(false)} title={title} path={isPdfPath ? path : pdfPath(path)} filename={filename} />
     </>
   )
 }

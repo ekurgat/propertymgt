@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, Group, Modal, SimpleGrid, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { IconBan, IconCash, IconDownload, IconReceipt } from '@tabler/icons-react'
+import { IconBan, IconCash, IconReceipt } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -9,7 +9,7 @@ import type { InvoiceDetail, InvoicePaymentRef } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
 import { toCents } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
-import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, PdfPreviewButton, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { InvoiceLines } from './InvoiceLines'
 import { KIND_LABELS } from './lines'
 import { methodLabel } from '../payments/payments'
@@ -107,9 +107,7 @@ export function InvoiceDetailPage() {
         actions={
           inv && (
             <>
-              <Button component="a" href={`/api/invoices/${inv.id}/pdf`} target="_blank" rel="noopener" variant="default" leftSection={<IconDownload size={16} stroke={2} />}>
-                Download PDF
-              </Button>
+              <PdfPreviewButton path={`/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number ?? 'draft'}`} label="View PDF" size="sm" />
               {inv.status === 'open' && (
                 <Button variant="default" leftSection={<IconBan size={16} stroke={2} />} onClick={() => setVoiding(true)}>
                   Void

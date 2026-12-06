@@ -1,5 +1,5 @@
 import { Alert, Box, Button, Group, Modal, SimpleGrid, Skeleton, Stack, Text, TextInput, Title } from '@mantine/core'
-import { IconDownload, IconFileInvoice, IconSearch } from '@tabler/icons-react'
+import { IconFileInvoice, IconSearch } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { useSearchParams } from 'react-router-dom'
@@ -7,7 +7,7 @@ import { api } from '../../api/client'
 import type { PortalInvoiceDetail, PortalInvoiceRow, PortalInvoices } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
 import { formatKsh } from '../../format'
-import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, PdfPreviewButton, RowKey, SectionCard, StatCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
 import { InvoiceSummary } from '../invoices/InvoiceLines'
 import { kindLabel, lineCategoryLabel } from '../invoices/lines'
 import { methodLabel, plural } from '../payments/payments'
@@ -129,9 +129,7 @@ function InvoiceModal({ id, onClose }: { id: number; onClose: () => void }) {
             <Button variant="default" onClick={onClose}>
               Close
             </Button>
-            <Button component="a" href={`/api/portal/invoices/${inv.id}/pdf`} target="_blank" rel="noopener" leftSection={<IconDownload size={16} stroke={2} />}>
-              Download PDF
-            </Button>
+            <PdfPreviewButton path={`/portal/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number}`} label="View PDF" variant="filled" size="sm" />
           </Group>
         </>
       )}

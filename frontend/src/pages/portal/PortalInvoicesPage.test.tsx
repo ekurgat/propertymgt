@@ -1,13 +1,13 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../../api/client'
+import { api, apiBlob } from '../../api/client'
 import type { PortalInvoices } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
 import { invoiceDetail, invoiceRow, novRow } from './fixtures'
 import { PortalInvoicesPage } from './PortalInvoicesPage'
 
-vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe('tenant') }) }))
 
 const mocked = vi.mocked(api)
@@ -59,7 +59,13 @@ describe('PortalInvoicesPage', () => {
     expect(summary).toHaveTextContent('TotalKSh 22,900.00')
     expect(summary).toHaveTextContent('PaidKSh 20,100.00')
     expect(summary).toHaveTextContent('Balance dueKSh 2,800.00')
-    expect(within(dialog).getByRole('link', { name: 'Download PDF' })).toHaveAttribute('href', '/api/portal/invoices/30/pdf')
+    vi.mocked(apiBlob).mockResolvedValue({ blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'INV1005KE.pdf' })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:portal-invoice'), revokeObjectURL: vi.fn() }))
+    await user.click(within(dialog).getByRole('button', { name: 'View PDF' }))
+    expect(await screen.findByTitle('Invoice INV1005KE PDF')).toHaveAttribute('src', 'blob:portal-invoice')
+    expect(apiBlob).toHaveBeenCalledWith('/portal/invoices/30/pdf')
+    vi.unstubAllGlobals()
+    await user.click(screen.getByRole('button', { name: /close pdf|close preview/i }))
     await user.click(within(dialog).getByRole('button', { name: 'Close' }))
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })

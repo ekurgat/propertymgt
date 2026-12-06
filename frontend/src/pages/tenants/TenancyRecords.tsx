@@ -147,9 +147,7 @@ const invoiceColumns: DataColumn<TenancyInvoice>[] = [
     width: 64,
     render: (i) =>
       i.number && (
-        <Anchor href={`/api/invoices/${i.id}/pdf`} target="_blank" rel="noopener" className="tenms-anchor" size="sm" aria-label={`Invoice ${i.number} PDF`}>
-          PDF
-        </Anchor>
+        <PdfPreviewButton path={`/invoices/${i.id}/pdf`} isPdfPath title={`Invoice ${i.number}`} label="PDF" ariaLabel={`Invoice ${i.number} PDF`} variant="subtle" />
       ),
   },
 ]
