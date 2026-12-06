@@ -149,4 +149,5 @@ class RunDetail(RunSummary):
     # tenancies the run must bill but has no invoice for yet (refresh adds them; issue is
     # refused with run_needs_refresh while this is above 0)
     missing_count: int = 0
+    is_latest: bool = True  # only the latest run can be refreshed (409 run_not_latest)
 

@@ -52,6 +52,25 @@ describe('ReadingsPage', () => {
     )
   })
 
+  it('shows an unsaved indicator and registers beforeunload only while dirty', async () => {
+    const user = userEvent.setup()
+    const add = vi.spyOn(window, 'addEventListener')
+    const remove = vi.spyOn(window, 'removeEventListener')
+    const count = (spy: typeof add) => spy.mock.calls.filter((c) => c[0] === 'beforeunload').length
+    renderPage(<ReadingsPage />)
+    const a1 = await screen.findByRole('textbox', { name: 'Reading for A1' })
+    expect(screen.queryByText('Unsaved readings')).not.toBeInTheDocument()
+    expect(count(add)).toBe(0)
+    await user.type(a1, '139')
+    expect(screen.getByText('Unsaved readings')).toBeInTheDocument()
+    expect(count(add)).toBeGreaterThan(0)
+    await user.clear(a1)
+    expect(screen.queryByText('Unsaved readings')).not.toBeInTheDocument()
+    expect(count(remove)).toBeGreaterThan(0)
+    add.mockRestore()
+    remove.mockRestore()
+  })
+
   it('flags a lower reading and saves it only after confirmation', async () => {
     const user = userEvent.setup()
     renderPage(<ReadingsPage />)

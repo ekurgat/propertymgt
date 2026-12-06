@@ -267,6 +267,8 @@ export interface BillingRunDetail extends BillingRunSummary {
   flag_count: number
   /** Tenancies the run must bill that have no invoice in it yet; issue is refused until a refresh. */
   missing_count: number
+  /** False when a newer run exists: the run can no longer be refreshed. */
+  is_latest: boolean
 }
 
 // ---------------------------------------------------------------- payments (Task 4)

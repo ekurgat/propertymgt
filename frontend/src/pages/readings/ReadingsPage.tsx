@@ -1,9 +1,9 @@
-import { Alert, Button, Group, Select, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { Alert, Badge, Button, Group, Select, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { IconBuildingCommunity, IconGauge } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState, type FormEvent } from 'react'
+import { useEffect, useState, type FormEvent } from 'react'
 import { Link } from 'react-router-dom'
 import { api, ApiError } from '../../api/client'
 import type { BulkReadingsIn, Property, ReadingsGridRow, SavedReading } from '../../api/types'
@@ -54,6 +54,14 @@ export function ReadingsPage() {
     const seed = initialValues(grid.data)
     setState({ key: gridKey, seededAt: grid.dataUpdatedAt, seed, values: seed, errors: sameKey ? state.errors : {} })
   }
+  // Closing or reloading the tab with typed values would lose them. In-app navigation cannot be
+  // blocked (BrowserRouter has no useBlocker); the "Unsaved readings" badge covers that case.
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
   const rows = sameKey ? grid.data : undefined
   const values = sameKey ? state.values : {}
   const errors = sameKey ? state.errors : {}
@@ -212,9 +220,16 @@ export function ReadingsPage() {
         title="Meter readings"
         description="Enter this month's water meter readings for a property. Consumption is worked out as you type; saving updates any draft invoices."
         actions={
-          <Button type="submit" form={FORM_ID} loading={save.isPending} disabled={changed.length === 0 || invalid}>
-            {changed.length > 1 ? `Save ${changed.length} readings` : 'Save readings'}
-          </Button>
+          <>
+            {dirty && (
+              <Badge color="orange" variant="light" role="status">
+                Unsaved readings
+              </Badge>
+            )}
+            <Button type="submit" form={FORM_ID} loading={save.isPending} disabled={changed.length === 0 || invalid}>
+              {changed.length > 1 ? `Save ${changed.length} readings` : 'Save readings'}
+            </Button>
+          </>
         }
       />
       <SectionCard flush>

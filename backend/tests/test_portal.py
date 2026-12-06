@@ -402,3 +402,37 @@ def test_portal_company_logo(owner_engine, client, estate, storage):
     zc = _client("zed@x.com")
     assert zc.get("/api/portal/overview").json()["company"]["has_logo"] is False
     assert zc.get("/api/portal/company/logo").status_code == 404
+
+
+def test_overview_query_count_does_not_grow_with_tenancies(owner_engine, client, sender):
+    from sqlalchemy import event
+
+    from app.db import app_engine
+
+    co, (u1, u2) = _company(owner_engine, client, "Palasy", "a@palasy.co.ke")
+    pid = client.get("/api/properties").json()[0]["id"]
+    u3 = client.post(f"/api/properties/{pid}/units", json={
+        "label": "510", "unit_type": "two_bedroom", "default_rent": "19000"}).json()["id"]
+    first = _enrol(client, u1, "Stephen Kosgey", "steve@x.com", account_number="A-1")
+    _portal_user(owner_engine, co, first["tenant_id"], "steve@x.com")
+    tc = _client("steve@x.com")
+
+    def statements() -> int:
+        seen: list[str] = []
+
+        def count(conn, cursor, statement, *a):
+            seen.append(statement)
+
+        event.listen(app_engine, "before_cursor_execute", count)
+        try:
+            assert tc.get("/api/portal/overview").status_code == 200
+        finally:
+            event.remove(app_engine, "before_cursor_execute", count)
+        return len(seen)
+
+    one = statements()
+    for uid, acct in ((u2, "A-2"), (u3, "A-3")):
+        again = _enrol(client, uid, "Stephen Kosgey", "steve@x.com", account_number=acct)
+        assert again["tenant_id"] == first["tenant_id"]
+    assert len(tc.get("/api/portal/overview").json()["tenancies"]) == 3
+    assert statements() == one

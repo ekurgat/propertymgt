@@ -27,6 +27,7 @@ const run: BillingRunDetail = {
   ],
   flag_count: 1,
   missing_count: 0,
+  is_latest: true,
 }
 
 beforeEach(() => {
@@ -62,6 +63,16 @@ describe('BillingRunPage', () => {
     await user.click(screen.getByRole('button', { name: 'Refresh run' }))
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs/3/refresh', { method: 'POST' }))
     await waitFor(() => expect(screen.queryByText('2 tenancies are not in this run yet')).not.toBeInTheDocument())
+  })
+
+  it('offers no refresh for a draft run that is not the latest', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return { ...run, missing_count: 1, is_latest: false }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    expect(await screen.findByText(/Newer runs exist, so this run can't be refreshed/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /^refresh/i })).not.toBeInTheDocument()
   })
 
   it('shows totals and flags, and issues after confirmation', async () => {
@@ -120,13 +131,11 @@ describe('BillingRunPage', () => {
 
   it('hides Refresh on an older run', async () => {
     mocked.mockImplementation(async (path: string) => {
-      if (path === '/billing-runs/3') return run
-      if (path === '/billing-runs') return [{ ...run, id: 4, period: '2027-02-01' }, run]
+      if (path === '/billing-runs/3') return { ...run, is_latest: false }
       throw new Error(`unexpected ${path}`)
     })
     renderRun()
     expect(await screen.findByRole('heading', { name: 'January 2027 billing run' })).toBeInTheDocument()
-    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs'))
     expect(screen.getByRole('button', { name: 'Issue invoices' })).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Refresh' })).not.toBeInTheDocument()
   })

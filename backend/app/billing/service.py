@@ -108,6 +108,15 @@ def tenancy_balance(db: Session, tenancy_id: int) -> Decimal:
     return _ledger_sum(db, tenancy_id)
 
 
+def tenancy_balances(db: Session, tenancy_ids: list[int]) -> dict[int, Decimal]:
+    """`tenancy_balance` for several tenancies in one grouped query (0 for one with no entries)."""
+    sums = dict(db.execute(
+        select(LedgerEntry.tenancy_id, func.sum(LedgerEntry.amount))
+        .where(LedgerEntry.tenancy_id.in_(tenancy_ids)).group_by(LedgerEntry.tenancy_id)
+    ).all()) if tenancy_ids else {}
+    return {tid: money(sums.get(tid) or 0) for tid in tenancy_ids}
+
+
 def _ledger_sum(db: Session, tenancy_id: int, *conds) -> Decimal:
     return money(
         db.scalar(
@@ -201,6 +210,29 @@ def invoice_totals(db: Session, invoice: Invoice) -> InvoiceTotals:
     total = bf + charges
     return InvoiceTotals(charges=charges, balance_bf=bf, total=total, paid=paid,
                          balance_due=total - paid)
+
+
+def invoice_totals_many(db: Session, invoices: list[Invoice]) -> dict[int, InvoiceTotals]:
+    """`invoice_totals` for several invoices using two grouped queries."""
+    ids = [i.id for i in invoices]
+    if not ids:
+        return {}
+    charges = dict(db.execute(
+        select(InvoiceLine.invoice_id, func.sum(InvoiceLine.amount))
+        .where(InvoiceLine.invoice_id.in_(ids)).group_by(InvoiceLine.invoice_id)).all())
+    paid = dict(db.execute(
+        select(Payment.invoice_id, func.sum(Payment.amount))
+        .where(Payment.invoice_id.in_(ids), Payment.status == "matched")
+        .group_by(Payment.invoice_id)).all())
+    out = {}
+    for inv in invoices:
+        p = paid.get(inv.id) or 0
+        if inv.status == "closed" and inv.amount_paid_at_close is not None:
+            p = inv.amount_paid_at_close
+        c, p, bf = money(charges.get(inv.id) or 0), money(p), money(inv.balance_bf or 0)
+        out[inv.id] = InvoiceTotals(charges=c, balance_bf=bf, total=bf + c, paid=p,
+                                    balance_due=bf + c - p)
+    return out
 
 
 def create_invoice(

@@ -811,3 +811,14 @@ def test_missing_count_is_zero_for_an_earlier_run(client, acme, sender):
     client.post("/api/billing-runs", json={})
     _enrol(client, acme["units"][1], email="b@x.com", start_date="2026-10-20")
     assert client.get(f"/api/billing-runs/{nov['id']}").json()["missing_count"] == 0
+
+
+def test_run_detail_reports_whether_it_is_the_latest(client, acme, sender):
+    _enrol(client, acme["units"][0])
+    CLOCK["today"] = date(2026, 10, 27)
+    nov = client.post("/api/billing-runs", json={}).json()
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["is_latest"] is True
+    CLOCK["today"] = date(2026, 11, 27)
+    dec = client.post("/api/billing-runs", json={}).json()
+    assert client.get(f"/api/billing-runs/{nov['id']}").json()["is_latest"] is False
+    assert client.get(f"/api/billing-runs/{dec['id']}").json()["is_latest"] is True

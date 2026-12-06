@@ -4,7 +4,7 @@ import { IconRefresh, IconSend } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { BillingRunDetail, BillingRunInvoice, BillingRunSummary } from '../../api/types'
+import type { BillingRunDetail, BillingRunInvoice } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
 import { formatKsh, fromCents, toCents } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
@@ -63,8 +63,6 @@ export function BillingRunPage() {
   const id = Number(useParams().id)
   const qc = useQueryClient()
   const { data: run, isLoading, isError } = useQuery({ queryKey: ['billing-run', id], queryFn: () => api<BillingRunDetail>(`/billing-runs/${id}`) })
-  const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs') })
-  const latest = runs.data && run ? runs.data.every((r) => r.period <= run.period) : false
 
   const onRun = (msg: string) => (next: BillingRunDetail) => {
     qc.setQueryData(['billing-run', id], next)
@@ -141,7 +139,7 @@ export function BillingRunPage() {
         actions={
           run && (
             <>
-              {latest && (
+              {run.is_latest && (
                 <Button variant="default" leftSection={<IconRefresh size={16} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
                   Refresh
                 </Button>
@@ -165,13 +163,19 @@ export function BillingRunPage() {
               title={run.missing_count === 1 ? '1 tenancy is not in this run yet' : `${run.missing_count} tenancies are not in this run yet`}
             >
               <Stack gap="xs" align="flex-start">
+                {run.is_latest ? (
                 <Text size="sm">
                   {run.missing_count === 1 ? 'A tenancy was' : 'Tenancies were'} added after this run was generated (a move-in or an import). Refresh the run to
                   add {run.missing_count === 1 ? 'its draft' : 'their drafts'} before issuing, so nobody goes unbilled for {formatMonth(run.period)}.
                 </Text>
-                <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
-                  Refresh run
-                </Button>
+                ) : (
+                  <Text size="sm">Newer runs exist, so this run can't be refreshed. Late enrolments are billed in the latest run.</Text>
+                )}
+                {run.is_latest && (
+                  <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
+                    Refresh run
+                  </Button>
+                )}
               </Stack>
             </Alert>
           )}

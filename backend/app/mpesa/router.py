@@ -112,8 +112,9 @@ def _snapshot(cfg: DarajaConfig) -> tuple:
             cfg.consumer_secret_enc)
 
 
-def _config(ctx: CompanyContext) -> DarajaConfig | None:
-    return ctx.db.scalar(select(DarajaConfig))
+def _config(ctx: CompanyContext, lock: bool = False) -> DarajaConfig | None:
+    stmt = select(DarajaConfig)
+    return ctx.db.scalar(stmt.with_for_update() if lock else stmt)
 
 
 def _out(cfg: DarajaConfig | None) -> MpesaConfigOut:
@@ -138,7 +139,7 @@ def put_mpesa(body: MpesaConfigIn, ctx: AdminOnly) -> MpesaConfigOut:
     """Save the settings. A new shortcode or environment clears `registered_at` (the URLs
     must be registered again). 422 mpesa_credentials_required on a first save without both
     the consumer key and secret."""
-    cfg = _config(ctx)
+    cfg = _config(ctx, lock=True)  # serialise concurrent saves (shortcode/registered_at)
     if cfg is None:
         if not (body.consumer_key and body.consumer_secret):
             raise DomainError(422, "mpesa_credentials_required")

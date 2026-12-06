@@ -123,9 +123,10 @@ def _invoice_rows(ctx: TenantContext, *conds) -> list[PortalInvoiceRow]:
             c = cols.setdefault(ln.invoice_id, {})
             key = COLUMNS.get(ln.category, "other")
             c[key] = c.get(key, ZERO) + ln.amount
+    totals = service.invoice_totals_many(ctx.db, [r[0] for r in rows])
     out = []
     for inv, ty, u, p in rows:
-        tot = service.invoice_totals(ctx.db, inv)
+        tot = totals[inv.id]
         c = cols.get(inv.id, {})
         out.append(PortalInvoiceRow(
             id=inv.id, number=inv.number, kind=inv.kind, status=inv.status, period=inv.period,
@@ -160,7 +161,7 @@ def _payments(ctx: TenantContext, limit: int | None = None) -> list[PortalPaymen
 
 
 def _balance(ctx: TenantContext, tenancies) -> Decimal:
-    return sum((service.tenancy_balance(ctx.db, t.id) for t, _, _ in tenancies), ZERO)
+    return sum(service.tenancy_balances(ctx.db, [t.id for t, _, _ in tenancies]).values(), ZERO)
 
 
 def _visible_detail(ctx: TenantContext, invoice_id: int) -> dict:
@@ -177,7 +178,7 @@ def overview(ctx: Ctx) -> PortalOverview:
     company = ctx.db.get(Company, ctx.company_id)
     t = ctx.tenant
     tenancies = _tenancies(ctx)
-    balances = {ty.id: service.tenancy_balance(ctx.db, ty.id) for ty, _, _ in tenancies}
+    balances = service.tenancy_balances(ctx.db, [ty.id for ty, _, _ in tenancies])
     return PortalOverview(
         tenant=PortalTenant(id=t.id, title=t.title, full_name=t.full_name, email=t.email,
                             phone=t.phone, id_number=t.id_number,

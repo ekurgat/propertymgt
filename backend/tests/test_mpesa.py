@@ -511,3 +511,21 @@ def test_env_defaults_to_prod(monkeypatch):
     s = Settings(_env_file=None, database_url="x", owner_database_url="x",
                  platform_database_url="x", jwt_secret="x")
     assert s.env == "prod"
+
+
+def test_saving_settings_locks_the_config_row(co, client):
+    from sqlalchemy import event
+
+    from app.db import app_engine
+
+    seen: list[str] = []
+
+    def grab(conn, cursor, statement, *a):
+        seen.append(statement)
+
+    event.listen(app_engine, "before_cursor_execute", grab)
+    try:
+        _configure(client, shortcode="600111")
+    finally:
+        event.remove(app_engine, "before_cursor_execute", grab)
+    assert any("daraja_config" in s and "FOR UPDATE" in s for s in seen)
