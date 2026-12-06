@@ -171,11 +171,12 @@ body {
   color: var(--mantine-color-dimmed);
   background: var(--tenms-table-head);
   border-bottom: 1px solid var(--tenms-rule);
-  padding-block: 0.5rem;
+  padding-block: 0.4375rem;
   white-space: nowrap;
 }
 .tenms-table tbody td {
-  padding-block: 0.5rem;
+  padding-block: 0.3125rem;
+  line-height: 1.35;
 }
 .tenms-table th:first-child,
 .tenms-table td:first-child {
@@ -225,7 +226,7 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .tenms-stack-row {
-  padding: 0.625rem 1rem;
+  padding: 0.5rem 1rem;
   border-bottom: 1px solid var(--tenms-rule);
 }
 .tenms-stack-row:last-child {
