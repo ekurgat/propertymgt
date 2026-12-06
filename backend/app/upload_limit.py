@@ -63,6 +63,8 @@ class UploadLimitMiddleware:
         except Exception:
             if not exceeded:
                 raise
+        # if the app had already started a response before the cut-off, the client gets
+        # that (truncated) response instead; no second response is sent
         if exceeded and not started:
             await self._refuse(send)
 
