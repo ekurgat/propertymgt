@@ -35,6 +35,8 @@ import { DASHBOARD_MONTHS, dashboardQuery } from '../pages/dashboard/dashboard'
 import { QuickSearch } from './QuickSearch'
 import { quickSearchKeys } from './text'
 import { Clock, ColorSchemeButton, UserPill } from './TopBar'
+import { BrandLogo } from '../components/BrandLogo'
+
 
 interface NavItem {
   to: string
@@ -234,9 +236,12 @@ export function BackOfficeShell() {
         <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap" gap="sm">
           <Group gap="sm" wrap="nowrap" miw={0}>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />
-            <Text className="tenms-wordmark" hiddenFrom="sm" fz={20}>
-              TenMS
-            </Text>
+            <Group gap={8} wrap="nowrap" hiddenFrom="sm">
+              <BrandLogo variant="mark" height={28} />
+              <Text className="tenms-wordmark" fz={20}>
+                TenMS
+              </Text>
+            </Group>
             <Group gap={10} wrap="nowrap" visibleFrom="sm">
               <Clock />
             </Group>
@@ -274,9 +279,7 @@ export function BackOfficeShell() {
         <AppShell.Section className="tenms-rail-brand" p="md">
           <Group justify="space-between" wrap="nowrap">
             <Group renderRoot={(props) => <Link to="/" {...props} />} gap={10} wrap="nowrap" c="inherit" miw={0} style={{ textDecoration: 'none' }}>
-              <span className="tenms-logomark" aria-hidden>
-                <IconBuildingCommunity size={20} stroke={2} />
-              </span>
+              <BrandLogo variant="mark" surface="dark" height={34} />
               <Box miw={0}>
                 <Text className="tenms-wordmark" fz={18} c="#ffffff">
                   TenMS

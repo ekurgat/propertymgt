@@ -1,7 +1,8 @@
-import { Box, Stack, Text, Title } from '@mantine/core'
-import { IconBuildingCommunity, IconCheck } from '@tabler/icons-react'
+import { Box, Group, Stack, Text, Title } from '@mantine/core'
+import { IconCheck } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
+import { BrandLogo } from '../../components/BrandLogo'
 
 const FEATURES = ['Rent & invoices', 'Water billing', 'M-Pesa payments']
 
@@ -15,12 +16,15 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
     <Box className="tenms-auth">
       <Box component="aside" className="tenms-auth-aside">
         <Link to="/login" className="tenms-auth-brand">
-          <span className="tenms-logomark" aria-hidden>
-            <IconBuildingCommunity size={20} stroke={2} />
-          </span>
-          <Text className="tenms-wordmark" span>
-            TenMS
-          </Text>
+          <Box visibleFrom="sm">
+            <BrandLogo surface="dark" height={150} />
+          </Box>
+          <Group gap={10} wrap="nowrap" hiddenFrom="sm">
+            <BrandLogo variant="mark" surface="dark" height={30} />
+            <Text className="tenms-wordmark" span>
+              TenMS
+            </Text>
+          </Group>
         </Link>
         <Box className="tenms-auth-statement" visibleFrom="sm">
           <Text className="tenms-auth-headline">Rent, utilities and tenants, all in one place.</Text>

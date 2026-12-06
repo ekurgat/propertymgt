@@ -1,5 +1,5 @@
 import { AppShell, Box, Group, Menu, Text } from '@mantine/core'
-import { IconBuilding, IconBuildingCommunity, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, IconTool, type Icon } from '@tabler/icons-react'
+import { IconBuilding, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, IconTool, type Icon } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -10,6 +10,7 @@ import { activeMembership, homePath, isTenantOnly } from '../auth/home'
 import { portalKeys } from '../pages/portal/portal'
 import { useIsPhone } from '../ui'
 import { ColorSchemeButton, UserPill } from './TopBar'
+import { BrandLogo } from '../components/BrandLogo'
 
 interface PortalNavItem {
   to: string
@@ -66,8 +67,8 @@ export function PortalShell() {
                 </span>
               ) : (
                 <>
-                  <span className="tenms-logomark tenms-logomark-filled" aria-hidden>
-                    <IconBuildingCommunity size={20} stroke={2} />
+                  <span aria-hidden>
+                    <BrandLogo variant="mark" height={30} />
                   </span>
                   <span>{companyName}</span>
                 </>
