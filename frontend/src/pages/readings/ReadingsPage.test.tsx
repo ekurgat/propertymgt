@@ -71,6 +71,24 @@ describe('ReadingsPage', () => {
     remove.mockRestore()
   })
 
+  it('warns on unload while dirty, and not any more once saved', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReadingsPage />)
+    const a1 = await screen.findByRole('textbox', { name: 'Reading for A1' })
+    const leave = () => {
+      const e = new Event('beforeunload', { cancelable: true }) as BeforeUnloadEvent
+      window.dispatchEvent(e)
+      return e
+    }
+    expect(leave().defaultPrevented).toBe(false)
+    await user.type(a1, '139')
+    const dirty = leave()
+    expect(dirty.defaultPrevented).toBe(true)
+    await user.click(screen.getByRole('button', { name: 'Save readings' }))
+    await waitFor(() => expect(screen.queryByText('Unsaved readings')).not.toBeInTheDocument())
+    expect(leave().defaultPrevented).toBe(false)
+  })
+
   it('flags a lower reading and saves it only after confirmation', async () => {
     const user = userEvent.setup()
     renderPage(<ReadingsPage />)

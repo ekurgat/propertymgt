@@ -75,6 +75,26 @@ describe('BillingRunPage', () => {
     expect(screen.queryByRole('button', { name: /^refresh/i })).not.toBeInTheDocument()
   })
 
+  it('blocks issuing a stale draft run and links to the latest run', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return { ...run, missing_count: 1, is_latest: false }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    expect(await screen.findByText(/Refresh the latest run, then this run can be issued\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /issue invoices/i })).toBeDisabled()
+    expect(screen.getByRole('link', { name: 'Go to the latest run' })).toHaveAttribute('href', '/billing')
+  })
+
+  it('does not block issuing a latest run or a complete older run', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return { ...run, missing_count: 0, is_latest: false }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    expect(await screen.findByRole('button', { name: /issue invoices/i })).toBeEnabled()
+  })
+
   it('shows totals and flags, and issues after confirmation', async () => {
     const user = userEvent.setup()
     renderRun()

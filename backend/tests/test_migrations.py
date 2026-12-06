@@ -18,7 +18,6 @@ from alembic import command
 from app.config import get_settings
 from tests.conftest import BACKEND_DIR
 
-
 INSUFFICIENT_PRIVILEGE = "42501"
 
 

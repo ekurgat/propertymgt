@@ -4,7 +4,7 @@ import { IconRefresh, IconSend } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { BillingRunDetail, BillingRunInvoice } from '../../api/types'
+import type { BillingRunDetail, BillingRunInvoice, BillingRunSummary } from '../../api/types'
 import { formatDate, formatMonth } from '../../dates'
 import { formatKsh, fromCents, toCents } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
@@ -97,6 +97,12 @@ export function BillingRunPage() {
       </>
     )
 
+  // The runs list is only known when the billing page was visited first; otherwise link to /billing.
+  const latestRun = qc
+    .getQueryData<BillingRunSummary[]>(['billing-runs'])
+    ?.reduce<BillingRunSummary | undefined>((a, r) => (!a || r.period > a.period || (r.period === a.period && r.id > a.id) ? r : a), undefined)
+  const latestLink = latestRun && latestRun.id !== id ? `/billing/${latestRun.id}` : '/billing'
+  const blockedIssue = !!run && !run.is_latest && run.missing_count > 0
   const drafts = run?.invoices.filter((i) => i.status === 'draft') ?? []
   const draftCharges = fromCents(drafts.reduce((s, i) => s + toCents(i.charges), 0))
   const flagged = drafts.filter((i) => i.flags.length > 0).length
@@ -145,7 +151,7 @@ export function BillingRunPage() {
                 </Button>
               )}
               {run.status === 'draft' && drafts.length > 0 && (
-                <Button leftSection={<IconSend size={16} stroke={2} />} loading={issue.isPending} onClick={confirmIssue}>
+                <Button leftSection={<IconSend size={16} stroke={2} />} loading={issue.isPending} disabled={blockedIssue} onClick={confirmIssue}>
                   Issue invoices
                 </Button>
               )}
@@ -169,7 +175,12 @@ export function BillingRunPage() {
                   add {run.missing_count === 1 ? 'its draft' : 'their drafts'} before issuing, so nobody goes unbilled for {formatMonth(run.period)}.
                 </Text>
                 ) : (
-                  <Text size="sm">Newer runs exist, so this run can't be refreshed. Late enrolments are billed in the latest run.</Text>
+                  <>
+                    <Text size="sm">Newer runs exist, so this run can't be refreshed. Refresh the latest run, then this run can be issued.</Text>
+                    <Anchor component={Link} to={latestLink} className="tenms-anchor" size="sm">
+                      Go to the latest run
+                    </Anchor>
+                  </>
                 )}
                 {run.is_latest && (
                   <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>

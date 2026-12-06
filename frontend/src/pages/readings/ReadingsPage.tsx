@@ -58,7 +58,10 @@ export function ReadingsPage() {
   // blocked (BrowserRouter has no useBlocker); the "Unsaved readings" badge covers that case.
   useEffect(() => {
     if (!dirty) return
-    const warn = (e: BeforeUnloadEvent) => e.preventDefault()
+    const warn = (e: BeforeUnloadEvent) => {
+      e.preventDefault()
+      e.returnValue = '' // legacy browsers only show the prompt when this is set
+    }
     window.addEventListener('beforeunload', warn)
     return () => window.removeEventListener('beforeunload', warn)
   }, [dirty])
