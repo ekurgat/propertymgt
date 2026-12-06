@@ -75,7 +75,7 @@ function InvoiceBody({ inv }: { inv: PortalInvoiceDetail }) {
           Charges
         </Title>
         {inv.lines.length ? (
-          <DataTable caption="Charges" layout="table" minWidth={280} rows={numbered(inv.lines)} rowKey={(l) => l.n} columns={lineColumns} />
+          <DataTable pageSize={0} caption="Charges" layout="table" minWidth={280} rows={numbered(inv.lines)} rowKey={(l) => l.n} columns={lineColumns} />
         ) : (
           <Text size="sm" c="dimmed">
             No new charges on this invoice.
@@ -88,7 +88,7 @@ function InvoiceBody({ inv }: { inv: PortalInvoiceDetail }) {
           <Title order={3} fz="h5" mb={4}>
             Payments
           </Title>
-          <DataTable caption="Payments against this invoice" layout="table" minWidth={280} rows={numbered(inv.payments)} rowKey={(p) => p.n} columns={invoicePaymentColumns} />
+          <DataTable pageSize={0} caption="Payments against this invoice" layout="table" minWidth={280} rows={numbered(inv.payments)} rowKey={(p) => p.n} columns={invoicePaymentColumns} />
         </Box>
       )}
       <Box>

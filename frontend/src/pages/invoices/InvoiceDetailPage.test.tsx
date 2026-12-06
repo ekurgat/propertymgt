@@ -47,7 +47,7 @@ const renderInvoice = () =>
   )
 
 /** The StatCard holding `label`: its label, figure and hint. */
-const stat = (label: string) => screen.getByText(label, { selector: 'p' }).parentElement!
+const stat = (label: string) => screen.getByText(label, { selector: 'p' }).closest('.tenms-stat') as HTMLElement
 
 describe('InvoiceDetailPage', () => {
   it('shows the B/F, total, paid and balance due summary, lines, payments and the PDF link', async () => {

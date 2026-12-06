@@ -2,12 +2,12 @@ import { Alert, Anchor, Button, Group, Select, Stack, Tabs, Text, TextInput } fr
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconCash, IconInbox, IconSearch, IconUpload } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
-import { useState, type ReactNode } from 'react'
+import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { PaymentRow, PaymentStatus } from '../../api/types'
 import { formatDate } from '../../dates'
-import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, SuggestedMatch, TableSkeleton, type DataColumn } from '../../ui'
 import { AssignModal, RecordPaymentModal, ReverseModal, UploadStatementModal } from './PaymentModals'
 import { SOURCE_LABELS, methodLabel } from './payments'
 
@@ -142,7 +142,14 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
       {data && data.length === 0 && filtered && <EmptyState title="No payments match" description="Try a different search, or clear the status filter." />}
       {data && data.length > 0 && (
         <div style={{ opacity: isPlaceholderData ? 0.6 : 1, transition: 'opacity 150ms ease-out' }}>
-          <DataTable caption="Payments" minWidth={960} rows={data} rowKey={(p) => p.id} columns={columns} />
+          <DataTable
+            caption="Payments"
+            minWidth={960}
+            rows={data}
+            rowKey={(p) => p.id}
+            columns={columns}
+            rowTint={(p) => (p.status === 'unmatched' ? 'orange' : undefined)}
+          />
         </div>
       )}
     </SectionCard>
@@ -170,7 +177,16 @@ function SuspenseTab({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
         </Stack>
       ),
     },
-    { key: 'account', label: 'Account typed', render: (p) => p.account_ref ?? <Dash /> },
+    {
+      key: 'account',
+      label: 'Account typed',
+      render: (p) => (
+        <Stack gap={4} align="flex-start">
+          <span>{p.account_ref ?? <Dash />}</span>
+          {p.suggested_match && <SuggestedMatch match={p.suggested_match} />}
+        </Stack>
+      ),
+    },
     { key: 'amount', label: 'Amount', numeric: true, render: (p) => <Money value={p.amount} /> },
     {
       key: 'actions',
@@ -213,8 +229,15 @@ type Dialog = { kind: 'record' } | { kind: 'upload' } | { kind: 'assign'; paymen
 export function PaymentsPage() {
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'suspense' ? 'suspense' : 'all'
-  const [dialog, setDialog] = useState<Dialog>(null)
+  // ?record=1 (the dashboard's "Record payment") opens the record dialog on arrival.
+  const [dialog, setDialog] = useState<Dialog>(() => (params.get('record') === '1' ? { kind: 'record' } : null))
   const close = () => setDialog(null)
+  useEffect(() => {
+    if (params.get('record') === null) return
+    const next = new URLSearchParams(params)
+    next.delete('record')
+    setParams(next, { replace: true })
+  }, [params, setParams])
   const suspenseCount = useQuery({ queryKey: ['payments', { status: 'unmatched', q: '' }], queryFn: () => api<PaymentRow[]>('/payments?status=unmatched') }).data?.length
 
   return (
@@ -234,7 +257,7 @@ export function PaymentsPage() {
         }
       />
       <Tabs value={tab} onChange={(v) => setParams(v === 'suspense' ? { tab: 'suspense' } : {}, { replace: true })} keepMounted={false}>
-        <Tabs.List mb="lg">
+        <Tabs.List mb="sm">
           <Tabs.Tab value="all">All payments</Tabs.Tab>
           <Tabs.Tab value="suspense">
             Suspense

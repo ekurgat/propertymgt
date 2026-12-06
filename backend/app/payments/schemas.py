@@ -31,6 +31,16 @@ class ReverseIn(BaseModel):
     reason: Name
 
 
+class SuggestedMatch(BaseModel):
+    tenant_id: int
+    tenant_name: str
+    account_number: str
+    unit_label: str
+    invoice_id: int | None
+    invoice_number: str | None
+    reason: str
+
+
 class PaymentRow(BaseModel):
     id: int
     amount: MoneyOut
@@ -53,6 +63,7 @@ class PaymentRow(BaseModel):
     property_name: str | None
     invoice_id: int | None
     invoice_number: str | None
+    suggested_match: SuggestedMatch | None = None
 
 
 StatementRowStatus = Literal["matched", "unmatched", "duplicate", "invalid"]

@@ -1,57 +1,38 @@
-import {
-  ActionIcon,
-  AppShell,
-  Avatar,
-  Box,
-  Burger,
-  Group,
-  Menu,
-  NavLink,
-  ScrollArea,
-  Select,
-  Text,
-  UnstyledButton,
-  useComputedColorScheme,
-  useMantineColorScheme,
-} from '@mantine/core'
+import { ActionIcon, AppShell, Box, Burger, Group, Menu, NavLink, ScrollArea, Text, UnstyledButton, VisuallyHidden } from '@mantine/core'
 import { useDisclosure } from '@mantine/hooks'
+import { spotlight } from '@mantine/spotlight'
 import {
   IconBuildingCommunity,
   IconBuildingSkyscraper,
-  IconChartBar,
-  IconDeviceMobileDollar,
   IconCash,
+  IconChartBar,
+  IconCheck,
+  IconChevronDown,
+  IconDeviceMobileDollar,
   IconFileImport,
   IconFileInvoice,
-  IconHome,
   IconGauge,
+  IconHome,
   IconLayoutDashboard,
   IconLogout,
-  IconMoon,
   IconReceipt2,
+  IconSearch,
   IconSettings,
-  IconSun,
   IconUsers,
   IconUsersGroup,
   type Icon,
 } from '@tabler/icons-react'
-import { useEffect, useState, type ReactNode } from 'react'
+import { useQuery } from '@tanstack/react-query'
+import { useEffect, type ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
+import { api } from '../api/client'
+import type { BillingRunSummary, CompanyMembership, MeOut, MpesaConfig } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { hasTenantRole, homePath } from '../auth/home'
-
-function Clock() {
-  const [now, setNow] = useState(() => new Date())
-  useEffect(() => {
-    const t = setInterval(() => setNow(new Date()), 30_000)
-    return () => clearInterval(t)
-  }, [])
-  return (
-    <Text size="sm" c="dimmed" visibleFrom="sm" style={{ fontVariantNumeric: 'tabular-nums' }}>
-      {now.toLocaleString('en-KE', { dateStyle: 'medium', timeStyle: 'short' })}
-    </Text>
-  )
-}
+import { DASHBOARD_MONTHS, dashboardQuery } from '../pages/dashboard/dashboard'
+import { QuickSearch } from './QuickSearch'
+import { quickSearchKeys } from './text'
+import { Clock, ColorSchemeButton, UserPill } from './TopBar'
 
 interface NavItem {
   to: string
@@ -89,16 +70,128 @@ function RailGroup({ label, children }: { label: string; children: ReactNode }) 
   )
 }
 
+function NavBadge({ tone, children, srText }: { tone: 'draft' | 'count'; children: ReactNode; srText: string }) {
+  return (
+    <>
+      <span className="tenms-nav-badge" data-tone={tone} aria-hidden>
+        {children}
+      </span>
+      <VisuallyHidden>{srText}</VisuallyHidden>
+    </>
+  )
+}
+
+function CompanySwitcher({ me, active }: { me: MeOut; active: CompanyMembership | undefined }) {
+  const { switchCompany } = useAuth()
+  const navigate = useNavigate()
+  if (me.companies.length <= 1) return null
+  return (
+    <Menu position="bottom-start" width="target" offset={6}>
+      <Menu.Target>
+        <UnstyledButton className="tenms-switcher" mt="sm" aria-label={`Company: ${active?.name ?? 'none'}. Switch company`}>
+          <Box miw={0}>
+            <Text className="tenms-switcher-label">Company</Text>
+            <Text className="tenms-switcher-name" truncate>
+              {active?.name ?? 'Choose a company'}
+            </Text>
+          </Box>
+          <IconChevronDown size={16} stroke={1.75} aria-hidden />
+        </UnstyledButton>
+      </Menu.Target>
+      <Menu.Dropdown>
+        {me.companies.map((c) => (
+          <Menu.Item
+            key={c.id}
+            rightSection={c.id === active?.id ? <IconCheck size={14} /> : null}
+            aria-current={c.id === active?.id ? 'true' : undefined}
+            onClick={() => c.id !== active?.id && void switchCompany(c.id).then((next) => navigate(homePath(next)))}
+          >
+            {c.name}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  )
+}
+
+/** Foot of the rail: whether the company's M-Pesa (Daraja) integration is set up. Admins only. */
+function MpesaStatus() {
+  const { data } = useQuery({ queryKey: ['mpesa'], queryFn: () => api<MpesaConfig>('/company/mpesa'), staleTime: 60_000 })
+  if (!data) return null
+  if (data.configured) {
+    return (
+      <Box className="tenms-rail-status">
+        <Group justify="space-between" gap="xs" wrap="nowrap">
+          <Group gap={6} wrap="nowrap">
+            <span className="tenms-status-dot" aria-hidden />
+            <Text span inherit fw={550}>
+              M-Pesa Paybill
+            </Text>
+          </Group>
+          <Text span inherit fw={600} c="#6ee7b7">
+            Connected
+          </Text>
+        </Group>
+        <Text size="xs" c="var(--tenms-rail-dim)" mt={4}>
+          {data.shortcode ? `Paybill ${data.shortcode}: payments post automatically` : 'Payments post automatically'}
+        </Text>
+      </Box>
+    )
+  }
+  return (
+    <Link to="/settings/mpesa" className="tenms-rail-status">
+      <Group justify="space-between" gap="xs" wrap="nowrap">
+        <Group gap={6} wrap="nowrap">
+          <span className="tenms-status-dot" data-off aria-hidden />
+          <Text span inherit fw={550}>
+            M-Pesa Paybill
+          </Text>
+        </Group>
+        <Text span inherit fw={600} c="var(--tenms-rail-dim)">
+          Not connected
+        </Text>
+      </Group>
+      <Text size="xs" c="var(--tenms-rail-dim)" mt={4}>
+        Set up Daraja so payments post automatically
+      </Text>
+    </Link>
+  )
+}
+
 export function BackOfficeShell() {
-  const { me, logout, switchCompany } = useAuth()
+  const { me, logout } = useAuth()
   const [opened, { toggle, close }] = useDisclosure()
   const { pathname } = useLocation()
   const navigate = useNavigate()
-  const { setColorScheme } = useMantineColorScheme()
-  const computed = useComputedColorScheme('light', { getInitialValueInEffect: true })
   useEffect(() => close(), [pathname, close])
+  const active = me?.companies.find((c) => c.id === me.active_company_id)
+  const staff = Boolean(active && active.role !== 'tenant')
+  const isAdmin = active?.role === 'company_admin'
+  // Nav badges: a draft run waiting to be issued, and payments waiting in Suspense.
+  const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs'), enabled: staff, staleTime: 60_000 })
+  const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff, staleTime: 60_000 })
   if (!me) return null
-  const active = me.companies.find((c) => c.id === me.active_company_id)
+
+  const hasDraft = Boolean(runs.data?.some((r) => r.status === 'draft'))
+  const unmatched = dashboard.data?.unmatched_payments.count ?? 0
+  const badges: Record<string, ReactNode> = {
+    '/billing': hasDraft ? (
+      <NavBadge tone="draft" srText=", a draft run is waiting">
+        Draft
+      </NavBadge>
+    ) : null,
+    '/payments':
+      unmatched > 0 ? (
+        <NavBadge tone="count" srText={`, ${unmatched} unmatched`}>
+          {unmatched}
+        </NavBadge>
+      ) : null,
+  }
+
+  const settings = active ? [...SETTINGS, ...(isAdmin ? ADMIN_SETTINGS : [])] : []
+  const destinations = [...(active ? OPERATIONS : []), ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
+  const name = me.user.full_name || me.user.email
+
   const link = ({ to, label, icon: I }: NavItem) => {
     const current = pathname === to || pathname.startsWith(`${to}/`)
     return (
@@ -108,7 +201,8 @@ export function BackOfficeShell() {
         to={to}
         label={label}
         className="tenms-navlink"
-        leftSection={<I size={18} stroke={1.75} aria-hidden />}
+        leftSection={<I size={17} stroke={1.75} aria-hidden />}
+        rightSection={badges[to]}
         active={current}
         aria-current={current ? 'page' : undefined}
       />
@@ -117,39 +211,35 @@ export function BackOfficeShell() {
   return (
     <AppShell
       layout="alt"
-      header={{ height: 52 }}
-      navbar={{ width: 248, breakpoint: 'sm', collapsed: { mobile: !opened } }}
-      padding={{ base: 'md', sm: 'lg' }}
+      header={{ height: 64 }}
+      navbar={{ width: 256, breakpoint: 'sm', collapsed: { mobile: !opened } }}
+      padding={{ base: 'sm', sm: 'md', lg: 'lg' }}
     >
+      <QuickSearch destinations={destinations} />
       <AppShell.Header className="tenms-topbar" withBorder={false}>
-        <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap">
-          <Group gap="sm" wrap="nowrap">
+        <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap" gap="sm">
+          <Group gap="sm" wrap="nowrap" miw={0}>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" aria-label="Toggle navigation" />
             <Text className="tenms-wordmark" hiddenFrom="sm" fz={20}>
               TenMS
             </Text>
-            <Clock />
+            <Group gap={10} wrap="nowrap" visibleFrom="sm">
+              <Clock />
+            </Group>
           </Group>
-          <Group gap="xs" wrap="nowrap">
-            <ActionIcon
-              variant="subtle"
-              color="gray"
-              size="lg"
-              aria-label="Toggle color scheme"
-              onClick={() => setColorScheme(computed === 'light' ? 'dark' : 'light')}
-            >
-              {computed === 'light' ? <IconMoon size={18} stroke={1.75} /> : <IconSun size={18} stroke={1.75} />}
+          <Group gap={10} wrap="nowrap">
+            <UnstyledButton className="tenms-search-btn" onClick={() => spotlight.open()} visibleFrom="md" aria-label="Quick search">
+              <IconSearch size={14} stroke={2} aria-hidden />
+              <span>Quick search…</span>
+              <kbd className="tenms-kbd">{quickSearchKeys()}</kbd>
+            </UnstyledButton>
+            <ActionIcon variant="default" size="lg" hiddenFrom="md" aria-label="Quick search" onClick={() => spotlight.open()}>
+              <IconSearch size={17} stroke={1.75} />
             </ActionIcon>
+            <ColorSchemeButton />
             <Menu position="bottom-end" width={240}>
               <Menu.Target>
-                <UnstyledButton aria-label="User menu" px={6} py={4} style={{ borderRadius: 4 }}>
-                  <Group gap={8} wrap="nowrap">
-                    <Avatar name={me.user.full_name || me.user.email} color="slate" variant="light" size={30} radius="xl" />
-                    <Text size="sm" fw={600} visibleFrom="md" maw={180} truncate>
-                      {me.user.full_name || me.user.email}
-                    </Text>
-                  </Group>
-                </UnstyledButton>
+                <UserPill name={name} aria-label="User menu" />
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{me.user.email}</Menu.Label>
@@ -167,53 +257,46 @@ export function BackOfficeShell() {
         </Group>
       </AppShell.Header>
       <AppShell.Navbar className="tenms-rail" withBorder={false}>
-        <AppShell.Section px="md" pt="md" pb="sm">
+        <AppShell.Section className="tenms-rail-brand" p="md">
           <Group justify="space-between" wrap="nowrap">
-            <Group renderRoot={(props) => <Link to="/" {...props} />} gap={10} wrap="nowrap" c="inherit" style={{ textDecoration: 'none' }}>
+            <Group renderRoot={(props) => <Link to="/" {...props} />} gap={10} wrap="nowrap" c="inherit" miw={0} style={{ textDecoration: 'none' }}>
               <span className="tenms-logomark" aria-hidden>
-                <IconBuildingCommunity size={18} stroke={2} />
+                <IconBuildingCommunity size={20} stroke={2} />
               </span>
-              <Text className="tenms-wordmark" span>
-                TenMS
-              </Text>
+              <Box miw={0}>
+                <Text className="tenms-wordmark" fz={18} c="#ffffff">
+                  TenMS
+                </Text>
+                {active && (
+                  <Text className="tenms-brand-company" truncate>
+                    {active.name}
+                  </Text>
+                )}
+              </Box>
             </Group>
             <Burger opened={opened} onClick={toggle} hiddenFrom="sm" size="sm" color="var(--tenms-rail-text)" aria-label="Close navigation" />
           </Group>
-          {me.companies.length > 1 ? (
-            <Select
-              mt="md"
-              size="sm"
-              aria-label="Company"
-              allowDeselect={false}
-              value={active ? String(active.id) : null}
-              data={me.companies.map((c) => ({ value: String(c.id), label: c.name }))}
-              onChange={(v) => v && void switchCompany(Number(v)).then((next) => navigate(homePath(next)))}
-            />
-          ) : (
-            active && (
-              <Text mt="sm" size="sm" c="var(--tenms-rail-dim)" truncate>
-                {active.name}
-              </Text>
-            )
-          )}
+          <CompanySwitcher me={me} active={active} />
         </AppShell.Section>
-        <AppShell.Section grow component={ScrollArea} px="xs" pb="md">
+        <AppShell.Section grow component={ScrollArea} px="sm" py="md">
           <nav aria-label="Main">
             {active && (
               <>
-                <Box pt={4}>{OPERATIONS.map(link)}</Box>
-                <RailGroup label="Settings">
-                  {SETTINGS.map(link)}
-                  {active.role === 'company_admin' && ADMIN_SETTINGS.map(link)}
-                </RailGroup>
+                <Box>{OPERATIONS.map(link)}</Box>
+                <RailGroup label="Settings">{settings.map(link)}</RailGroup>
               </>
             )}
             {me.user.is_platform_admin && <RailGroup label="Platform">{PLATFORM.map(link)}</RailGroup>}
           </nav>
         </AppShell.Section>
+        {isAdmin && (
+          <AppShell.Section>
+            <MpesaStatus />
+          </AppShell.Section>
+        )}
       </AppShell.Navbar>
       <AppShell.Main>
-        <Box maw={1200} mx="auto">
+        <Box maw={1280} mx="auto">
           <Box key={pathname} className="tenms-page">
             <Outlet key={me.active_company_id ?? 'none'} />
           </Box>

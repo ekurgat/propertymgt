@@ -23,6 +23,7 @@ from app.models import (
     Unit,
 )
 from app.payments import statements
+from app.payments.matching import attach_suggestions
 from app.payments.schemas import (
     AssignIn,
     PaymentIn,
@@ -67,7 +68,7 @@ def payment_rows(db: Session, *conds, limit: int | None = None) -> list[PaymentR
     stmt = _rows_stmt().where(*conds).order_by(Payment.paid_at.desc(), Payment.id.desc())
     if limit:
         stmt = stmt.limit(limit)
-    return [_row(*r) for r in db.execute(stmt)]
+    return attach_suggestions(db, [_row(*r) for r in db.execute(stmt)])
 
 
 def _payment_row(db: Session, payment_id: int) -> PaymentRow:

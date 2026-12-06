@@ -37,6 +37,12 @@ class MonthFigures(BaseModel):
     collected: MoneyOut
 
 
+class CollectedTrend(BaseModel):
+    this_month_to_date: MoneyOut
+    last_month_same_period: MoneyOut
+    change_pct: int | None
+
+
 class Dashboard(BaseModel):
     collected_this_month: MoneyOut
     billed_this_month: MoneyOut
@@ -45,7 +51,8 @@ class Dashboard(BaseModel):
     unmatched_payments: Unmatched
     next_billing_date: date
     recent_payments: list[PaymentRow]
-    collections_by_month: list[MonthFigures]  # last 6 months, oldest first
+    collections_by_month: list[MonthFigures]  # last 6 or 12 months, oldest first
+    collected_trend: CollectedTrend
 
 
 class ArrearsRow(BaseModel):
@@ -110,9 +117,11 @@ def _out(rows: list[BaseModel], fmt: Format, name: str, model: type[BaseModel]):
 
 
 @router.get("/dashboard", response_model=Dashboard)
-def dashboard(ctx: Ctx) -> Dashboard:
+def dashboard(ctx: Ctx, months: int = 6) -> Dashboard:
+    if months not in (6, 12):
+        raise DomainError(422, "invalid_months")
     company = ctx.db.get(Company, ctx.company_id)
-    data = service.dashboard(ctx.db, billing_day=company.billing_day)
+    data = service.dashboard(ctx.db, billing_day=company.billing_day, months_back=months)
     return Dashboard(**data, recent_payments=payment_rows(ctx.db, limit=5))
 
 

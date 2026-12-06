@@ -294,7 +294,7 @@ export function EnrolTenantPage() {
                 </Text>
                 {preview && (
                   <Box style={{ border: '1px solid var(--tenms-rule)', borderRadius: 'var(--mantine-radius-md)' }}>
-                    <DataTable caption="Move-in invoice estimate" minWidth={0} rows={preview.lines} rowKey={(l) => l.key} columns={previewColumns} layout="table" />
+                    <DataTable pageSize={0} caption="Move-in invoice estimate" minWidth={0} rows={preview.lines} rowKey={(l) => l.key} columns={previewColumns} layout="table" />
                     <Group justify="space-between" px="sm" py="xs" style={{ borderTop: '1px solid var(--tenms-rule-strong)' }}>
                       <Text className="tenms-condensed" fw={700}>
                         Estimated total

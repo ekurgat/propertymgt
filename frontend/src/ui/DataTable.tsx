@@ -1,5 +1,5 @@
-import { Box, Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
-import type { Key, ReactNode } from 'react'
+import { Box, Group, Pagination, Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
+import { useState, type Key, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { useIsPhone } from './useIsPhone'
 
@@ -33,6 +33,43 @@ export interface DataTableProps<T> {
   maxHeight?: number
   /** Force a layout. Default: stacked below the `sm` breakpoint, table from `sm` up. */
   layout?: 'auto' | 'table' | 'stacked'
+  /** A state tint for a row (e.g. orange for an unmatched payment); undefined leaves it plain. */
+  rowTint?: (row: T) => 'orange' | undefined
+  /** Rows per page; a pager appears below when there are more. 0 shows every row (invoice lines, previews). */
+  pageSize?: number
+}
+
+/** Default rows per page for every list. */
+export const PAGE_SIZE = 10
+
+/** Page slice plus the pager under a list. Clamps the page when filtering shrinks the rows. */
+function usePaged<T>(rows: T[], pageSize: number, caption?: string) {
+  const [page, setPage] = useState(1)
+  const pages = pageSize > 0 ? Math.max(1, Math.ceil(rows.length / pageSize)) : 1
+  const current = Math.min(page, pages)
+  const visible = pageSize > 0 ? rows.slice((current - 1) * pageSize, current * pageSize) : rows
+  const first = (current - 1) * pageSize + 1
+  const last = first + visible.length - 1
+  const pager =
+    pages > 1 ? (
+      <Group className="tenms-pager" justify="space-between" gap="xs" wrap="wrap">
+        <Text size="xs" c="dimmed">
+          Showing {first}–{last} of {rows.length}
+        </Text>
+        <Pagination
+          size="sm"
+          radius="md"
+          total={pages}
+          value={current}
+          onChange={setPage}
+          siblings={1}
+          boundaries={1}
+          getControlProps={(control) => ({ 'aria-label': `${control === 'previous' ? 'Previous' : 'Next'} page${caption ? ` of ${caption}` : ''}` })}
+          getItemProps={(n) => ({ 'aria-label': `Page ${n}` })}
+        />
+      </Group>
+    ) : null
+  return { visible, pager }
 }
 
 /**
@@ -41,8 +78,9 @@ export interface DataTableProps<T> {
  * row's run-in key, then label: value pairs, then the unlabelled action cells.
  * Put it in <SectionCard flush>. The first column should hold the row's identity (RowKey).
  */
-export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, maxHeight, layout = 'auto' }: DataTableProps<T>) {
+export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth = 640, maxHeight, layout = 'auto', rowTint, pageSize = PAGE_SIZE }: DataTableProps<T>) {
   const phone = useIsPhone()
+  const { visible: rows, pager } = usePaged(allRows, pageSize, caption)
   const stacked = layout === 'stacked' || (layout === 'auto' && phone)
 
   if (stacked) {
@@ -50,9 +88,10 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
     const pairs = rest.filter((c) => !c.hideLabel)
     const tail = rest.filter((c) => c.hideLabel)
     return (
+      <>
       <Box component="ul" className="tenms-stack" aria-label={caption}>
         {rows.map((row) => (
-          <li key={rowKey(row)} className="tenms-stack-row">
+          <li key={rowKey(row)} className="tenms-stack-row" data-tint={rowTint?.(row)}>
             {lead && <div className="tenms-stack-lead">{lead.render(row)}</div>}
             {pairs.length > 0 && (
               <dl className="tenms-stack-pairs">
@@ -74,11 +113,14 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
           </li>
         ))}
       </Box>
+      {pager}
+      </>
     )
   }
 
   const tableColumns = columns.filter((c) => !c.mobileOnly)
   return (
+    <>
     <Table.ScrollContainer minWidth={minWidth} maxHeight={maxHeight} type="native" className="tenms-scroll">
       <Table stickyHeader>
         {caption && (
@@ -104,7 +146,7 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
         </Table.Thead>
         <Table.Tbody>
           {rows.map((row) => (
-            <Table.Tr key={rowKey(row)}>
+            <Table.Tr key={rowKey(row)} data-tint={rowTint?.(row)}>
               {tableColumns.map((c) =>
                 c.numeric ? (
                   <NumTd key={c.key}>{c.render(row)}</NumTd>
@@ -119,6 +161,8 @@ export function DataTable<T>({ columns, rows, rowKey, caption, minWidth = 640, m
         </Table.Tbody>
       </Table>
     </Table.ScrollContainer>
+    {pager}
+    </>
   )
 }
 

@@ -2,31 +2,42 @@
 name: TenMS
 description: A calm slate-and-white back office for Kenyan landlords and agents who handle other people's money every day.
 colors:
-  slate: "#405267"
-  slate-deep: "#374759"
-  slate-mist: "#B9C4D2"
-  slate-pale: "#DCE2EA"
-  ink: "#15171A"
-  page-white: "#FFFFFF"
-  table-head: "#F7F8FA"
-  hairline: "#DADDE1"
-  field-border: "#C5C9CF"
-  dimmed-ink: "#575D65"
-  rail-text: "#F1F3F6"
+  slate: "#334155"
+  slate-deep: "#1E293B"
+  rail-active: "#475569"
+  slate-mist: "#CBD5E1"
+  slate-pale: "#E2E8F0"
+  ink: "#212529"
+  page-grey: "#F8F9FA"
+  card-white: "#FFFFFF"
+  subtle: "#F1F3F5"
+  hairline: "#E9ECEF"
+  field-border: "#CED4DA"
+  dimmed-ink: "#6C757D"
+  rail-text: "#F1F5F9"
+  chart-billed: "#B8C4D4"
+  chart-collected: "#3C4D61"
+  collected-teal: "#0F766E"
+  draft-amber: "#B45309"
+  action-orange: "#B54708"
+  unmatched-tint: "#FFF7ED"
+  link-blue: "#2563EB"
   arrears-red: "#A01F15"
   error-red: "#B42318"
   credit-green: "#196B44"
-  warning-brown: "#B54708"
-  night-ground: "#1C1E22"
-  night-panel: "#25282D"
-  night-rule: "#41454A"
-  night-rail: "#1A222B"
-  night-ink: "#D9DBD6"
-  night-dimmed: "#959A92"
-  night-primary: "#627589"
-  night-focus: "#93A3B7"
+  night-ground: "#1A1B1E"
+  night-panel: "#25262B"
+  night-subtle: "#2C2E33"
+  night-rule: "#373A40"
+  night-ink: "#C1C2C5"
+  night-dimmed: "#909296"
+  night-primary: "#64748B"
+  night-focus: "#94A3B8"
   night-arrears: "#F28B80"
   night-credit: "#74C197"
+  night-link: "#60A5FA"
+  night-chart-billed: "#55657A"
+  night-chart-collected: "#B8C4D4"
 typography:
   display:
     fontFamily: "'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
@@ -94,46 +105,53 @@ spacing:
 components:
   button-primary:
     backgroundColor: "{colors.slate}"
-    textColor: "{colors.page-white}"
+    textColor: "#FFFFFF"
     rounded: "{rounded.md}"
     height: "36px"
     padding: "0 18px"
   button-primary-hover:
     backgroundColor: "{colors.slate-deep}"
   button-default:
-    backgroundColor: "{colors.page-white}"
+    backgroundColor: "{colors.card-white}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
     height: "36px"
     padding: "0 18px"
   nav-link:
-    textColor: "{colors.slate-pale}"
+    textColor: "{colors.rail-text}"
     rounded: "{rounded.md}"
     typography: "{typography.nav}"
   nav-link-active:
-    backgroundColor: "rgb(255 255 255 / 0.16)"
-    textColor: "{colors.page-white}"
+    backgroundColor: "{colors.rail-active}"
+    textColor: "#FFFFFF"
   rail:
     backgroundColor: "{colors.slate}"
     textColor: "{colors.rail-text}"
-    width: "248px"
+    width: "256px"
+  top-bar:
+    backgroundColor: "rgb(255 255 255 / 0.95)"
+    height: "64px"
   section-card:
-    backgroundColor: "{colors.page-white}"
+    backgroundColor: "{colors.card-white}"
     rounded: "{rounded.lg}"
     padding: "16px"
   stat-card:
-    backgroundColor: "{colors.page-white}"
+    backgroundColor: "{colors.card-white}"
     rounded: "{rounded.lg}"
-    padding: "16px 18px"
+    padding: "20px"
   table-head:
-    backgroundColor: "{colors.table-head}"
+    backgroundColor: "{colors.subtle}"
     textColor: "{colors.dimmed-ink}"
     typography: "{typography.label}"
+  segmented:
+    backgroundColor: "{colors.subtle}"
+    rounded: "{rounded.md}"
+    padding: "4px"
   status-badge:
     rounded: "{rounded.xl}"
     typography: "{typography.label}"
   input:
-    backgroundColor: "{colors.page-white}"
+    backgroundColor: "{colors.card-white}"
     textColor: "{colors.ink}"
     rounded: "{rounded.md}"
 ---
@@ -144,47 +162,50 @@ components:
 
 **Creative North Star: "The Slate Ledger"**
 
-TenMS is a clean ledger kept in slate. A white page carries white cards held by a hairline and the faintest slate-tinted shadow. A solid slate sidebar runs down the left, and slate is also the one colour that means "press here" or "you are here". Type is near-black ink in a single Archivo family at normal width, with hierarchy from weight and size. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one filled slate button on screen.
+TenMS is a clean ledger kept in slate. A pale grey page (#F8F9FA) carries white cards held by a 1px #E9ECEF hairline and the faintest slate-tinted shadow. A solid slate (#334155) sidebar runs down the left, and slate is also the one colour that means "press here" or "you are here". Type is near-black ink in a single Archivo family at normal width, with hierarchy from weight and size. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one filled slate button on screen.
 
-Depth is soft and quiet. Cards lift by one pixel of shadow, menus and modals lift further, and nothing glows. Corners are gently rounded (8px controls, 12px cards) and badges are pills. Colour beyond slate and the greys is reserved for a record's state: red, green and orange only ever describe money or status.
+Depth is soft and quiet. Cards lift by one pixel of shadow, menus and modals lift further, and nothing glows. Corners are gently rounded (8px controls, 12px cards) and badges are pills. Colour beyond slate and the greys is semantic: teal for money collected and a rising trend, amber for drafts and suggestions, orange for unmatched payments and action needed, red for arrears, green for settled states, and blue only for the action link inside a card.
 
 **Key Characteristics:**
-- White page, white cards with a 1px hairline, 12px corners and a soft slate-tinted shadow; a solid slate sidebar with reversed type.
-- Slate is the single accent: the filled primary button, the active nav pill, selection controls and the focus ring.
+- Pale grey page, white cards with a 1px hairline, 12px corners and the faintest slate-tinted shadow; a solid slate sidebar with reversed type.
+- Slate is the primary: the filled primary button, the active nav item, selection controls and the focus ring.
 - One Archivo family at normal width; hierarchy from weight (550 to 800) and size, with tight negative tracking on headings and figures.
 - Money is tabular, right-aligned and formatted `KSh 19,000.00`. Credit balances print `KSh 500.00 CR`.
 - Pill badges, 8px controls, quiet grey table heads on a pale strip.
-- Red, green and brown-orange are state colours only.
+- Teal, amber, orange, red, green and blue are semantic only (see State).
 
 ## Colors
 
-The page is ink on white with one cool slate accent. State hues appear only when a record's state matters.
+The page is ink on pale grey with white cards and one slate primary. Semantic hues appear only where they carry meaning. Tokens live in `frontend/src/theme.ts` (Mantine tuples plus the `--tenms-*` CSS variables from `cssVariablesResolver`).
 
 ### Primary
-- **Slate** (slate, #405267): the filled primary button, the light-scheme sidebar, the auth aside and portal masthead, selection controls (Checkbox, Switch, Tabs, Stepper via `control`), the focus ring and the "collected" chart series. Text on it is white. Hover deepens to **Slate Deep** (#374759). In the dark scheme the filled shade is **Night Primary** (#627589, shade 4) and the focus ring is **Night Focus** (#93A3B7).
-- **Slate Pale** (#DCE2EA): inactive nav text, rail group labels and the single-company name on the sidebar (rail-dim), and the text-selection highlight (under slate-9 text).
-- **Slate Mist** (#B9C4D2): the "billed" chart series beside collected slate.
+- **Slate** (slate, #334155, `slate` shade 5): the filled primary button, the sidebar (both schemes), the auth aside, the phone tab bar, the brand tile on light surfaces, avatars, selection controls (Checkbox, Switch, Tabs, Stepper via `control`) and the focus ring. Text on it is white. Hover and pressed deepen to **Slate Deep** (#1E293B, shade 6). The active nav item is **Rail Active** (#475569) with a 1px 15%-white ring. In the dark scheme the filled shade is **Night Primary** (#64748B, shade 4) so controls stay visible on the dark panels, and the focus ring is **Night Focus** (#94A3B8).
+- **Slate Mist** (#CBD5E1): rail-dim text (group labels, inactive nav icons, the company name under the wordmark).
 
 ### Neutral
-- **Ink** (#15171A): body text, headings, anchors and RowKeys.
-- **Page White** (#FFFFFF): the page ground, the top bar (translucent), cards, inputs and default buttons.
-- **Table Head** (#F7F8FA): the strip behind table header cells.
-- **Hairline** (#DADDE1): card and section borders, section-head rules, row dividers, the top-bar bottom border. **Field Border** (#C5C9CF) outlines inputs, default buttons and neutral badges.
-- **Dimmed Ink** (#575D65): descriptions, hints, table-head text, stat labels and placeholders.
-- **Rail Text** (#F1F3F6): hover and active nav text, the wordmark and reversed type on the sidebar.
-- **Night set**: the dark scheme puts the ground on night-ground, cards on night-panel, rules on night-rule, the sidebar on night-rail (slate-9) and text on night-ink. Light variants of tinted colours become translucent tints of shade 5 (24% alpha, 30% for gray), never near-black fills.
+- **Ink** (#212529): body text, headings, anchors and RowKeys.
+- **Page Grey** (#F8F9FA, `--tenms-ground`): the page ground and the auth form column.
+- **Card White** (#FFFFFF, `--tenms-panel`): cards, StatCards, inputs, default buttons and the top bar (at 95%, blurred).
+- **Subtle** (#F1F3F5, `--tenms-subtle`): table-head strips, the segmented-control track, the time-zone pill and the portal nav track.
+- **Hairline** (#E9ECEF, `--tenms-rule`): card borders, section-head rules, row dividers, the stat footer rule and the top-bar bottom border. **Field Border** (#CED4DA) outlines inputs, default buttons and neutral badges.
+- **Dimmed Ink** (#6C757D): descriptions, hints, table-head text, stat labels and placeholders.
+- **Night set**: page #1A1B1E, cards #25262B, subtle #2C2E33, rules #373A40, text #C1C2C5, dimmed #909296 (Mantine's `dark` tuple). The sidebar stays slate. Light variants of tinted colours become translucent tints of shade 5 (24% alpha, 30% for gray).
 
-### State
-- **Arrears Red** (arrears-red, night-arrears): the debit money tone, arrears figures, and the reversed, invalid, suspended and failed statuses. **Error Red** (error-red) marks form errors and destructive confirms.
+### State and semantic accents
+- **Collected Teal** (#0F766E light, teal-3 dark, `--tenms-collected`): the collected total and a rising month-on-month chip. A falling chip is amber.
+- **Draft Amber** (#B45309 on an amber tint): the "Draft run" chip, the sidebar Billing "Draft" tag and the suggested-match chip.
+- **Action Orange** (orange-5 #B54708 filled; #FFF7ED row tint, `rgb(67 20 7 / 0.2)` at night): the unmatched status, "Action needed", "Assign" buttons, the unmatched-count nav badge (#C2410C), the left edge of a StatCard that needs action, and the tint on unmatched table rows.
+- **Arrears Red** (arrears-red, night-arrears): the debit money tone, arrears figures and their "View aging breakdown" link, and the reversed, invalid, suspended and failed statuses. **Error Red** (error-red) marks form errors and destructive confirms.
 - **Credit Green** (credit-green, night-credit): credit balances, plus the closed, matched, active, issued and recorded statuses.
-- **Warning Brown** (warning-brown): the unmatched and pending statuses and the meter-reading flags.
+- **Link Blue** (#2563EB light, #60A5FA dark, `--tenms-link`): the action link in a card footer (CardLink) and the occupancy chip and bar. Never body links, which stay ink and underlined.
+- **Chart**: billed #B8C4D4 and collected #3C4D61 in light; billed #55657A and collected #B8C4D4 in dark (`--tenms-chart-billed`, `--tenms-chart-collected`).
 
 ### Named Rules
 **The One Filled Button Rule.** Each screen has exactly one filled slate button. It is the next step of the cycle and sits last in the PageHeader actions. Everything else is `variant="default"`, subtle or a link.
 
 **The Control Colour Rule.** Checkboxes, switches, tabs and steppers use the virtual colour `control`, which resolves to slate in both schemes, so selection always speaks in the primary colour.
 
-**The State-Only Rule.** Red, green and orange describe a record's state or a money tone. They never decorate.
+**The Semantic-Only Rule.** Teal, amber, orange, red, green and blue each carry one meaning (above). They never decorate.
 
 ## Typography
 
@@ -198,38 +219,39 @@ The page is ink on white with one cool slate accent. State hues appear only when
 - **Wordmark** (800, 1.375rem, -0.035em): "TenMS" in the sidebar. 20px in the mobile header, 16px dimmed in the portal footer.
 - **Headline** (650, 1.625rem, 1.25, -0.02em): the PageHeader title, an h1 at h2 size. Headings use `text-wrap: balance`.
 - **Title** (650, 1.0625rem, 1.3, -0.02em): the SectionCard heading (h2 at h4 size). Modal titles use the same voice (650, 1.0625rem, -0.015em).
-- **Figure** (700, 1.75rem, 1.15, -0.02em, tabular): the StatCard value; 1.5rem below 36em, where StatCards stack one per row.
+- **Figure** (700, 1.625rem, 1.15, -0.02em, tabular): the StatCard value; 1.5rem below 36em, where StatCards stack one per row.
 - **Body** (400, 0.9375rem, 1.5): forms and running text. Table cells and descriptions use body-sm (0.8125rem). Descriptions cap at 70ch.
-- **Label** (600, 0.75rem): table heads (dimmed), badges (no tracking) and rail group labels. Stat labels use 550 at 0.8125rem dimmed. Nav items use 550 at 0.9375rem, 650 when active. Buttons, tabs and RowKeys use 600.
+- **Label** (600, 0.75rem): table heads (dimmed), badges (no tracking) and rail group labels. Stat labels use 600 at 0.8125rem dimmed. Nav items use 550 at 0.875rem, 650 when active. Buttons, tabs and RowKeys use 600.
 
 ### Named Rules
 **The Weight-and-Size Rule.** Hierarchy comes from the weight and size of one Archivo family at normal width. Never condense type, never add a second display face, and never use a coloured box or icon tile to make something important.
 
 **The Tabular Rule.** Every figure (money, counts, readings, dates in the top bar) uses tabular numerals. Money renders only through `Money`/`formatKsh` from 2-decimal strings, never floats.
 
-**The No-Caps Rule.** Badges, labels and table heads are sentence case (`tt="none"`). There are no uppercase tracked kickers or eyebrows.
+**The No-Caps Rule.** Badges, labels, group labels ("Settings") and table heads are sentence case (`tt="none"`). There are no uppercase tracked kickers or eyebrows.
 
 ## Layout
 
-- **Shell:** Mantine AppShell, `layout="alt"`. The slate sidebar is 248px wide and runs the full height. The top bar is 52px, translucent white (85% ground with `saturate(1.4) blur(10px)`) with a hairline bottom border; it holds the date and time (from `sm` up), the scheme toggle and the user menu. Main padding is 16px at the base and 24px from `sm`. The content column is capped at 1200px and centred.
-- **Sidebar order:** wordmark, company switcher (a Select on a 6%-white field when the user belongs to more than one company, otherwise the name in rail-dim), then Dashboard, Properties, Tenants, Meter readings, Billing, Invoices, Payments, Reports. The **Settings** group holds Company and Staff, plus Import for company admins. The **Platform** group holds Companies and shows to platform admins only. Group labels are small 600 rail-dim text with 20px above.
-- **Tenant portal shell** (`PortalShell`, `/portal/*`): no sidebar. A 56px slate masthead (the sidebar turned sideways, rail tokens, white focus ring) holds the company name (700, 1.0625rem) or its logo on a white 6px plate, the nav (Overview, Invoices, Payments, Water) from `sm` up with the current item as a 16%-white pill, the scheme toggle and the account menu. Below `sm` the nav moves to a 64px slate tab bar at the foot of the screen: four equal tabs, icon over a 650 label, at least 48px tall, the current one a 16%-white pill. The footer is the TenMS wordmark in dimmed ink over a hairline. Pressable icons carry `tenms-tap` (44px minimum on phones). Values a tenant types into M-Pesa (PayBill, account number) sit beside a copy button.
+- **Shell:** Mantine AppShell, `layout="alt"`. The slate sidebar is 256px wide and runs the full height. The top bar is 64px, translucent (95% white in light, 95% ground in dark, `saturate(1.4) blur(10px)`) with a hairline bottom border. Left: the burger and wordmark on phones; from `sm` up the Nairobi date and time (tabular) and a "Nairobi · EAT" pill on the subtle surface. Right: the quick-search button ("Quick search…" with a `⌘K`/`Ctrl K` key hint; an icon button below `md`), the bordered (`variant="default"`) scheme toggle, and the user pill (slate initials avatar plus name, bordered, fully rounded) that opens the account menu. Main padding is 16px at the base and 24px from `sm`. The content column is capped at 1280px and centred.
+- **Sidebar:** a brand block (36px white rounded tile with the slate building glyph, "TenMS" at 800 and the active company's name in rail-dim below it) over a 10%-white rule; when the user belongs to more than one company a switcher button (10%-white field, "Company" label over the company name, chevron) opens a menu of companies. Then Dashboard, Properties, Tenants, Meter readings, Billing, Invoices, Payments, Reports. Billing carries an amber "Draft" tag while a draft run exists (`GET /api/billing-runs`); Payments carries the orange unmatched count (from the 6-month dashboard query). The **Settings** group (sentence case, over a 10%-white rule) holds Company and Staff, plus M-Pesa and Import for company admins. The **Platform** group holds Companies for platform admins. For company admins, the rail foot shows the M-Pesa status card (20%-black field): a green dot and "Connected" with the paybill when the Daraja integration is configured (`GET /api/company/mpesa`), otherwise a muted "Not connected" card linking to `/settings/mpesa`.
+- **Quick search:** `@mantine/spotlight`, opened by ⌘K / Ctrl+K or the top-bar button (`layout/QuickSearch.tsx`). It lists every nav destination the user may open ("Go to") and, from two characters, live "Records" from `GET /api/search?q=` (debounced 200ms): tenants, invoices, payments and properties, each with an icon, its title and "Kind · subtitle".
+- **Tenant portal shell** (`PortalShell`, `/portal/*`): no sidebar. The same 64px translucent top bar: the company (filled slate brand tile and name at 700, or its logo on a white 6px plate) and, from `sm` up, the nav (Overview, Invoices, Payments, Water) as pill segments on the subtle track with the current one raised on white; then the bordered scheme toggle and the user pill opening the account menu. Below `sm` the nav moves to a 64px slate tab bar at the foot of the screen: four equal tabs, icon over a 650 label, at least 48px tall, the current one on rail-active with a 15%-white ring. The footer is the TenMS wordmark in dimmed ink over a hairline. Pressable icons carry `tenms-tap` (44px minimum on phones). Values a tenant types into M-Pesa (PayBill, account number) sit beside a copy button.
 - **Page anatomy:** a `PageHeader` (24px bottom margin), then one or more `SectionCard`s stacked at 24px (`Stack gap="lg"`). Nothing else sits on the ground except StatCard grids.
 - **Spacing rhythm:** 8 / 12 / 16 / 24 / 32px (xs to xl). Card padding is 16px and section heads are 12px × 16px.
-- **Stat grids:** `SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg"`. Cells reflow whole and never shrink a figure.
+- **Stat grids:** `SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="lg"`; the dashboard's six KPIs use `{{ base: 1, sm: 2, lg: 3 }}`. Cells reflow whole and never shrink a figure.
 - **Forms:** `SimpleGrid cols={{ base: 1, sm: 2 }}` (or 3) inside a SectionCard; settings forms cap at 760px.
 - **Below 48em (`sm`):** the sidebar collapses behind a burger and the header shows the wordmark at 20px. DataTables switch to stacked rows: one block per row, the first column as its lead, then label: value pairs, then the row actions, so nothing scrolls sideways at 360px. From `sm` up a table narrower than its `minWidth` (default 640) scrolls sideways inside the card, with edge shadows only where content is hidden. Steppers drop their step labels and show "Step 2 of 4: …" instead. Auth pages stack the slate aside (compact) above the form.
 
 ## Elevation & Depth
 
-The system is softly lifted. In-page surfaces (cards, StatCards, Paper, notifications) sit one step up: a 1px hairline plus the `xs` shadow. Floating surfaces lift further: menus and popovers at `md`, modals at `xl` over a 35% overlay with a 3px blur. Every shadow is tinted with deep slate (`rgb(36 47 59)`), never pure black.
+The system is softly lifted. In-page surfaces (cards, StatCards, Paper, notifications) sit one step up: a 1px hairline plus the `xs` shadow. Floating surfaces lift further: menus and popovers at `md`, modals at `xl` over a 35% overlay with a 3px blur. Every shadow is tinted with deep slate (`rgb(15 23 42)`), never pure black.
 
 ### Shadow Vocabulary
-- **xs** (`0 1px 2px rgb(36 47 59 / 0.05)`): SectionCards, StatCards and Paper at rest.
-- **sm** (`0 1px 2px rgb(36 47 59 / 0.04), 0 2px 6px rgb(36 47 59 / 0.05)`): available for small raised elements; rarely used.
-- **md** (`0 4px 14px rgb(36 47 59 / 0.08), 0 1px 3px rgb(36 47 59 / 0.05)`): menus and popovers.
-- **lg** (`0 12px 32px rgb(36 47 59 / 0.12), 0 2px 6px rgb(36 47 59 / 0.05)`): large floating panels.
-- **xl** (`0 20px 48px rgb(36 47 59 / 0.16), 0 4px 10px rgb(36 47 59 / 0.06)`): modals.
+- **xs** (`0 1px 2px rgb(15 23 42 / 0.04)`): SectionCards, StatCards and Paper at rest: the faintest shadow.
+- **sm** (`0 1px 2px rgb(15 23 42 / 0.04), 0 2px 6px rgb(15 23 42 / 0.05)`): available for small raised elements; rarely used.
+- **md** (`0 4px 14px rgb(15 23 42 / 0.08), 0 1px 3px rgb(15 23 42 / 0.05)`): menus and popovers.
+- **lg** (`0 12px 32px rgb(15 23 42 / 0.12), 0 2px 6px rgb(15 23 42 / 0.05)`): large floating panels.
+- **xl** (`0 20px 48px rgb(15 23 42 / 0.16), 0 4px 10px rgb(15 23 42 / 0.06)`): modals.
 - **Scroll edge** (a 10px radial gradient at 18%): the hidden-content cue on sideways-scrolling tables (`sm` and up).
 
 ### Named Rules
@@ -253,8 +275,11 @@ Every back-office screen is assembled from the primitives in `frontend/src/ui` (
 ### Inputs / Fields
 Standard Mantine inputs on white with a field-border outline and 8px corners. Focus shows the global 2px slate ring, plus a 3px halo of the primary colour at 18% around the field. Errors use error-red. Selection controls use colour `control` (slate).
 
+### Segmented controls
+Pill segments: a subtle-surface track with 4px padding and 8px corners; the chosen segment is raised on white (dark-4 at night) with a hairline shadow; labels are 600, dimmed until active. Counts sit in a small pill after the label (`tenms-seg-count`, orange when it counts unmatched payments). Visually short labels ("6M") carry a visually hidden long form ("6 months").
+
 ### Navigation
-Sidebar NavLinks have 8px corners and rail-dim (slate-pale) text at 550, with 2px between items. Hover lays 8% white under the item and lifts the text to rail-text. The active item is a 16%-white pill with a 1px inset 8%-white edge, white text at 650 and `aria-current="page"`. Icons are Tabler at 18px, stroke 1.75. The sidebar is slate in light and slate-9 (night-rail) in dark, where it gains a night-rule right border. The wordmark sits beside a 30px logo mark: a white tile with 8px corners carrying the Tabler building-community glyph in slate-6. In the top bar, the account menu shows the user's initials in a light slate Avatar.
+Sidebar NavLinks have 8px corners, rail-text labels at 550 (0.875rem) with rail-dim icons, and 4px between items. Hover lays 10% white under the item and turns it white. The active item is rail-active (#475569) with a 1px 15%-white ring, white text at 650 and `aria-current="page"`. Icons are Tabler at 17px, stroke 1.75. Badges sit at the right of the item: the amber "Draft" tag (amber tint, pale amber text, amber hairline) and the orange count (#C2410C, white); each is `aria-hidden` with a visually hidden phrase (", a draft run is waiting", ", 3 unmatched") so the link reads in words. The sidebar is slate in both schemes (a night-rule right border in dark).
 
 ### Motion
 There is one authored moment: on every route change the page content (`.tenms-page`) fades up from 6px below over 260ms on an expo ease-out. Menus and popovers pop in over 150ms. Transitions elsewhere are 150ms colour changes only, and `prefers-reduced-motion` turns them all off.
@@ -278,13 +303,21 @@ The white card: 1px hairline, 12px corners, `xs` shadow, content clipped. Its ti
 ```
 
 ### StatCard
-A headline figure on its own white card (hairline, 12px corners, `xs` shadow, 16px × 18px padding, full cell height). It holds a dimmed 550 label, a 1.75rem tabular figure (1.5rem on phones) and a dimmed hint. `tone` colours the figure only when the state matters.
+A headline figure on its own white card (hairline, 12px corners, `xs` shadow, 20px padding, full cell height, footer pinned to the bottom). Top row: a dimmed 600 label and, at the right, an optional status chip (a light Badge). Then the 1.625rem tabular figure (1.5rem on phones) with an optional `aside` on its baseline, and an optional thin progress bar. A hairline footer holds the hint (dimmed, xs) and, at the right, an optional action: a `CardLink`, or a compact filled button when the card needs action now. `tone` colours the figure only when the state matters; `accent="orange"` adds a 4px orange left edge (unmatched payments waiting).
 ```ts
-{ label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: 'default' | 'debit' | 'credit' }
+{ label: ReactNode; value: ReactNode; hint?: ReactNode; tone?: 'default' | 'debit' | 'credit'; badge?: ReactNode; aside?: ReactNode
+  progress?: { value: number; color?: MantineColor; label: string }; action?: ReactNode; accent?: 'orange' }
 ```
 ```tsx
-<StatCard label="Arrears" value={<Money value="322200.00" />} tone="debit" hint="14 tenants" />
+<StatCard label="Arrears" value={<Money value="322200.00" />} tone="debit" badge={<Badge color="red">Active tenants</Badge>}
+  hint="Owed by active tenants, by age" action={<CardLink to="/reports?tab=arrears" tone="debit">View aging breakdown</CardLink>} />
 ```
+
+### CardLink
+The action link inside a card footer: 600 xs text in link blue (or arrears red with `tone="debit"`), a trailing arrow, underline on hover. `{ to: string; children: ReactNode; tone?: 'link' | 'debit' }`.
+
+### SuggestedMatch
+The API's best guess for an unmatched payment's owner (`suggested_match` on payment rows): an amber chip with a sparkle icon reading "Suggested: A1004 · Grace Wanjiku (typo O→0)". It sits under the suspense text in the dashboard's recent payments and under "Account typed" in the Payments Suspense tab. `{ match: SuggestedMatch }`.
 
 ### Money
 A KSh figure on the tabular grid. `value` is the API's 2-decimal string and never a float. With `kind="amount"` (the default), negatives print `-KSh 500.00` in the debit tone. With `kind="balance"`, a positive value is owed (ink) and a negative value is credit, printed `KSh 500.00 CR` in the credit tone. `kind="arrears"` is a balance whose owed amounts also print in the debit tone: use it in lists where arrears must stand out (the tenants list). It is inline by default and accepts any Mantine `TextProps`. Formatting goes through `formatKsh(value: string)` from `frontend/src/format.ts`; `toMoneyString(input)` normalises user input.
@@ -345,13 +378,13 @@ A centred empty list or empty filter result that teaches the next step. It shows
 
 ### DataTable, RowKey, Dash, TableSkeleton
 The standard list. Pages describe columns once; DataTable renders them two ways.
-- **Table (`sm` and up):** sticky header, small 600 dimmed head text on the #F7F8FA strip over a hairline, 10px row padding, hairline rows, a hover tint (gray-0, dark-5 at night), tabular figures. Numeric columns are right-aligned (NumTh/NumTd, used internally). Below `minWidth` it scrolls sideways with edge shadows.
+- **Table (`sm` and up):** sticky header, small 600 dimmed head text on the subtle strip (#F1F3F5, #2C2E33 at night) over a hairline, roomy rows (14px block padding, 20px at the outer edges), hairline rows, a hover tint (#F8F9FA, 3% white at night), tabular figures. `rowTint` gives a row a state tint: `'orange'` (#FFF7ED, `rgb(67 20 7 / 0.2)` at night) for unmatched payments, in both layouts. Numeric columns are right-aligned (NumTh/NumTd, used internally). Below `minWidth` it scrolls sideways with edge shadows.
 - **Stacked rows (below `sm`):** a `<ul>` of row blocks split by hairlines. The first column leads, unlabelled (put the RowKey there). Every other column is a `dt`/`dd` pair: the label in 600 dimmed ink on the left, the value right-aligned on the right. Columns with `hideOnMobile` are left out; columns with `mobileOnly` appear only here (a statement shows one signed Amount on phones in place of its Charges and Credits columns). Columns with `hideLabel` (row actions) sit unlabelled, right-aligned, at the foot of the block.
 
 Place it in `<SectionCard flush>`. Order columns by importance: identity first, then the figure that matters (balance, amount), then context, then actions.
 ```ts
 DataColumn<T>: { key: string; label: string; render: (row: T) => ReactNode; numeric?: boolean; hideOnMobile?: boolean; mobileOnly?: boolean; hideLabel?: boolean; width?: number | string }
-DataTable<T>: { columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => Key; caption?: string; minWidth?: number /* 640 */; maxHeight?: number; layout?: 'auto' | 'table' | 'stacked' /* auto */ }
+DataTable<T>: { columns: DataColumn<T>[]; rows: T[]; rowKey: (row: T) => Key; caption?: string; minWidth?: number /* 640 */; maxHeight?: number; layout?: 'auto' | 'table' | 'stacked' /* auto */; rowTint?: (row: T) => 'orange' | undefined }
 RowKey: { children: ReactNode; to?: string }   // 600 ink; with `to` a Link whose 1px underline grows on hover
 Dash: {}                                       // dimmed em dash for an empty cell
 TableSkeleton: { rows?: number /* 4 */; cols?: number /* 4 */ }
@@ -372,6 +405,9 @@ const columns: DataColumn<InvoiceRow>[] = [
   )}
 </SectionCard>
 ```
+
+### Dashboard
+PageHeader actions: "Review <Mon YYYY> draft" (default, amber receipt icon, to the draft run) when a draft run exists, then "Record payment" (the one filled button, to `/payments?record=1`, which opens the Payments page's record dialog). Six KPI StatCards: Collected (teal/amber month-on-month chip from `collected_trend.change_pct`, hidden when null), Billed ("Draft run"/"Issued" chip; Review & issue or View billing), Arrears (red figure, "Active tenants" chip, View aging breakdown to `/reports?tab=arrears`), Occupancy ("n% let" chip, blue bar, vacant count, Manage units), Unmatched payments (orange "Action needed" chip, accent edge and "Assign now" button to `/payments?tab=suspense`, or a teal "All matched" chip), Next billing date ("In n days" chip, Open Billing). The Collections card puts the methodology in an info tooltip (also a visually hidden description), totals billed, collected (teal) and the collection ratio in integer cents, and switches 6M/12M (`GET /api/dashboard?months=`, months in the query key). Its BarChart uses the chart tokens, a custom legend and a tooltip with billed, collected and the net difference; a visually hidden table carries the figures. Recent payments filters All/Unmatched/Matched (with counts) and by reference, tenant, invoice or typed account on the client; unmatched rows are tinted, with an orange "Assign" button and the SuggestedMatch chip.
 
 ### Overlays
 Modals: 12px corners, `xl` shadow, 35% overlay with a 3px blur, 650 title. Menus and popovers: 8px corners, `md` shadow, a 150ms pop transition. Tooltips: dark, 8px corners, with an arrow, after 300ms. Notifications: 12px corners with a border.
@@ -400,9 +436,9 @@ A two-column grid: a slate aside (minmax 320px, 5fr) holding the wordmark, the d
 ### Don't:
 - **Don't** nest a SectionCard inside another SectionCard.
 - **Don't** use spinners or Loader for list and table loading.
-- **Don't** add a second accent colour; marigold and other brand hues are not part of the UI.
+- **Don't** add accent colours beyond the semantic set; marigold and other brand hues are not part of the UI.
 - **Don't** raise in-page cards above the `xs` shadow, use black shadows, or animate a lift on hover.
-- **Don't** fill cards with tinted backgrounds or put icon tiles beside figures.
+- **Don't** fill cards with tinted backgrounds (unmatched rows excepted) or put icon tiles beside figures.
 - **Don't** condense type (`font-stretch`) or add uppercase tracked kickers or eyebrows above titles.
 - **Don't** format money by hand or through floats. Use `Money` or `formatKsh` only.
 - **Don't** invent badge colours outside the StatusBadge map.

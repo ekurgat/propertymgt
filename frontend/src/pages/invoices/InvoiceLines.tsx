@@ -164,7 +164,7 @@ export function InvoiceLines({ invoiceId, lines, editable, caption = 'Invoice li
   return (
     <>
       {lines.length > 0 ? (
-        <DataTable caption={caption} minWidth={560} rows={lines} rowKey={(l) => l.id} columns={columns} />
+        <DataTable pageSize={0} caption={caption} minWidth={560} rows={lines} rowKey={(l) => l.id} columns={columns} />
       ) : (
         <Text size="sm" c="dimmed" px="md" py="sm">
           No lines on this invoice.

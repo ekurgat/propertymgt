@@ -295,6 +295,20 @@ export interface PaymentRow {
   property_name: string | null
   invoice_id: number | null
   invoice_number: string | null
+  /** Unmatched payments only: the tenancy the account typed most likely meant. Null when there is no good guess. */
+  suggested_match?: SuggestedMatch | null
+}
+
+/** A likely owner for an unmatched payment (e.g. a typo in the account number). */
+export interface SuggestedMatch {
+  tenant_id: number
+  tenant_name: string
+  account_number: string
+  unit_label: string
+  invoice_id: number | null
+  invoice_number: string | null
+  /** Why it was suggested, in words: "typo O→0". */
+  reason: string
 }
 
 export interface PaymentIn {
@@ -441,8 +455,31 @@ export interface Dashboard {
   unmatched_payments: { count: number; amount: string }
   next_billing_date: string
   recent_payments: PaymentRow[]
-  /** Last 6 months, oldest first. */
+  /** Last 6 (or ?months=12) months, oldest first. */
   collections_by_month: MonthFigures[]
+  /** Collected so far this month against the same days of last month. */
+  collected_trend?: CollectedTrend
+}
+
+export interface CollectedTrend {
+  this_month_to_date: string
+  last_month_same_period: string
+  /** Whole-percent change; null when last month had nothing to compare. */
+  change_pct: number | null
+}
+
+/** GET /api/search?q= (q shorter than 2 characters returns no results). */
+export interface SearchResult {
+  kind: 'tenant' | 'invoice' | 'payment' | 'property'
+  id: number
+  title: string
+  subtitle: string
+  /** Front-end path, e.g. /tenants/7. */
+  url: string
+}
+
+export interface SearchResponse {
+  results: SearchResult[]
 }
 
 export interface ArrearsRow {

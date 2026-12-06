@@ -147,7 +147,7 @@ export function TenantDetailPage() {
       )}
       {tenant && (
         <Tabs value={tenancy ? tab : 'details'} onChange={setTab} keepMounted={false}>
-          <Tabs.List mb="lg" style={{ flexWrap: 'wrap' }}>
+          <Tabs.List mb="sm" style={{ flexWrap: 'wrap' }}>
             <Tabs.Tab value="details">
               Details
             </Tabs.Tab>

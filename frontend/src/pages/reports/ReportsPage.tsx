@@ -186,7 +186,7 @@ export function ReportsPage() {
         description="Arrears, collections and occupancy across the company. Each report downloads as CSV with the same columns."
       />
       <Tabs value={tab} onChange={(v) => setParams({ tab: v ?? 'arrears' }, { replace: true })} keepMounted={false}>
-        <Tabs.List mb="lg">
+        <Tabs.List mb="sm">
           <Tabs.Tab value="arrears">Arrears</Tabs.Tab>
           <Tabs.Tab value="collections">Collections</Tabs.Tab>
           <Tabs.Tab value="occupancy">Occupancy</Tabs.Tab>

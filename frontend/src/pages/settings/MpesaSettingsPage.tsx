@@ -232,14 +232,14 @@ export function MpesaSettingsPage() {
     return (
       <>
         {header}
-        <Skeleton height={320} radius="md" maw={760} />
+        <Skeleton height={320} radius="md" />
       </>
     )
   const saved = 'Saved. Leave blank to keep it'
   return (
     <>
       {header}
-      <Stack maw={760} gap="lg">
+      <Stack gap="lg">
         <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
           <SectionCard title="Daraja app" description="From your app on developer.safaricom.co.ke. The key and secret are stored encrypted and never shown again.">
             <Stack gap="md">

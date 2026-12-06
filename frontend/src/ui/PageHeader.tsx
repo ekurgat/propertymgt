@@ -17,20 +17,20 @@ export interface PageHeaderProps {
 /** Top of every back-office page: optional back link, title, description, actions. */
 export function PageHeader({ title, description, actions, back }: PageHeaderProps) {
   return (
-    <Box component="header" mb="lg">
+    <Box component="header" mb="md">
       {back && (
         <Anchor component={Link} to={back.to} size="sm" underline="hover" c="dimmed" mb={6} display="inline-flex" style={{ alignItems: 'center', gap: 4 }}>
           <IconArrowLeft size={14} stroke={1.75} aria-hidden />
           {back.label}
         </Anchor>
       )}
-      <Group justify="space-between" align="flex-end" gap="md" wrap="wrap">
+      <Group justify="space-between" align="center" gap="sm" wrap="wrap">
         <Box miw={0} style={{ flex: '1 1 260px' }}>
-          <Title order={1} fz="h2">
+          <Title order={1} fz="h3">
             {title}
           </Title>
           {description && (
-            <Text c="dimmed" size="sm" mt={4} maw="70ch">
+            <Text c="dimmed" size="sm" mt={2} maw="110ch">
               {description}
             </Text>
           )}

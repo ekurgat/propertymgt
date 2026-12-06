@@ -21,6 +21,7 @@ from app.portal.router import router as portal_router
 from app.properties.router import router as properties_router
 from app.readings.router import router as readings_router
 from app.reports.router import router as reports_router
+from app.search.router import router as search_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
@@ -88,6 +89,7 @@ app.include_router(readings_router)
 app.include_router(billing_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
+app.include_router(search_router)
 app.include_router(portal_router)
 app.include_router(imports_router)
 app.include_router(mpesa_router)

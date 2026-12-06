@@ -1,4 +1,5 @@
 import { screen, within } from '@testing-library/react'
+import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { renderPage } from '../test/render'
 import { DataTable, Money, RowKey, type DataColumn } from '.'
@@ -57,5 +58,28 @@ describe('DataTable', () => {
     expect(defs).toEqual(['Steve Otieno', 'KSh 19,000.00', 'shown on phones'])
     expect(within(item).queryByText('Bedsitter')).not.toBeInTheDocument()
     expect(within(item).getByRole('button', { name: 'Edit' })).toBeInTheDocument()
+  })
+})
+
+describe('DataTable pagination', () => {
+  const many: Row[] = Array.from({ length: 23 }, (_, i) => ({ id: i + 1, unit: `U${i + 1}`, tenant: `Tenant ${i + 1}`, rent: '100.00', type: 'Bedsitter' }))
+
+  it('shows ten rows a page and pages through the rest', async () => {
+    setViewport(false)
+    const user = userEvent.setup()
+    renderPage(<DataTable caption="Units" rows={many} rowKey={(r) => r.id} columns={columns} />)
+    expect(screen.getByText('Tenant 10')).toBeInTheDocument()
+    expect(screen.queryByText('Tenant 11')).not.toBeInTheDocument()
+    expect(screen.getByText('Showing 1–10 of 23')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Page 3' }))
+    expect(screen.getByText('Tenant 23')).toBeInTheDocument()
+    expect(screen.getByText('Showing 21–23 of 23')).toBeInTheDocument()
+  })
+
+  it('shows every row and no pager when pageSize is 0', () => {
+    setViewport(false)
+    renderPage(<DataTable caption="Lines" pageSize={0} rows={many} rowKey={(r) => r.id} columns={columns} />)
+    expect(screen.getByText('Tenant 23')).toBeInTheDocument()
+    expect(screen.queryByText(/Showing/)).not.toBeInTheDocument()
   })
 })

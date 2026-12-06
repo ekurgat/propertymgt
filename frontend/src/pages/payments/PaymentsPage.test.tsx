@@ -184,4 +184,25 @@ describe('PaymentsPage', () => {
     expect(await screen.findByRole('heading', { name: 'Statement imported' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Assign suspense payments' })).toHaveAttribute('href', '/payments?tab=suspense')
   })
+
+  it('opens the record dialog when arriving with ?record=1 (the dashboard link)', async () => {
+    renderPayments('/payments?record=1')
+    expect(await screen.findByRole('dialog', { name: 'Record payment' })).toBeInTheDocument()
+  })
+
+  it('shows the suggested owner of a suspense payment', async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/payments?status=unmatched')
+        return [
+          {
+            ...unmatched,
+            suggested_match: { tenant_id: 7, tenant_name: 'Mary Wanjiru', account_number: 'A1001', unit_label: 'B2', invoice_id: 90, invoice_number: 'INV1042KE', reason: 'one digit off' },
+          },
+        ]
+      throw new Error(`unexpected ${path}`)
+    })
+    renderPayments('/payments?tab=suspense')
+    const table = await screen.findByRole('table', { name: 'Suspense payments' })
+    expect(within(table).getByText('Suggested: A1001 · Mary Wanjiru (one digit off)')).toBeInTheDocument()
+  })
 })

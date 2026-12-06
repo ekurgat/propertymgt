@@ -183,7 +183,7 @@ export function BillingRunPage() {
           </SimpleGrid>
           <SectionCard flush title="By property">
             {run.properties.length ? (
-              <DataTable caption="Totals by property" minWidth={420} rows={run.properties} rowKey={(p) => p.property_id} columns={propertyColumns} />
+              <DataTable pageSize={0} caption="Totals by property" minWidth={420} rows={run.properties} rowKey={(p) => p.property_id} columns={propertyColumns} />
             ) : (
               <EmptyState title="No invoices in this run" description="No active tenancy needed billing for this month." />
             )}

@@ -119,7 +119,7 @@ export function CompanySettingsPage() {
     return (
       <>
         {header}
-        <Alert color="red" variant="light" maw={760}>
+        <Alert color="red" variant="light">
           Could not load the company settings. Refresh the page to try again.
         </Alert>
       </>
@@ -128,14 +128,14 @@ export function CompanySettingsPage() {
     return (
       <>
         {header}
-        <Skeleton height={320} radius="md" maw={760} />
+        <Skeleton height={320} radius="md" />
       </>
     )
   const ro = !canEdit
   return (
     <>
       {header}
-      <Stack maw={760} gap="lg">
+      <Stack gap="lg">
         {ro && (
           <Alert color="gray" variant="light">
             Only company admins can change these settings.

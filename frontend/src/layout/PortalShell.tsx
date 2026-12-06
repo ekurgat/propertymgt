@@ -1,5 +1,5 @@
-import { ActionIcon, AppShell, Box, Group, Menu, Text, UnstyledButton, useComputedColorScheme, useMantineColorScheme } from '@mantine/core'
-import { IconBuilding, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconMoon, IconReceipt2, IconSun, IconUserCircle, type Icon } from '@tabler/icons-react'
+import { AppShell, Box, Group, Menu, Text } from '@mantine/core'
+import { IconBuilding, IconBuildingCommunity, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, type Icon } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
@@ -9,6 +9,7 @@ import { useAuth } from '../auth/AuthProvider'
 import { activeMembership, homePath, isTenantOnly } from '../auth/home'
 import { portalKeys } from '../pages/portal/portal'
 import { useIsPhone } from '../ui'
+import { ColorSchemeButton, UserPill } from './TopBar'
 
 interface PortalNavItem {
   to: string
@@ -26,16 +27,15 @@ const PORTAL_NAV: PortalNavItem[] = [
 const isCurrent = (pathname: string, to: string) => (to === '/portal' ? pathname === '/portal' || pathname === '/portal/' : pathname.startsWith(to))
 
 /**
- * Tenant portal chrome: a slate masthead (company name, nav from `sm` up, scheme toggle, account
- * menu) and, on phones, a slate tab bar at the foot of the screen with the same four destinations.
+ * Tenant portal chrome: the back office's translucent top bar (brand tile and company name, pill
+ * nav from `sm` up, bordered scheme toggle, user pill and account menu) and, on phones, a slate tab
+ * bar at the foot of the screen with the same four destinations.
  */
 export function PortalShell() {
   const { me, logout, switchCompany } = useAuth()
   const { pathname } = useLocation()
   const navigate = useNavigate()
   const phone = useIsPhone()
-  const { setColorScheme } = useMantineColorScheme()
-  const computed = useComputedColorScheme('light', { getInitialValueInEffect: true })
   // Shares the overview page's cache entry: has_logo decides between the logo and the name.
   const overview = useQuery({ queryKey: portalKeys.overview, queryFn: () => api<PortalOverview>('/portal/overview'), enabled: Boolean(me) })
   const [logoFailed, setLogoFailed] = useState(false)
@@ -54,17 +54,22 @@ export function PortalShell() {
     })
 
   return (
-    <AppShell header={{ height: 56 }} footer={{ height: 'calc(64px + env(safe-area-inset-bottom, 0px))', collapsed: !phone }} padding={{ base: 'md', sm: 'lg' }}>
-      <AppShell.Header className="tenms-portal-bar" withBorder={false}>
-        <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap" gap="md" maw={1248} mx="auto">
+    <AppShell header={{ height: 64 }} footer={{ height: 'calc(64px + env(safe-area-inset-bottom, 0px))', collapsed: !phone }} padding={{ base: 'sm', sm: 'md', lg: 'lg' }}>
+      <AppShell.Header className="tenms-topbar" withBorder={false}>
+        <Group h="100%" px={{ base: 'md', sm: 'lg' }} justify="space-between" wrap="nowrap" gap="md" maw={1280} mx="auto">
           <Group gap="lg" wrap="nowrap" miw={0}>
-            <Text component={Link} to="/portal" className="tenms-portal-company" truncate maw={{ base: 200, sm: 220 }}>
+            <Text component={Link} to="/portal" className="tenms-portal-company" truncate maw={{ base: 220, sm: 260 }}>
               {overview.data?.company.has_logo && !logoFailed ? (
                 <span className="tenms-portal-logo">
                   <img src="/api/portal/company/logo" alt={companyName} onError={() => setLogoFailed(true)} />
                 </span>
               ) : (
-                companyName
+                <>
+                  <span className="tenms-logomark tenms-logomark-filled" aria-hidden>
+                    <IconBuildingCommunity size={20} stroke={2} />
+                  </span>
+                  <span>{companyName}</span>
+                </>
               )}
             </Text>
             {!phone && (
@@ -73,25 +78,11 @@ export function PortalShell() {
               </nav>
             )}
           </Group>
-          <Group gap={4} wrap="nowrap">
-            <ActionIcon
-              className="tenms-portal-icon tenms-tap"
-              size="lg"
-              aria-label="Toggle color scheme"
-              onClick={() => setColorScheme(computed === 'light' ? 'dark' : 'light')}
-            >
-              {computed === 'light' ? <IconMoon size={18} stroke={1.75} /> : <IconSun size={18} stroke={1.75} />}
-            </ActionIcon>
+          <Group gap={10} wrap="nowrap">
+            <ColorSchemeButton className="tenms-tap" />
             <Menu position="bottom-end" width={260} classNames={{ item: 'tenms-portal-menu-item' }}>
               <Menu.Target>
-                <UnstyledButton aria-label="Account menu" className="tenms-portal-icon tenms-tap" px={6} py={4}>
-                  <Group gap={8} wrap="nowrap" justify="center">
-                    <IconUserCircle size={22} stroke={1.5} />
-                    <Text size="sm" fw={600} visibleFrom="md" maw={180} truncate>
-                      {me.user.full_name || me.user.email}
-                    </Text>
-                  </Group>
-                </UnstyledButton>
+                <UserPill name={me.user.full_name || me.user.email} aria-label="Account menu" className="tenms-tap" />
               </Menu.Target>
               <Menu.Dropdown>
                 <Menu.Label>{me.user.email}</Menu.Label>
@@ -131,7 +122,7 @@ export function PortalShell() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Box maw={1200} mx="auto">
+        <Box maw={1280} mx="auto">
           <Box key={pathname} className="tenms-page">
             <Outlet key={me.active_company_id ?? 'none'} />
           </Box>

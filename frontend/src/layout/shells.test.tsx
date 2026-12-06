@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import { Route, Routes, useLocation } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../api/client'
-import type { MeOut, MembershipRole, PortalOverview } from '../api/types'
+import type { BillingRunSummary, Dashboard, MeOut, MembershipRole, MpesaConfig, PortalOverview, SearchResponse } from '../api/types'
 import { makeMe, renderPage } from '../test/render'
 import { BackOfficeShell } from './BackOfficeShell'
 import { PortalShell } from './PortalShell'
@@ -18,6 +18,9 @@ vi.mock('../ui/useIsPhone', () => ({ useIsPhone: () => phone }))
 
 const mocked = vi.mocked(api)
 let hasLogo = false
+let runs: BillingRunSummary[] = []
+let unmatchedCount = 0
+let mpesaConfigured = false
 
 function withRoles(...roles: MembershipRole[]): MeOut {
   const m = makeMe(roles[0])
@@ -58,9 +61,18 @@ beforeEach(() => {
   switchCompany.mockReset()
   phone = false
   hasLogo = false
+  runs = []
+  unmatchedCount = 0
+  mpesaConfigured = false
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
     if (path === '/portal/overview') return { company: { name: 'Co', has_logo: hasLogo } } as PortalOverview
+    if (path === '/billing-runs') return runs
+    if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' } } as Dashboard
+    if (path === '/company/mpesa') return { configured: mpesaConfigured, shortcode: mpesaConfigured ? '600100' : null } as MpesaConfig
+    if (path === '/search?q=mary') {
+      return { results: [{ kind: 'tenant', id: 7, title: 'Mary Wanjiru', subtitle: 'A1001 · Elim Springs B2', url: '/tenants/7' }] } as SearchResponse
+    }
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -159,9 +171,95 @@ describe('BackOfficeShell company switch', () => {
     current = twoCompanies(['company_admin'], ['tenant'])
     switchCompany.mockResolvedValue(switchedTo6(current))
     renderShell('back', '/dashboard')
-    fireEvent.click(screen.getByRole('combobox', { name: 'Company' }))
-    fireEvent.click(await screen.findByRole('option', { name: 'Other Co', hidden: true }))
+    fireEvent.click(screen.getByRole('button', { name: /Switch company/ }))
+    fireEvent.click(await screen.findByRole('menuitem', { name: 'Other Co', hidden: true }))
     await waitFor(() => expect(location()).toHaveTextContent('/portal'))
     expect(switchCompany).toHaveBeenCalledWith(6)
+  })
+})
+
+describe('BackOfficeShell rail', () => {
+  it('a single company shows its name under the wordmark and no switcher', () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    expect(screen.getByText('Co')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Switch company/ })).not.toBeInTheDocument()
+  })
+
+  it('badges Billing when a draft run is waiting and Payments with the unmatched count', async () => {
+    current = withRoles('company_staff')
+    runs = [{ id: 9, period: '2026-12-01', status: 'draft', created_at: '', issued_at: null, invoice_count: 1, charges: '1.00' }]
+    unmatchedCount = 3
+    renderShell('back', '/billing')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    const billing = await within(nav).findByRole('link', { name: /^Billing.*draft run is waiting/ })
+    expect(billing).toHaveTextContent('Draft')
+    expect(billing).toHaveAttribute('aria-current', 'page')
+    expect(await within(nav).findByRole('link', { name: /^Payments.*3 unmatched/ })).toHaveAttribute('href', '/payments')
+  })
+
+  it('no badges when nothing is waiting', async () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/dashboard?months=6'))
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(within(nav).getByRole('link', { name: 'Billing' })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: 'Payments' })).toBeInTheDocument()
+  })
+
+  it('admins see the M-Pesa status: a set-up link when not connected', async () => {
+    current = withRoles('company_admin')
+    renderShell('back', '/dashboard')
+    expect(await screen.findByRole('link', { name: /Not connected/ })).toHaveAttribute('href', '/settings/mpesa')
+  })
+
+  it('admins see "Connected" when Daraja is configured; staff never ask', async () => {
+    current = withRoles('company_admin')
+    mpesaConfigured = true
+    renderShell('back', '/dashboard')
+    expect(await screen.findByText('Connected')).toBeInTheDocument()
+    expect(screen.getByText(/Paybill 600100/)).toBeInTheDocument()
+  })
+
+  it('staff do not query the admin-only M-Pesa settings', async () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs'))
+    expect(mocked).not.toHaveBeenCalledWith('/company/mpesa')
+    expect(screen.queryByText(/M-Pesa Paybill/)).not.toBeInTheDocument()
+  })
+
+  it('the top bar shows Nairobi time and the user pill with initials', () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    expect(screen.getByText('Nairobi · EAT')).toBeInTheDocument()
+    expect(within(screen.getByRole('button', { name: 'User menu' })).getByText('A')).toBeInTheDocument()
+  })
+})
+
+describe('Quick search', () => {
+  it('opens from the top bar, lists pages the user can open, and finds records through /api/search', async () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Quick search' })[0])
+    const input = await screen.findByRole('textbox', { name: 'Quick search' })
+    // staff: no admin-only settings among the destinations
+    expect(screen.getByRole('button', { name: 'Payments' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'M-Pesa' })).not.toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'mary' } })
+    const hit = await screen.findByRole('button', { name: /Mary Wanjiru/ }, { timeout: 2000 })
+    expect(mocked).toHaveBeenCalledWith('/search?q=mary')
+    fireEvent.click(hit)
+    await waitFor(() => expect(location()).toHaveTextContent('/tenants/7'))
+  })
+
+  it('does not search below two characters', async () => {
+    current = withRoles('company_staff')
+    renderShell('back', '/dashboard')
+    fireEvent.click(screen.getAllByRole('button', { name: 'Quick search' })[0])
+    const input = await screen.findByRole('textbox', { name: 'Quick search' })
+    fireEvent.change(input, { target: { value: 'm' } })
+    await new Promise((r) => setTimeout(r, 300))
+    expect(mocked.mock.calls.some(([p]) => String(p).startsWith('/search'))).toBe(false)
   })
 })

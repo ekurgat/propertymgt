@@ -11,8 +11,8 @@ Definitions (shared by the dashboard and the reports):
 import calendar
 from collections import defaultdict
 from dataclasses import dataclass, field
-from datetime import date, datetime, time
-from decimal import Decimal
+from datetime import date, datetime, time, timedelta
+from decimal import ROUND_HALF_UP, Decimal
 
 from sqlalchemy import and_, func, or_, select
 from sqlalchemy.orm import Session
@@ -110,7 +110,29 @@ def next_billing_date(today: date, billing_day: int) -> date:
     raise AssertionError("unreachable")
 
 
-def dashboard(db: Session, *, billing_day: int) -> dict:
+def _collected_between(db: Session, first: date, last: date) -> Decimal:
+    """Matched payments with paid_at on Nairobi dates first..last inclusive."""
+    total = db.scalar(
+        select(func.coalesce(func.sum(Payment.amount), 0))
+        .where(Payment.status == "matched", Payment.paid_at >= _local(first),
+               Payment.paid_at < _local(last + timedelta(days=1))))
+    return money(total)
+
+
+def collected_trend(db: Session, today: date) -> dict:
+    """This month to date vs the previous month up to the same day-of-month (clamped)."""
+    this_first = today.replace(day=1)
+    prev_first = add_months(this_first, -1)
+    prev_day = min(today.day, calendar.monthrange(prev_first.year, prev_first.month)[1])
+    this = _collected_between(db, this_first, today)
+    last = _collected_between(db, prev_first, prev_first.replace(day=prev_day))
+    pct = None
+    if last:
+        pct = int(((this - last) * 100 / last).quantize(Decimal(1), rounding=ROUND_HALF_UP))
+    return {"this_month_to_date": this, "last_month_same_period": last, "change_pct": pct}
+
+
+def dashboard(db: Session, *, billing_day: int, months_back: int = 6) -> dict:
     """Dashboard figures.
 
     - billed_this_month / collections_by_month.billed: new charges (lines, deposits excluded)
@@ -125,7 +147,7 @@ def dashboard(db: Session, *, billing_day: int) -> dict:
     """
     today = clock.today()
     this_month = today.replace(day=1)
-    first = add_months(this_month, -5)
+    first = add_months(this_month, -(months_back - 1))
     billed = billed_by_month(db, first, this_month)
     collected = collected_by_month(db, first, this_month)
     occ = occupancy(db)
@@ -141,6 +163,7 @@ def dashboard(db: Session, *, billing_day: int) -> dict:
                       "total": sum(p["total_units"] for p in occ)},
         "unmatched_payments": {"count": unmatched[0], "amount": money(unmatched[1])},
         "next_billing_date": next_billing_date(today, billing_day),
+        "collected_trend": collected_trend(db, today),
         "collections_by_month": [
             {"month": m, "billed": _sum_month(billed, m), "collected": _sum_month(collected, m)}
             for m in months(first, this_month)],
