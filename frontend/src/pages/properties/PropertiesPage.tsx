@@ -1,9 +1,10 @@
 import { ActionIcon, Alert, Button, Group, Modal, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
-import { IconArchive, IconBuildingCommunity, IconPlus } from '@tabler/icons-react'
+import { IconArchive, IconBuildingCommunity, IconDoor, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
+import { Link, useNavigate } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { Property } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
@@ -11,6 +12,7 @@ import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBad
 
 function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
   const qc = useQueryClient()
+  const navigate = useNavigate()
   const form = useForm({
     initialValues: { name: '', location: '' },
     validate: { name: (v) => (v.trim() ? null : 'Name is required') },
@@ -18,11 +20,13 @@ function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () =>
   const create = useMutation({
     mutationFn: (v: { name: string; location: string }) =>
       api<Property>('/properties', { method: 'POST', json: { name: v.name.trim(), location: v.location.trim() } }),
-    onSuccess: () => {
+    onSuccess: (created) => {
       void qc.invalidateQueries({ queryKey: ['properties'] })
-      notifyOk('Property created')
+      notifyOk('Property created. Now add its units.')
       form.reset()
       onClose()
+      // Straight to the new property, where its units are added.
+      if (created?.id) navigate(`/properties/${created.id}`)
     },
     onError: notifyError,
   })
@@ -94,14 +98,26 @@ export function PropertiesPage() {
       key: 'actions',
       label: 'Actions',
       hideLabel: true,
-      width: 56,
+      width: 190,
       render: (p) =>
         p.is_active && (
+          <Group gap={6} justify="flex-end" wrap="nowrap">
+          <Button
+            component={Link}
+            to={`/properties/${p.id}`}
+            size="compact-sm"
+            variant="light"
+            leftSection={<IconDoor size={15} stroke={1.75} />}
+            aria-label={`Manage units of ${p.name}`}
+          >
+            Manage units
+          </Button>
           <Tooltip label="Archive">
             <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
               <IconArchive size={18} stroke={1.75} />
             </ActionIcon>
           </Tooltip>
+          </Group>
         ),
     },
   ]
