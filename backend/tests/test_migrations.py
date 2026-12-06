@@ -19,6 +19,9 @@ from app.config import get_settings
 from tests.conftest import BACKEND_DIR
 
 
+INSUFFICIENT_PRIVILEGE = "42501"
+
+
 def _create_scratch(name: str):
     """Return (admin_engine, owner_url_for_scratch) or skip if no role can CREATE DATABASE."""
     owner_url = make_url(get_settings().owner_database_url)
@@ -33,8 +36,10 @@ def _create_scratch(name: str):
                 conn.execute(text(f'CREATE DATABASE "{name}" OWNER "{owner_url.username}"'))
             return engine, owner_url.set(database=name)
         except DBAPIError as exc:
-            last_err = exc
             engine.dispose()
+            if getattr(exc.orig, "sqlstate", None) != INSUFFICIENT_PRIVILEGE:
+                raise  # only a missing CREATEDB privilege may skip the test
+            last_err = exc
     pytest.skip(f"no available role can CREATE DATABASE ({type(last_err.orig).__name__}); "
                 "grant CREATEDB to the owner role or set TEST_ADMIN_DATABASE_URL")
 
@@ -51,14 +56,16 @@ def test_migrations_round_trip():
         command.upgrade(cfg, "head")
         command.downgrade(cfg, "base")
         engine = create_engine(scratch_url)
-        with engine.connect() as conn:
-            left = conn.execute(
-                text(
-                    "select tablename from pg_tables where schemaname = 'public' "
-                    "and tablename <> 'alembic_version'"
-                )
-            ).scalars().all()
-        engine.dispose()
+        try:
+            with engine.connect() as conn:
+                left = conn.execute(
+                    text(
+                        "select tablename from pg_tables where schemaname = 'public' "
+                        "and tablename <> 'alembic_version'"
+                    )
+                ).scalars().all()
+        finally:
+            engine.dispose()
         assert left == []
         command.upgrade(cfg, "head")
     finally:

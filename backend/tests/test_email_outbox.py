@@ -175,3 +175,30 @@ def test_body_encrypted_at_rest(client, admin, owner_engine, use_sender):
     assert "Hello Tom" not in row.body_enc and "/invite/" not in row.body_enc
     plain = decrypt(row.body_enc)
     assert plain.startswith("Hello Tom") and "/invite/" in plain
+
+
+def test_immediate_deliver_only_claims_fresh_rows(client, admin, owner_engine, use_sender):
+    use_sender(FailingSender())
+    assert _invite(client).status_code == 201  # the after-commit attempt failed: attempts = 1
+    [row] = _rows(owner_engine)
+    assert row.attempts == 1
+    ok = ConsoleEmailSender()
+    assert email_outbox.deliver(row.id, ok) is False  # the drain owns retries now
+    assert ok.sent == [] and _rows(owner_engine)[0].attempts == 1
+
+
+def test_drain_deletes_old_sent_and_failed_rows(client, admin, owner_engine, use_sender,
+                                                monkeypatch):
+    use_sender(ConsoleEmailSender())
+    for i in range(4):
+        assert _invite(client, f"u{i}@acme.co.ke").status_code == 201
+    ids = [r.id for r in _rows(owner_engine)]
+    with owner_engine.begin() as c:
+        # 0: sent 91 days ago, 1: failed 91 days ago, 2: sent 89 days ago, 3: pending 91 days
+        for i, (status, age) in enumerate([("sent", 91), ("failed", 91), ("sent", 89),
+                                           ("pending", 91)]):
+            c.execute(text("update email_outbox set status = :s, next_attempt_at = "
+                           "now() + interval '1 day', created_at = now() - make_interval(days => :d) "
+                           "where id = :i"), {"s": status, "d": age, "i": ids[i]})
+    _drain(monkeypatch, ConsoleEmailSender())
+    assert [r.id for r in _rows(owner_engine)] == ids[2:]

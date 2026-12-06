@@ -31,6 +31,8 @@ class Job:
 
 PENALTIES = Job(run_late_penalties, 3600, 7351001)
 EMAIL_OUTBOX = Job(drain_outbox, 60, 7351002)
+# Jobs must be idempotent: every worker process runs the loop and may run each job once per
+# interval (the advisory lock only stops two running at the same instant).
 JOBS: list[Job] = [PENALTIES, EMAIL_OUTBOX]
 
 # monotonic time of each job's last run in this process

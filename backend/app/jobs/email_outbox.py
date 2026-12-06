@@ -11,7 +11,7 @@ the commit leaves the row pending, so it is sent again.
 import logging
 from datetime import date, timedelta
 
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.crypto import decrypt
 from app.db import PlatformSession
@@ -23,6 +23,7 @@ logger = logging.getLogger(__name__)
 RETRY_MINUTES = (1, 5, 15, 60, 240)
 MAX_ATTEMPTS = len(RETRY_MINUTES) + 1
 BATCH = 50
+RETAIN_DAYS = 90  # sent/failed rows are deleted after this long
 ERROR_CHARS = 500
 
 
@@ -35,6 +36,8 @@ def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | No
                                       EmailOutbox.status == "pending")
         if due_only:
             q = q.where(EmailOutbox.next_attempt_at <= func.now())
+        else:  # the after-commit send: a row that already failed belongs to the drain job
+            q = q.where(EmailOutbox.attempts == 0)
         row = db.scalars(q.with_for_update(skip_locked=True)).first()
         if row is None:
             return None
@@ -67,7 +70,7 @@ def deliver(outbox_id: int, sender: EmailSender, *, due_only: bool = False) -> b
 
 def drain_outbox(today: date | None) -> tuple[int, int]:
     """Send up to BATCH due pending emails; returns (sent, failed attempts). Rows locked by
-    another deliverer are skipped."""
+    another deliverer are skipped. Also deletes sent/failed rows older than RETAIN_DAYS."""
     with PlatformSession() as db:
         ids = list(db.scalars(
             select(EmailOutbox.id)
@@ -86,6 +89,11 @@ def drain_outbox(today: date | None) -> tuple[int, int]:
             continue
         sent += result == "sent"
         failed += result == "failed"
-    if sent or failed:
-        logger.info("jobs: email_outbox sent %d failed %d", sent, failed)
+    with PlatformSession() as db:
+        purged = db.execute(delete(EmailOutbox).where(
+            EmailOutbox.status.in_(("sent", "failed")),
+            EmailOutbox.created_at < func.now() - timedelta(days=RETAIN_DAYS))).rowcount
+        db.commit()
+    if sent or failed or purged:
+        logger.info("jobs: email_outbox sent %d failed %d purged %d", sent, failed, purged)
     return sent, failed
