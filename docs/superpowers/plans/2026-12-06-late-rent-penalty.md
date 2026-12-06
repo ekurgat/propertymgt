@@ -13,7 +13,7 @@
 ## Global Constraints
 
 - Rate: percent, `0 < rate <= 50`, 2 decimals; null = penalties off.
-- Base: `unpaid_rent = min(rent, max(0, balance_at_deadline))`; `balance_at_deadline` = sum of the tenancy's ledger entries with `entry_date <= invoice.due_on`; `rent` = sum of the invoice's `rent` lines. Penalty = `money(unpaid_rent * rate / 100)` (`app.billing.service.money`, cents). Skip when 0.
+- Base: `unpaid_rent = min(rent, max(0, balance_at_deadline - other_charges))`; `balance_at_deadline` = sum of the tenancy's ledger entries with `entry_date <= invoice.due_on`; `rent` = sum of the invoice's `rent` lines; `other_charges` = sum of the invoice's non-`rent` lines (water etc. — within the month rent counts as paid first, so the unpaid remainder is attributed to the other charges first). Penalty = `money(unpaid_rent * rate / 100)` (`app.billing.service.money`, cents). Skip when 0.
 - Eligible invoice: `kind='monthly'`, status in (`open`,`closed`), `number` not null, `due_on < today`, `due_on >= company.late_penalty_since`, no `late_penalties` row; tenancy has no issued (`open`/`closed`) `final` invoice and (`end_date` is null or `end_date > due_on`); company `status='active'` and `late_penalty_rate` not null.
 - Ledger charge: `entry_type='charge'`, `category='late_penalty'`, `entry_date = due_on + 1 day`, `invoice_id` = late invoice, description `f"Late payment penalty — {number} ({rate}% of KES {base})"` with rate printed without trailing zeros (`10%`, `7.5%`) and base `f"{base:,.2f}"`.
 - Waive: `adjustment`, category `late_penalty`, amount `-penalty`, `entry_date = clock.today()`; **company admins only**; 409 `penalty_already_waived`.
@@ -54,7 +54,7 @@ Migration 0015 (raw SQL like 0013):
 - [ ] **Step 2:** `cd backend && .venv/Scripts/python -m pytest tests/test_penalties.py -q` → FAIL.
 - [ ] **Step 3:** Migration + models; `CompanySettingsIn.late_penalty_rate: Decimal | None = Field(default=None, gt=0, le=50, max_digits=5, decimal_places=2)`; in `update_company`, set `late_penalty_since = clock.today()` when rate goes null→value, `None` when value→null (include both in the audit data). `CompanyOut` serialises the rate as `"10.00"` and adds `late_penalty_since`.
 - [ ] **Step 4:** `alembic upgrade head` on dev, run tests → PASS.
-- [ ] **Step 5: Frontend.** Settings page section "Late payment penalty": a Switch "Charge a late payment penalty" and a NumberInput "Penalty rate (%)" (shown when on, 0.01–50). Helper text: `Charged automatically the day after the due day (the {due_day}th) on rent still unpaid. Only months due after you switch this on are charged.` Payload sends `late_penalty_rate: on ? toMoneyString(rate) : null`. Test: toggling on + entering 10 sends `late_penalty_rate: "10.00"`; off sends `null`. Run `npx vitest run src/pages/settings` → PASS; `npx tsc -b` clean.
+- [ ] **Step 5: Frontend.** Settings page section "Late payment penalty": a Switch "Charge a late payment penalty" and a NumberInput "Penalty rate (%)" (shown when on, 0.01–50). Helper text: `Charged automatically the day after the due day (the {ordinal(due_day)}) on rent still unpaid. Only months due after you switch this on are charged.` (`ordinal`: 1st, 2nd, 3rd, 4th … 21st, 22nd, 23rd; reuse an existing helper if `frontend/src/format.ts` has one). Payload sends `late_penalty_rate: on ? toMoneyString(rate) : null`. Test: toggling on + entering 10 sends `late_penalty_rate: "10.00"`; off sends `null`. Run `npx vitest run src/pages/settings` → PASS; `npx tsc -b` clean.
 - [ ] **Step 6: Commit** `feat: late payment penalty settings`.
 
 ### Task 2: Penalty calculation and charging
@@ -67,19 +67,19 @@ Migration 0015 (raw SQL like 0013):
 **Interfaces:**
 - Consumes: Task 1 models.
 - Produces:
-  - `unpaid_rent(rent: Decimal, balance_at_deadline: Decimal) -> Decimal`
+  - `unpaid_rent(rent: Decimal, other_charges: Decimal, balance_at_deadline: Decimal) -> Decimal`
   - `penalty_amount(unpaid: Decimal, rate: Decimal) -> Decimal`
   - `apply_late_penalties(db: Session, company_id: int, today: date) -> list[LatePenalty]` — caller has set RLS context for `company_id`; locks each tenancy (`service.lock_tenancies`) before re-checking "no penalty yet" and inserting; returns new rows.
   - `waive_penalty(db: Session, penalty: LatePenalty, *, reason: str, actor_user_id: int | None) -> LatePenalty` — 409 `penalty_already_waived`.
 
 - [ ] **Step 1: Failing tests** (all set rate 10 with since ≤ the invoice due date unless stated; build invoices with a billing run via the API like `_issue_run` in test_billing; advance `CLOCK["today"]`; call `apply_late_penalties` inside `AppSession` + `set_context`):
-  - `test_unpaid_rent_rule`: `unpaid_rent(20000, 25000) == 20000`; `(20000, 3000) == 3000`; `(20000, 0) == 0`; `(20000, -500) == 0`. `penalty_amount(Decimal("3333.33"), Decimal("7.5")) == Decimal("250.00")`.
+  - `test_unpaid_rent_rule`: `unpaid_rent(20000, 0, 25000) == 20000`; `(20000, 0, 3000) == 3000`; `(20000, 0, 0) == 0`; `(20000, 0, -500) == 0`; `(20000, 900, 900) == 0`; `(20000, 900, 1900) == 1000`. `penalty_amount(Decimal("3333.33"), Decimal("7.5")) == Decimal("250.00")`.
   - `test_charges_full_rent_when_nothing_paid`: rent 19000, no payment, day after due → one penalty 1900.00; ledger row `charge/late_penalty`, `entry_date == due_on + 1`, description `Late payment penalty — {number} (10% of KES 19,000.00)`; audit `late_penalty.charged`.
   - `test_partial_payment`: pay 15000 on/before due → penalty 400.00.
   - `test_no_penalty_when_paid_or_credit`: paid 19000 → none; paid 25000 → none.
   - `test_old_arrears_paid_first`: previous month unpaid 3000, this month pays 19000 before due → penalty 300.00 (owner's oldest-first rule).
   - `test_base_capped_at_rent`: arrears 50000 + rent 19000 unpaid → penalty 1900.00.
-  - `test_water_not_in_base`: invoice with rent 19000 + water 900, balance 900 → penalty 90.00 (rent counted before water: min(19000, 900)).
+  - `test_water_not_in_base`: invoice with rent 19000 + water 900; tenant pays 19000 by the due day (balance 900) → no penalty; pays 18000 (balance 1900) → penalty 100.00.
   - `test_payment_on_due_day_counts`: payment dated due_on clears it; dated due_on+1 doesn't.
   - `test_not_before_due_passed`: today == due_on → nothing.
   - `test_rerun_charges_once`: run twice → one row.

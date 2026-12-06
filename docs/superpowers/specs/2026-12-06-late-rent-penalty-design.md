@@ -59,7 +59,7 @@ tenancy has no issued final invoice and did not end on or before `due_on`, and t
 active, not suspended or pending):
 - `balance_at_deadline` = sum of the tenancy's ledger entries with `entry_date <= due_on`.
 - `rent` = sum of the invoice's `rent` lines.
-- `unpaid_rent = min(rent, max(0, balance_at_deadline))`. Payments settle the oldest debts first
+- `other` = sum of the invoice's non-rent lines; `unpaid_rent = min(rent, max(0, balance_at_deadline - other))`. Payments settle the oldest debts first
   (owner's decision; same rule as arrears aging), so this month's charges are the last to be
   covered; within the month, rent is treated as paid before water/other charges — our call
   (tenant-favourable).
