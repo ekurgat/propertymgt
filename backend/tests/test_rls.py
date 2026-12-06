@@ -231,8 +231,9 @@ def test_every_company_scoped_table_has_rls(owner_engine):
         tables.add("companies")
         assert set(SCOPED_TABLES) | {"properties"} <= tables
         # ...and every company-scoped table is covered by the per-table isolation test
-        # (companies and properties have their own tests above).
-        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES)
+        # (companies and properties have their own tests above; the insert-only email_outbox
+        # by test_email_outbox_is_insert_only_for_own_company_or_none).
+        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | {"email_outbox"}
         for t in sorted(tables):
             rls = c.execute(
                 text("select relrowsecurity from pg_class where oid = to_regclass(:t)"),
@@ -918,3 +919,27 @@ def test_tenant_context_cannot_file_request_outside_own_tenancy(
                 "'noise', 'x', '')"),
                 {"c": w["company"], "p": prop, "u": a2["unit"], "t": tenancy})
         assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)
+
+
+def test_email_outbox_is_insert_only_for_own_company_or_none(app_engine_t, owner_engine,
+                                                             two_tenants):
+    a, b = two_tenants["a"], two_tenants["b"]
+    ins = ("insert into email_outbox (id, company_id, to_addr, subject, body_enc) values "
+           "(nextval(pg_get_serial_sequence('email_outbox', 'id')), :c, 'x@x.com', 'S', 'B')")
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        db.execute(text(ins), {"c": a["company"]})
+        db.execute(text(ins), {"c": None})  # e.g. password reset: no company
+        db.commit()
+    with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+        with pytest.raises(DBAPIError) as ei:
+            db.execute(text(ins), {"c": b["company"]})
+        assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege)  # RLS check
+    for sql in ("select * from email_outbox", "update email_outbox set status = 'sent'",
+                "delete from email_outbox"):
+        with _db(app_engine_t, company_id=a["company"], user_id=None) as db:
+            with pytest.raises(DBAPIError) as ei:
+                db.execute(text(sql))
+            assert isinstance(ei.value.orig, psycopg.errors.InsufficientPrivilege), sql
+    with owner_engine.connect() as c:
+        rows = c.execute(text("select company_id from email_outbox order by id")).scalars()
+        assert list(rows) == [a["company"], None]

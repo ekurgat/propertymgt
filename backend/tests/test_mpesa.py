@@ -248,6 +248,9 @@ def test_confirmation_creates_a_matched_payment(client, co, safaricom, owner_eng
     assert raw["TransID"] == "TKL1ABCD23" and processed_at and error is None
     assert cb_payment == pid
     assert [e.subject for e in sender.sent] == ["Payment received: KSh 5,000.00"]
+    # queued in the receipt's own (company-scoped) session, not the callback request's
+    assert _q(owner_engine, "select company_id, status from email_outbox") == [
+        (co["company"], "sent")]
 
     rows = client.get("/api/company/mpesa/callbacks").json()
     assert [(c["trans_id"], c["amount"], c["account"], c["status"], c["payment_id"],

@@ -23,7 +23,7 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.billing import service
 from app.db import AppSession, set_context
-from app.emailer import EmailSender
+from app.emailer import EmailSender, bind_session
 from app.errors import DomainError
 from app.models import DarajaCallback, Payment, Tenancy
 from app.payments.router import notify_payment
@@ -161,7 +161,7 @@ def handle_confirmation(company_id: int, raw: dict[str, Any], sender: EmailSende
         try:
             with AppSession() as db:
                 set_context(db, company_id=company_id, user_id=None)
-                notify_payment(db, db.get(Payment, notify_id), sender)
+                notify_payment(db, db.get(Payment, notify_id), bind_session(sender, db))
                 db.commit()
         except Exception as e:  # noqa: BLE001 - the payment is recorded; a lost receipt is not fatal
             log.error("Daraja callback %s (company %s): receipt not queued: %s",

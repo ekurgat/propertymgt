@@ -6,8 +6,12 @@ from email.message import EmailMessage
 from typing import Annotated, Protocol
 
 from fastapi import BackgroundTasks, Depends
+from sqlalchemy import text
+from sqlalchemy.orm import Session
 
 from app.config import get_settings
+from app.crypto import encrypt
+from app.db import app_session
 
 log = logging.getLogger(__name__)
 
@@ -84,19 +88,54 @@ def get_email_sender() -> EmailSender:
     return _console
 
 
-class AfterResponseSender:
-    """Queues each email as a FastAPI background task. Background tasks run after the response
-    is sent, i.e. after the request transaction has committed (the DB session dependency is
-    function-scoped), so a rolled-back request never sends its emails."""
+class OutboxSender:
+    """Queues each email in the transactional outbox (migration 0016) instead of sending it.
 
-    def __init__(self, sender: EmailSender, tasks: BackgroundTasks) -> None:
-        self.sender, self.tasks = sender, tasks
+    `send` inserts a row in `db`, the caller's own transaction: a rolled-back request never
+    sends. The body is stored encrypted. `company_id` is the session's RLS company context
+    (NULL outside a company, e.g. password reset). A FastAPI background task then delivers it
+    after the response, i.e. after the request transaction has committed (the DB session
+    dependency is function-scoped); a failed delivery is retried by the email job."""
+
+    def __init__(self, db: Session, sender: EmailSender, tasks: BackgroundTasks) -> None:
+        self.db, self.sender, self.tasks = db, sender, tasks
+
+    def using(self, db: Session) -> "OutboxSender":
+        """The same outbox, queuing in another session (for code that commits its own)."""
+        return OutboxSender(db, self.sender, self.tasks)
 
     def send(self, to: str, subject: str, body: str) -> None:
-        self.tasks.add_task(self.sender.send, to, subject, body)
+        # the app role may only INSERT (no RETURNING): take the id from the sequence first
+        outbox_id, company_id = self.db.execute(text(
+            "select nextval(pg_get_serial_sequence('email_outbox', 'id')), "
+            "nullif(current_setting('app.company_id', true), '')::bigint")).one()
+        self.db.execute(
+            text("insert into email_outbox (id, company_id, to_addr, subject, body_enc) "
+                 "values (:id, :c, :to, :s, :b)"),
+            {"id": outbox_id, "c": company_id, "to": to, "s": subject, "b": encrypt(body)})
+        self.tasks.add_task(_deliver_after_commit, outbox_id, self.sender)
+
+
+def _deliver_after_commit(outbox_id: int, sender: EmailSender) -> None:
+    from app.jobs.email_outbox import deliver  # the job module imports this one
+
+    try:
+        deliver(outbox_id, sender)
+    except Exception:  # e.g. the database is unreachable: the email job retries the row
+        log.exception("email_outbox %s: delivery after commit failed", outbox_id)
+
+
+def bind_session(sender: EmailSender, db: Session) -> EmailSender:
+    """For code that queues emails in a session of its own (not the request's): an
+    OutboxSender queues in `db` instead, so the email commits (or not) with that session."""
+    return sender.using(db) if isinstance(sender, OutboxSender) else sender
+
+
+RequestDb = Annotated[Session, Depends(app_session, scope="function")]  # = auth.deps.DbDep
 
 
 def get_after_commit_sender(
-    tasks: BackgroundTasks, sender: Annotated[EmailSender, Depends(get_email_sender)]
+    tasks: BackgroundTasks, sender: Annotated[EmailSender, Depends(get_email_sender)],
+    db: RequestDb,
 ) -> EmailSender:
-    return AfterResponseSender(sender, tasks)
+    return OutboxSender(db, sender, tasks)

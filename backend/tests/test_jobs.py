@@ -6,7 +6,7 @@ from fastapi.testclient import TestClient
 from sqlalchemy import text
 
 from app.db import platform_engine
-from app.jobs import late_penalties, runner
+from app.jobs import email_outbox, late_penalties, runner
 from tests.factories import make_company
 
 TODAY = date(2026, 11, 10)
@@ -47,16 +47,25 @@ def test_one_company_failure_isolated(companies, monkeypatch, caplog):
     assert "jobs: late_penalties charged 2" in caplog.text
 
 
+@pytest.fixture(autouse=True)
+def fresh_schedule(monkeypatch):
+    monkeypatch.setattr(runner, "_last_run", {})
+
+
+def _job(fn, interval=60, lock_key=runner.PENALTIES.lock_key):
+    return runner.Job(fn, interval, lock_key)
+
+
 def test_advisory_lock_skips_when_held(monkeypatch):
     ran = []
-    monkeypatch.setattr(runner, "JOBS", [lambda today: ran.append(today)])
+    monkeypatch.setattr(runner, "JOBS", [_job(lambda today: ran.append(today))])
     with platform_engine.connect() as holder:
         assert holder.exec_driver_sql(
-            "select pg_try_advisory_lock(%s)", (runner.LOCK_KEY,)).scalar()
+            "select pg_try_advisory_lock(%s)", (runner.PENALTIES.lock_key,)).scalar()
         try:
             runner.run_due_jobs(TODAY)
         finally:
-            holder.exec_driver_sql("select pg_advisory_unlock(%s)", (runner.LOCK_KEY,))
+            holder.exec_driver_sql("select pg_advisory_unlock(%s)", (runner.PENALTIES.lock_key,))
     assert ran == []
     runner.run_due_jobs(TODAY)  # lock free again (and released by the previous run)
     assert ran == [TODAY]
@@ -68,9 +77,40 @@ def test_failing_job_does_not_stop_next(monkeypatch):
     def bad(today):
         raise RuntimeError("boom")
 
-    monkeypatch.setattr(runner, "JOBS", [bad, lambda today: ran.append(today)])
+    monkeypatch.setattr(runner, "JOBS", [_job(bad), _job(lambda today: ran.append(today))])
     runner.run_due_jobs(TODAY)
     assert ran == [TODAY]
+
+
+def test_registered_jobs_have_own_interval_and_lock():
+    assert [(j.fn, j.interval, j.lock_key) for j in runner.JOBS] == [
+        (late_penalties.run_late_penalties, 3600, 7351001),
+        (email_outbox.drain_outbox, 60, 7351002)]
+
+
+def test_each_job_runs_on_its_own_interval(monkeypatch):
+    ran = []
+    hourly = _job(lambda today: ran.append("hourly"), 3600, 7351001)
+    minutely = _job(lambda today: ran.append("minutely"), 60, 7351002)
+    monkeypatch.setattr(runner, "JOBS", [hourly, minutely])
+    for t in (0, 60, 120, 3600):
+        runner.run_due_jobs(TODAY, now=1000.0 + t)
+    assert ran == ["hourly", "minutely", "minutely", "minutely", "hourly", "minutely"]
+
+
+def test_job_lock_held_elsewhere_does_not_block_other_jobs(monkeypatch):
+    ran = []
+    monkeypatch.setattr(runner, "JOBS", [_job(lambda today: ran.append("p"), 3600, 7351001),
+                                         _job(lambda today: ran.append("e"), 60, 7351002)])
+    with platform_engine.connect() as holder:
+        holder.exec_driver_sql("select pg_advisory_lock(7351002)")
+        try:
+            runner.run_due_jobs(TODAY, now=0.0)
+        finally:
+            holder.exec_driver_sql("select pg_advisory_unlock(7351002)")
+    assert ran == ["p"]
+    runner.run_due_jobs(TODAY, now=1.0)  # the skipped job is retried on the next tick
+    assert ran == ["p", "e"]
 
 
 def test_jobs_not_started_in_test_env():

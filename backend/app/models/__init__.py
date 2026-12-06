@@ -2,6 +2,7 @@ from app.models.audit import AuditLog
 from app.models.base import Base
 from app.models.billing import BillingRun, Invoice, InvoiceLine, LatePenalty, LedgerEntry
 from app.models.company import Company
+from app.models.email import EmailOutbox
 from app.models.identity import (
     Invitation,
     LoginAttempt,
@@ -17,7 +18,8 @@ from app.models.property import Property, Unit
 from app.models.tenancy import MeterReading, Tenancy, TenancyCharge, Tenant
 
 __all__ = [
-    "AuditLog", "Base", "BillingRun", "Company", "DarajaCallback", "DarajaConfig", "Invitation",
+    "AuditLog", "Base", "BillingRun", "Company", "DarajaCallback", "DarajaConfig", "EmailOutbox",
+    "Invitation",
     "Invoice", "InvoiceLine", "LatePenalty", "LedgerEntry", "LoginAttempt", "MaintenanceRequest", "Membership",
     "MeterReading", "PasswordResetToken", "Payment", "PortfolioImport", "Property", "RefreshToken",
     "StatementImport", "Tenancy", "TenancyCharge", "Tenant", "Unit", "User",

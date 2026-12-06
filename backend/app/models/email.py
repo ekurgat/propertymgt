@@ -1,0 +1,24 @@
+from datetime import datetime
+
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy.orm import Mapped, mapped_column
+
+from app.models.base import Base, CreatedMixin, IdMixin
+
+
+class EmailOutbox(IdMixin, CreatedMixin, Base):
+    """A queued transactional email (migration 0016). The app role can only insert
+    (app.emailer.OutboxSender); delivery reads and updates rows as the platform role."""
+
+    __tablename__ = "email_outbox"
+
+    company_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    to_addr: Mapped[str] = mapped_column(Text)
+    subject: Mapped[str] = mapped_column(Text)
+    body_enc: Mapped[str | None] = mapped_column(Text)  # Fernet; NULL once sent/failed
+    status: Mapped[str] = mapped_column(Text, server_default="pending")  # pending|sent|failed
+    attempts: Mapped[int] = mapped_column(Integer, server_default="0")
+    next_attempt_at: Mapped[datetime] = mapped_column(
+        DateTime(timezone=True), server_default=func.now())
+    last_error: Mapped[str | None] = mapped_column(Text)
+    sent_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
