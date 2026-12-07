@@ -1,10 +1,12 @@
-from collections.abc import Iterator
+import logging
+from collections.abc import Callable, Iterator
 
 from sqlalchemy import create_engine, text
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import get_settings
 
+log = logging.getLogger(__name__)
 _settings = get_settings()
 
 # hide_parameters: SQL errors and logs never carry bound values (payer names, phones, secrets)
@@ -17,15 +19,42 @@ AppSession = sessionmaker(app_engine, expire_on_commit=False)
 PlatformSession = sessionmaker(platform_engine, expire_on_commit=False)
 
 
+_ON_COMMIT = "tenms_on_commit"
+_ON_ROLLBACK = "tenms_on_rollback"
+
+
+def on_commit(db: Session, fn: Callable[[], None]) -> None:
+    """Run `fn` once the request transaction has committed (e.g. delete a replaced file)."""
+    db.info.setdefault(_ON_COMMIT, []).append(fn)
+
+
+def on_rollback(db: Session, fn: Callable[[], None]) -> None:
+    """Run `fn` if the request transaction is rolled back (e.g. delete a just-written file)."""
+    db.info.setdefault(_ON_ROLLBACK, []).append(fn)
+
+
+def _run_hooks(db: Session, key: str) -> None:
+    for fn in db.info.pop(key, []):
+        try:
+            fn()
+        except Exception:
+            log.exception("%s hook failed", key)
+
+
 def app_session() -> Iterator[Session]:
-    """One transaction per request: commit on success, rollback on error."""
+    """One transaction per request: commit on success, rollback on error (then the request's
+    on_commit / on_rollback hooks)."""
     with AppSession() as db:
         try:
             yield db
             db.commit()
         except BaseException:
             db.rollback()
+            db.info.pop(_ON_COMMIT, None)
+            _run_hooks(db, _ON_ROLLBACK)
             raise
+        db.info.pop(_ON_ROLLBACK, None)
+        _run_hooks(db, _ON_COMMIT)
 
 
 def platform_session() -> Iterator[Session]:

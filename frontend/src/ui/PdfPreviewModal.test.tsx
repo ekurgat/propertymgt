@@ -48,6 +48,16 @@ describe('PdfPreviewModal', () => {
     expect(open).toHaveAttribute('target', '_blank')
   })
 
+  it('shows an image response as an image, with a plain Download link', async () => {
+    mockedBlob.mockResolvedValue({ blob: new Blob(['\x89PNG'], { type: 'image/png' }), filename: 'scan.png' })
+    renderPage(<PdfPreviewModal opened onClose={() => {}} title="Tenancy agreement" path="/tenancies/7/agreement" />)
+    const img = await screen.findByRole('img', { name: 'Tenancy agreement' })
+    expect(img).toHaveAttribute('src', 'blob:http://localhost/pdf-1')
+    expect(screen.queryByTitle('Tenancy agreement PDF')).not.toBeInTheDocument()
+    expect(createObjectURL).toHaveBeenCalledWith(expect.objectContaining({ type: 'image/png' }))
+    expect(screen.getByRole('link', { name: 'Download' })).toHaveAttribute('download', 'scan.png')
+  })
+
   it('falls back to a filename from the title when the server sends none', async () => {
     mockedBlob.mockResolvedValue({ blob: pdf(), filename: null })
     renderPage(<PdfPreviewModal opened onClose={() => {}} title="Rent roll" path="/reports/rent-roll?format=pdf" />)

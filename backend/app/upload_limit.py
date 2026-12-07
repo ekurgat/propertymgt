@@ -1,3 +1,4 @@
+import re
 from collections.abc import Callable
 
 from starlette.types import ASGIApp, Message, Receive, Scope, Send
@@ -6,14 +7,15 @@ _BODY = b'{"detail":"file_too_large"}'
 
 
 class UploadLimitMiddleware:
-    """Pure ASGI request-body size limit: POST uploads (paths / path_limits) and a default cap
-    for every other request. Content-Length over the limit is refused
-    before anything is read; a body without one (chunked) is counted as it streams, and
+    """Pure ASGI request-body size limit: POST uploads (paths), POST/PUT uploads with their own
+    limit (path_limits: an exact path, or a compiled pattern the whole path must match, for
+    routes with a path parameter) and a default cap for every other request. Content-Length
+    over the limit is refused before anything is read; a body without one (chunked) is counted as it streams, and
     once it passes the limit the app is fed a disconnect, whatever it then answers is
     dropped, and the client gets 413 file_too_large."""
 
     def __init__(self, app: ASGIApp, paths: set[str], limit: int | Callable[[], int],
-                 path_limits: dict[str, int | Callable[[], int]] | None = None,
+                 path_limits: dict[str | re.Pattern[str], int | Callable[[], int]] | None = None,
                  default_limit: int | None = None) -> None:
         self.app = app
         self.paths = paths
@@ -31,12 +33,13 @@ class UploadLimitMiddleware:
 
     def _limit_for(self, scope: Scope) -> int | None:
         """POST uploads and per-path limits first, every other request gets the default."""
-        path = scope["path"]
-        if scope["method"] == "POST":
-            if path in self.paths:
-                return self.limit
-            if path in self.path_limits:
-                return self._value(self.path_limits[path])
+        path, method = scope["path"], scope["method"]
+        if method == "POST" and path in self.paths:
+            return self.limit
+        if method in ("POST", "PUT"):
+            for key, value in self.path_limits.items():
+                if key == path if isinstance(key, str) else key.fullmatch(path):
+                    return self._value(value)
         return self.default_limit
 
     async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:

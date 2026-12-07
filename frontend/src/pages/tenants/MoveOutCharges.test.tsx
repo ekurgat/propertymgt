@@ -13,7 +13,7 @@ const mocked = vi.mocked(api)
 const tenancy: TenancyOut = {
   id: 7, tenant_id: 42, unit_id: 10, unit_label: 'A1', property_id: 1, property_name: 'Elim Springs',
   start_date: '2026-11-16', end_date: null, monthly_rent: '19000.00', deposit_amount: '19000.00', account_number: 'A1001',
-  status: 'active', charges: [], balance: '0.00', deposit_held: '19000.00',
+  status: 'active', charges: [], balance: '0.00', deposit_held: '19000.00', agreement: null,
 }
 const tenant: TenantDetail = {
   id: 42, title: null, full_name: 'Steve Otieno', email: null, phone: null, id_number: null,

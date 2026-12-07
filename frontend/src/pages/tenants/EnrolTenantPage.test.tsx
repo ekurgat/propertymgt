@@ -2,7 +2,7 @@ import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import { todayISO } from '../../dates'
 import { makeMe, renderPage } from '../../test/render'
 import { EnrolTenantPage } from './EnrolTenantPage'
@@ -13,14 +13,20 @@ vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) })
 
 const mocked = vi.mocked(api)
 let mode: 'prorated' | 'full' = 'prorated'
+let agreementFails = false
 const property = { id: 1, name: 'Elim Springs', location: null, water_rate_override: null, is_active: true, unit_count: 2, occupied_count: 1 }
 const unit = { id: 10, property_id: 1, label: 'A1', unit_type: 'bedsitter', default_rent: '19000.00', water_meter_number: 'WM-7', is_active: true, occupied: false, tenant_name: null, tenancy_id: null, tenant_id: null }
 const taken = { ...unit, id: 11, label: 'A2', occupied: true, tenant_name: 'Someone', tenancy_id: 3, tenant_id: 4 }
 
 beforeEach(() => {
   mode = 'prorated'
+  agreementFails = false
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
+    if (path === '/tenancies/7/agreement') {
+      if (agreementFails) throw new ApiError(415, 'unsupported_file_type')
+      return { filename: 'lease.pdf', content_type: 'application/pdf', size: 9, uploaded_at: '2026-12-07T10:00:00Z' }
+    }
     if (path === '/tenants/enrol') return { tenant_id: 42, tenancy_id: 7, account_number: 'A1001', invoice_id: 9, invoice_number: 'INV1001KE', invitation_id: null }
     if (path === '/properties') return [property]
     if (path === '/properties/1/units') return [unit, taken]
@@ -83,6 +89,59 @@ describe('EnrolTenantPage', () => {
     expect(body).not.toHaveProperty('email')
     expect(await screen.findByText('Tenant detail page')).toBeInTheDocument()
     expect(screen.getByText(/move-in invoice INV1001KE issued/i)).toBeInTheDocument()
+    // no agreement chosen: nothing uploaded
+    expect(mocked.mock.calls.some(([p]) => p === '/tenancies/7/agreement')).toBe(false)
+  })
+
+  async function toReview(user: ReturnType<typeof userEvent.setup>) {
+    renderEnrol()
+    await user.type(screen.getByLabelText(/full name/i), 'Steve Otieno')
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await waitFor(() => expect(screen.getByLabelText(/monthly rent/i)).toHaveValue('19000.00'))
+    await user.click(screen.getByRole('button', { name: 'Next' }))
+    await user.click(await screen.findByRole('button', { name: 'Next' }))
+    await screen.findByText('Move-in invoice (estimate)')
+  }
+
+  const lease = () => new File(['%PDF-1.7 x'], 'lease.pdf', { type: 'application/pdf' })
+  const fileInput = () => document.querySelector('input[type="file"]') as HTMLInputElement
+
+  it('uploads the chosen agreement after enrolling', async () => {
+    const user = userEvent.setup()
+    await toReview(user)
+    expect(screen.getByText('Tenancy agreement')).toBeInTheDocument()
+    const file = lease()
+    await user.upload(fileInput(), file)
+    await user.click(screen.getByRole('button', { name: 'Enrol tenant' }))
+    expect(await screen.findByText('Tenant detail page')).toBeInTheDocument()
+    const call = mocked.mock.calls.find(([p]) => p === '/tenancies/7/agreement')!
+    expect(call[1]!.method).toBe('PUT')
+    expect((call[1]!.body as FormData).get('file')).toBe(file)
+    const order = mocked.mock.calls.map(([p]) => p)
+    expect(order.indexOf('/tenants/enrol')).toBeLessThan(order.indexOf('/tenancies/7/agreement'))
+    expect(screen.getByText(/agreement attached/i)).toBeInTheDocument()
+  })
+
+  it('keeps the enrolment and warns when the agreement upload fails', async () => {
+    agreementFails = true
+    const user = userEvent.setup()
+    await toReview(user)
+    await user.upload(fileInput(), lease())
+    await user.click(screen.getByRole('button', { name: 'Enrol tenant' }))
+    expect(await screen.findByText('Tenant detail page')).toBeInTheDocument()
+    expect(screen.getByText('Tenant enrolled, but the agreement was not uploaded — add it from the tenancy page.')).toBeInTheDocument()
+  })
+
+  it('refuses an agreement over 10 MB before enrolling', async () => {
+    const user = userEvent.setup()
+    await toReview(user)
+    const big = new File(['x'], 'big.pdf', { type: 'application/pdf' })
+    Object.defineProperty(big, 'size', { value: 10 * 1024 * 1024 + 1 })
+    await user.upload(fileInput(), big)
+    expect(await screen.findByText('The agreement is too large. The limit is 10 MB.')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Enrol tenant' }))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(mocked.mock.calls.some(([p]) => p === '/tenants/enrol')).toBe(false)
   })
 
   it('does not leave step 1 without a name', async () => {

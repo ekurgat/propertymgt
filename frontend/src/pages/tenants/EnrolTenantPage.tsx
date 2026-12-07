@@ -1,6 +1,8 @@
-import { Alert, Box, Button, Checkbox, Group, Select, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
+import { Alert, Box, Button, Checkbox, FileInput, Group, Select, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
+import { notifications } from '@mantine/notifications'
+import { IconPaperclip } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
@@ -17,6 +19,7 @@ import { enrolPayload, type EnrolValues } from './enrol'
 import { vehicleErrors, vehiclesText, toVehiclesIn } from './vehicles'
 import { VehiclesEditor } from './VehiclesEditor'
 import { moveInPreview, type PreviewLine } from './moveIn'
+import { AGREEMENT_ACCEPT, AGREEMENT_NOT_UPLOADED, agreementFileError, uploadAgreement } from './agreement'
 
 const STEPS = [
   { label: 'Tenant', description: 'Who is moving in' },
@@ -52,6 +55,9 @@ export function EnrolTenantPage() {
   const phone = useIsPhone()
   const [params] = useSearchParams()
   const [active, setActive] = useState(0)
+  // Optional tenancy agreement: uploaded right after a successful enrolment (which stays JSON).
+  const [agreement, setAgreement] = useState<File | null>(null)
+  const agreementError = agreement ? agreementFileError(agreement) : null
 
   const form = useForm<EnrolValues>({
     initialValues: {
@@ -127,13 +133,25 @@ export function EnrolTenantPage() {
   }, [unit, setFieldValue])
 
   const enrol = useMutation({
-    mutationFn: (v: EnrolValues) => api<EnrolOut>('/tenants/enrol', { method: 'POST', json: enrolPayload(v) }),
-    onSuccess: (out) => {
+    mutationFn: async (v: EnrolValues) => {
+      const out = await api<EnrolOut>('/tenants/enrol', { method: 'POST', json: enrolPayload(v) })
+      let attached: boolean | null = null
+      if (agreement) {
+        // The enrolment stands whatever happens to the upload.
+        attached = await uploadAgreement(out.tenancy_id, agreement).then(
+          () => true,
+          () => false,
+        )
+      }
+      return { out, attached }
+    },
+    onSuccess: ({ out, attached }) => {
       void qc.invalidateQueries({ queryKey: ['tenants'] })
       void qc.invalidateQueries({ queryKey: ['units'] })
       void qc.invalidateQueries({ queryKey: ['properties'] })
       void qc.invalidateQueries({ queryKey: ['invoices'] })
-      notifyOk(`Tenant enrolled on account ${out.account_number}. Move-in invoice ${out.invoice_number} issued.`)
+      notifyOk(`Tenant enrolled on account ${out.account_number}. Move-in invoice ${out.invoice_number} issued.${attached ? ' Agreement attached.' : ''}`)
+      if (attached === false) notifications.show({ color: 'yellow', message: AGREEMENT_NOT_UPLOADED, autoClose: false })
       navigate(`/tenants/${out.tenant_id}`)
     },
     onError: notifyError,
@@ -172,7 +190,7 @@ export function EnrolTenantPage() {
           onSubmit={(e) => {
             e.preventDefault()
             if (active < STEPS.length - 1) next()
-            else enrol.mutate(form.values)
+            else if (!agreementError) enrol.mutate(form.values)
           }}
         >
           <Stepper active={active} onStepClick={(s) => s < active && setActive(s)} allowNextStepsSelect={false} color="control" size="sm" mb="lg">
@@ -310,6 +328,18 @@ export function EnrolTenantPage() {
                   </Box>
                 )}
               </Box>
+              <FileInput
+                label="Tenancy agreement"
+                description="Optional. The signed agreement as a PDF or photo (PNG or JPEG), up to 10 MB. Uploaded once the tenant is enrolled."
+                placeholder="Choose a file"
+                accept={AGREEMENT_ACCEPT}
+                leftSection={<IconPaperclip size={16} stroke={1.75} />}
+                value={agreement}
+                onChange={setAgreement}
+                error={agreementError}
+                clearable
+                maw={480}
+              />
               {enrol.isError && (
                 <Alert color="red" variant="light" role="alert">
                   The tenant was not enrolled. {friendlyError(enrol.error)}

@@ -32,6 +32,7 @@ from app.models import (
 )
 from app.readings import service as readings
 from app.staff.router import create_invitation
+from app.tenants.documents import agreement_out, find_agreement
 from app.tenants.schemas import (
     ApplyDepositIn,
     ChargeIn,
@@ -123,6 +124,7 @@ def _tenancy_out(ctx: CompanyContext, t: Tenancy) -> TenancyOut:
         charges=[ChargeOut.model_validate(c, from_attributes=True) for c in charges],
         balance=service.tenancy_balance(ctx.db, t.id),
         deposit_held=service.deposit_held(ctx.db, t.id),
+        agreement=agreement_out(find_agreement(ctx, t.id)),
     )
 
 

@@ -125,6 +125,12 @@ def _operations_chain(c, company_id, property_id, key):
         "values (:c, :t, 'damages', 'Broken window', 100)",
         c=company_id, t=ids["tenancy"],
     )
+    ids["tenancy_document"] = _ins(
+        c,
+        "insert into tenancy_documents (company_id, tenancy_id, kind, filename, content_type, "
+        "size, storage_key) values (:c, :t, 'agreement', 'lease.pdf', 'application/pdf', 1, :k)",
+        c=company_id, t=ids["tenancy"], k=f"documents/{company_id}/lease-{key}.pdf",
+    )
     return ids
 
 
@@ -320,7 +326,7 @@ OPERATIONS_TABLES = [
     "daraja_callbacks",
 ]  # fmt: skip
 SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
-                 "imports", "maintenance_requests", "late_penalties", "move_out_charges"]
+                 "imports", "maintenance_requests", "late_penalties", "move_out_charges", "tenancy_documents"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -411,6 +417,12 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
         "move_out_charges": (
             ("insert into move_out_charges (company_id, tenancy_id, category, description, "
              "amount) values (:b, :t, 'other', 'Evil', 1)"),
+            {"t": b["tenancy"]},
+        ),
+        "tenancy_documents": (
+            ("insert into tenancy_documents (company_id, tenancy_id, kind, filename, "
+             "content_type, size, storage_key) values (:b, :t, 'agreement', 'x.pdf', "
+             "'application/pdf', 1, 'documents/evil.pdf')"),
             {"t": b["tenancy"]},
         ),
     }
@@ -526,7 +538,8 @@ def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, t
 
 
 STAFF_ONLY_TABLES = ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks",
-                     "imports", "audit_log", "invitations", "move_out_charges"]
+                     "imports", "audit_log", "invitations", "move_out_charges",
+                     "tenancy_documents"]
 
 
 @pytest.mark.parametrize("table", STAFF_ONLY_TABLES)
@@ -694,7 +707,7 @@ def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants)
 IMPORT_DELETABLE = {"properties": "property", "units": "unit", "tenants": "tenant",
                     "tenancies": "tenancy", "meter_readings": "meter_reading",
                     "ledger_entries": "ledger_entry"}
-DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines", "move_out_charges")
+DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines", "move_out_charges", "tenancy_documents")
 
 
 @pytest.mark.parametrize(

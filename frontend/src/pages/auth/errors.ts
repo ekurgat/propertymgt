@@ -65,6 +65,9 @@ const MESSAGES: Record<string, string> = {
   payment_already_reversed: 'This payment has already been reversed.',
   payment_changed: 'This payment was changed by someone else. Refresh and try again.',
   file_too_large: 'The file is too large. The limit is 5 MB.',
+  unsupported_file_type: 'Upload the agreement as a PDF, PNG or JPEG file.',
+  no_agreement: 'This tenancy has no agreement attached.',
+  file_missing: 'The agreement file could not be found. Upload it again.',
   unsupported_file: 'Upload the statement as a CSV or Excel (.xlsx) file.',
   statement_header_not_found: 'No "Receipt No." header row was found in the file.',
   statement_columns_missing:

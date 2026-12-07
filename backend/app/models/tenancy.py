@@ -6,6 +6,7 @@ from sqlalchemy import (
     Date,
     ForeignKey,
     ForeignKeyConstraint,
+    Integer,
     Numeric,
     Text,
     UniqueConstraint,
@@ -108,3 +109,26 @@ class MoveOutCharge(IdMixin, CreatedMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     invoice_id: Mapped[int | None] = mapped_column(BigInteger)
     created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+
+class TenancyDocument(IdMixin, CreatedMixin, Base):
+    """A file attached to a tenancy (kind 'agreement'), one per (tenancy, kind). The bytes are
+    on disk at storage_dir/storage_key; created_at is when the current file was uploaded
+    (migration 0020)."""
+
+    __tablename__ = "tenancy_documents"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+        UniqueConstraint("tenancy_id", "kind"),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    kind: Mapped[str] = mapped_column(Text)  # agreement
+    filename: Mapped[str] = mapped_column(Text)
+    content_type: Mapped[str] = mapped_column(Text)
+    size: Mapped[int] = mapped_column(Integer)
+    storage_key: Mapped[str] = mapped_column(Text)
+    uploaded_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

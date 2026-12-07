@@ -30,6 +30,7 @@ from app.search.router import router as search_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
 from app.staff.router import router as staff_router
+from app.tenants import documents as tenancy_documents
 from app.tenants.router import router as tenants_router
 from app.upload_limit import UploadLimitMiddleware
 
@@ -82,7 +83,11 @@ async def csrf_middleware(request: Request, call_next):
 app.add_middleware(
     UploadLimitMiddleware, paths=UPLOAD_PATHS,
     limit=lambda: statements.MAX_BYTES + UPLOAD_ENVELOPE,
-    path_limits={"/api/company/logo": lambda: company_router_mod.MAX_LOGO_BYTES + UPLOAD_ENVELOPE},
+    path_limits={
+        "/api/company/logo": lambda: company_router_mod.MAX_LOGO_BYTES + UPLOAD_ENVELOPE,
+        tenancy_documents.AGREEMENT_PATH:
+            lambda: tenancy_documents.MAX_AGREEMENT_BYTES + UPLOAD_ENVELOPE,
+    },
     default_limit=DEFAULT_BODY_LIMIT)
 
 app.include_router(auth_router)
@@ -93,6 +98,7 @@ app.include_router(properties_router)
 app.include_router(staff_router)
 app.include_router(invitations_router)
 app.include_router(tenants_router)
+app.include_router(tenancy_documents.router)
 app.include_router(readings_router)
 app.include_router(billing_router)
 app.include_router(penalties_router)

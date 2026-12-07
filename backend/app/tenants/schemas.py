@@ -210,6 +210,15 @@ class ChargeOut(BaseModel):
     amount: MoneyOut
 
 
+class AgreementOut(BaseModel):
+    """The tenancy agreement's metadata (the file: GET /api/tenancies/{id}/agreement)."""
+
+    filename: str
+    content_type: str
+    size: int
+    uploaded_at: datetime
+
+
 class TenancyOut(BaseModel):
     id: int
     tenant_id: int
@@ -226,6 +235,7 @@ class TenancyOut(BaseModel):
     charges: list[ChargeOut]
     balance: MoneyOut
     deposit_held: MoneyOut
+    agreement: AgreementOut | None = None  # None: no agreement attached
 
 
 class TenantDetail(BaseModel):

@@ -1,5 +1,5 @@
 import { ActionIcon, Alert, Button, Group, Modal, Skeleton, Text, Tooltip } from '@mantine/core'
-import { IconDownload, IconExternalLink, IconFileTypePdf, IconRefresh } from '@tabler/icons-react'
+import { IconDownload, IconExternalLink, IconFileTypePdf, IconPhoto, IconRefresh } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { apiBlob } from '../api/client'
 import { friendlyError } from '../pages/auth/errors'
@@ -7,14 +7,15 @@ import { fallbackPdfName, pdfPath } from './pdf'
 import { useIsPhone } from './useIsPhone'
 
 /** The outcome of one fetch, tagged with the request it answers; any other request reads as loading. */
-type PdfResult = { request: string } & ({ status: 'ready'; url: string; name: string } | { status: 'error'; message: string })
+type PdfResult = { request: string } & ({ status: 'ready'; url: string; name: string; image: boolean } | { status: 'error'; message: string })
 
 export interface PdfPreviewModalProps {
   opened: boolean
   onClose: () => void
   /** Report name: the modal title and the basis of the fallback filename. */
   title: string
-  /** API path of the PDF, with `format=pdf` already on it (see `pdfPath`). */
+  /** API path of the PDF, with `format=pdf` already on it (see `pdfPath`). A path that serves a
+   *  PNG or JPEG (e.g. a scanned agreement) is shown as an image. */
   path: string
   /** Download name when the server sends no Content-Disposition filename. */
   filename?: string
@@ -22,7 +23,8 @@ export interface PdfPreviewModalProps {
 
 /**
  * A large in-page PDF viewer: fetches the PDF through the api client (session cookie, refresh,
- * error codes), shows it in an iframe from a blob URL, and offers Download and Open in new tab.
+ * error codes), shows it in an iframe from a blob URL (an image response in an img instead),
+ * and offers Download and Open in new tab.
  * The blob URL is revoked when the modal closes or the path changes.
  */
 export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfPreviewModalProps) {
@@ -38,10 +40,11 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
     apiBlob(path)
       .then(({ blob, filename: served }) => {
         if (cancelled) return
+        const image = blob.type === 'image/png' || blob.type === 'image/jpeg'
         // Some servers send a generic type; the iframe only renders inline as application/pdf.
-        const pdf = blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' })
-        url = URL.createObjectURL(pdf)
-        setResult({ request, status: 'ready', url, name: served ?? filename ?? fallbackPdfName(title) })
+        const shown = image || blob.type === 'application/pdf' ? blob : new Blob([blob], { type: 'application/pdf' })
+        url = URL.createObjectURL(shown)
+        setResult({ request, status: 'ready', url, name: served ?? filename ?? fallbackPdfName(title), image })
       })
       .catch((err: unknown) => {
         if (!cancelled) setResult({ request, status: 'error', message: friendlyError(err) })
@@ -62,6 +65,8 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
     onClose()
   }
   const frameHeight = phone ? 'calc(100dvh - 76px)' : 'calc(100vh - 160px)'
+  const downloadLabel = ready?.image ? 'Download' : 'Download PDF'
+  const TitleIcon = ready?.image ? IconPhoto : IconFileTypePdf
 
   return (
     <Modal.Root opened={opened} onClose={close} size="90%" fullScreen={phone} centered={!phone}>
@@ -69,15 +74,15 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
       <Modal.Content>
         <Modal.Header py="xs">
           <Group gap={8} wrap="nowrap" miw={0} style={{ flex: 1 }}>
-            <IconFileTypePdf size={18} stroke={1.75} aria-hidden />
+            <TitleIcon size={18} stroke={1.75} aria-hidden />
             <Modal.Title style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{title}</Modal.Title>
           </Group>
           <Group gap="xs" wrap="nowrap">
             {ready &&
               (phone ? (
                 <>
-                  <Tooltip label="Download PDF">
-                    <ActionIcon component="a" href={ready.url} download={ready.name} variant="default" size="lg" aria-label="Download PDF">
+                  <Tooltip label={downloadLabel}>
+                    <ActionIcon component="a" href={ready.url} download={ready.name} variant="default" size="lg" aria-label={downloadLabel}>
                       <IconDownload size={16} stroke={2} />
                     </ActionIcon>
                   </Tooltip>
@@ -93,7 +98,7 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
                     Open in new tab
                   </Button>
                   <Button component="a" href={ready.url} download={ready.name} size="xs" leftSection={<IconDownload size={14} stroke={2} />}>
-                    Download PDF
+                    {downloadLabel}
                   </Button>
                 </>
               ))}
@@ -116,7 +121,14 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
               </Button>
             </Alert>
           )}
-          {ready && <iframe title={`${title} PDF`} src={ready.url} style={{ display: 'block', width: '100%', height: frameHeight, border: 0 }} />}
+          {ready &&
+            (ready.image ? (
+              <div style={{ height: frameHeight, overflow: 'auto', textAlign: 'center' }}>
+                <img alt={title} src={ready.url} style={{ maxWidth: '100%', height: 'auto' }} />
+              </div>
+            ) : (
+              <iframe title={`${title} PDF`} src={ready.url} style={{ display: 'block', width: '100%', height: frameHeight, border: 0 }} />
+            ))}
         </Modal.Body>
       </Modal.Content>
     </Modal.Root>

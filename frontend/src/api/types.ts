@@ -952,6 +952,16 @@ export interface TenancyOut {
   charges: TenancyCharge[]
   balance: string
   deposit_held: string
+  /** The attached tenancy agreement, or null (the file: GET /api/tenancies/{id}/agreement). */
+  agreement: TenancyAgreement | null
+}
+
+/** PUT /api/tenancies/{id}/agreement; also `TenancyOut.agreement`. */
+export interface TenancyAgreement {
+  filename: string
+  content_type: 'application/pdf' | 'image/png' | 'image/jpeg'
+  size: number
+  uploaded_at: string
 }
 
 /** GET /api/tenants/{id} */

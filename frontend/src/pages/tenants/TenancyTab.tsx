@@ -14,6 +14,7 @@ import { chargeErrors, toChargesIn, toDraft, type ChargeDraft } from './chargeDr
 import { ChargesEditor } from './charges'
 import { fromCents, toCents } from './moveIn'
 import { MoveOutChargesSection } from './MoveOutCharges'
+import { TenancyAgreementCard } from './TenancyAgreement'
 import { pendingCharges, useMoveOutCharges } from './moveOutQueries'
 
 const KSH = (
@@ -375,6 +376,7 @@ export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy:
           </dl>
         </SimpleGrid>
       </SectionCard>
+      <TenancyAgreementCard tenancy={tenancy} />
       {active && <TermsForm tenancy={tenancy} />}
       {active && <MoveOutChargesSection tenancy={tenancy} />}
       <EndTenancyModal tenancy={tenancy} opened={ending} onClose={() => setEnding(false)} />
