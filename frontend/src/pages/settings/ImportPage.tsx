@@ -260,7 +260,7 @@ function PastImports({ onOpen }: { onOpen: (id: number) => void }) {
     },
   ]
   return (
-    <SectionCard flush title="Past imports" description="A committed import can be rolled back until an invoice or payment touches its tenancies.">
+    <SectionCard flush title="Past imports" description="A committed import can be rolled back until its tenancies have invoices, payments, move-out charges or an agreement.">
       {isLoading ? (
         <TableSkeleton cols={5} />
       ) : !data?.length ? (
@@ -324,7 +324,7 @@ export function ImportPage() {
             balances of <Money value={s.opening_balance} kind="balance" /> and deposits held of <Money value={s.deposit_held} />.
           </Text>
           <Text size="sm">
-            No invoices are created: these tenancies are billed from the next billing run. You can roll the import back until an invoice or payment touches them.
+            No invoices are created: these tenancies are billed from the next billing run. You can roll the import back until they have invoices, payments, move-out charges or an agreement.
           </Text>
         </Stack>
       ),
