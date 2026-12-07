@@ -21,7 +21,7 @@ export function agreementUploadError(err: unknown): string {
 export function uploadAgreement(tenancyId: number, file: File): Promise<TenancyAgreement> {
   const fd = new FormData()
   fd.append('file', file)
-  return api<TenancyAgreement>(`/tenancies/${tenancyId}/agreement`, { method: 'PUT', body: fd })
+  return api<TenancyAgreement>(agreementPath(tenancyId), { method: 'PUT', body: fd })
 }
 
 export function agreementPath(tenancyId: number): string {

@@ -106,6 +106,22 @@ describe('InvoiceDetailPage', () => {
     )
   })
 
+  it('warns on the void form of a final invoice only', async () => {
+    const user = userEvent.setup()
+    const warning = /This is the final invoice\. Move-out charges, the final water bill and the deposit applied on it are reversed and cannot be billed again\./
+    const view = renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Void' }))
+    expect(within(await screen.findByRole('dialog', { name: 'Void invoice INV1005KE' })).queryByText(warning)).not.toBeInTheDocument()
+    view.unmount()
+
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation(async (path: string, init?: unknown) => (path === '/invoices/30' ? { ...invoice, kind: 'final' } : base(path, init as never)))
+    renderInvoice()
+    await user.click(await screen.findByRole('button', { name: 'Void' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Void invoice INV1005KE' })
+    expect(within(dialog).getByText(warning)).toBeInTheDocument()
+  })
+
   it('voids with a reason', async () => {
     const user = userEvent.setup()
     const invalidate = vi.spyOn(QueryClient.prototype, 'invalidateQueries')

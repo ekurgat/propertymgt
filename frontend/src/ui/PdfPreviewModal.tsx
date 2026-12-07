@@ -107,12 +107,12 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
         </Modal.Header>
         <Modal.Body p={0}>
           {state.status === 'loading' && (
-            <div role="status" aria-label="Loading PDF" style={{ padding: 'var(--mantine-spacing-md)' }}>
+            <div role="status" aria-label="Loading preview" style={{ padding: 'var(--mantine-spacing-md)' }}>
               <Skeleton height={`calc(${frameHeight} - 32px)`} radius="sm" />
             </div>
           )}
           {state.status === 'error' && (
-            <Alert color="red" variant="light" m="md" title="Could not load the PDF">
+            <Alert color="red" variant="light" m="md" title="Could not load the file">
               <Text size="sm" mb="sm">
                 {state.message}
               </Text>

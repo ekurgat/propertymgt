@@ -117,7 +117,7 @@ describe('ImportPage', () => {
     const table = await screen.findByRole('table', { name: 'Past imports' })
     const [blocked, open] = within(table).getAllByRole('button', { name: 'Roll back' })
     expect(blocked).toBeDisabled()
-    expect(within(table).getByText('Invoices or payments exist')).toBeInTheDocument()
+    expect(within(table).getByText('Billing or tenancy records exist')).toBeInTheDocument()
     await user.click(open)
     const dialog = await screen.findByRole('dialog', { name: 'Roll back this import?' })
     expect(within(dialog).getByText(/imported from new.csv/)).toBeInTheDocument()

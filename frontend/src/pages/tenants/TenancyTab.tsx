@@ -7,12 +7,11 @@ import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { api } from '../../api/client'
 import type { EndOut, TenancyOut, TenantDetail } from '../../api/types'
 import { formatDate, todayISO } from '../../dates'
-import { formatKsh, toMoneyString } from '../../format'
+import { formatKsh, fromCents, toCents, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { Money, SectionCard } from '../../ui'
 import { chargeErrors, toChargesIn, toDraft, type ChargeDraft } from './chargeDrafts'
 import { ChargesEditor } from './charges'
-import { fromCents, toCents } from './moveIn'
 import { MoveOutChargesSection } from './MoveOutCharges'
 import { TenancyAgreementCard } from './TenancyAgreement'
 import { pendingCharges, useMoveOutCharges } from './moveOutQueries'
@@ -103,7 +102,14 @@ type Settlement = 'deduct' | 'tenant_pays'
 
 /** Balance + pending charges, less the deposit when it is deducted: what is left to settle
  *  (before any final water bill). */
-function SettlementSummary({ tenancy, chargesTotal, settlement }: { tenancy: TenancyOut; chargesTotal: string; settlement: Settlement }) {
+function SettlementSummary({ tenancy, chargesTotal, settlement, status }: { tenancy: TenancyOut; chargesTotal: string; settlement: Settlement; status: 'pending' | 'error' | 'success' }) {
+  if (status === 'pending') {
+    return (
+      <Text size="sm" c="dimmed" role="status">
+        Loading move-out charges…
+      </Text>
+    )
+  }
   const deducted = settlement === 'deduct' ? toCents(tenancy.deposit_held) : 0
   const result = toCents(tenancy.balance) + toCents(chargesTotal) - deducted
   return (
@@ -112,19 +118,29 @@ function SettlementSummary({ tenancy, chargesTotal, settlement }: { tenancy: Ten
         <Pair label="Current balance">
           <Money value={tenancy.balance} kind="balance" />
         </Pair>
-        <Pair label="Move-out charges">
-          <Money value={chargesTotal} />
-        </Pair>
+        {status === 'success' && (
+          <Pair label="Move-out charges">
+            <Money value={chargesTotal} />
+          </Pair>
+        )}
         <Pair label="Deposit held">
           <Money value={tenancy.deposit_held} />
         </Pair>
-        <Pair label={result < 0 ? 'Refund due' : result > 0 ? 'Tenant owes' : 'Settled'}>
-          <Money value={fromCents(Math.abs(result))} fw={600} />
-        </Pair>
+        {status === 'success' && (
+          <Pair label={result < 0 ? 'Refund due' : result > 0 ? 'Tenant owes' : 'Settled'}>
+            <Money value={fromCents(Math.abs(result))} fw={600} />
+          </Pair>
+        )}
       </dl>
-      <Text size="xs" c="dimmed" mt={4}>
-        Before any final water bill.
-      </Text>
+      {status === 'error' ? (
+        <Text size="sm" c="red" role="alert" mt={4}>
+          Could not load the move-out charges.
+        </Text>
+      ) : (
+        <Text size="xs" c="dimmed" mt={4}>
+          Before any final water bill.
+        </Text>
+      )}
     </Box>
   )
 }
@@ -198,7 +214,7 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
                   : 'The deposit stays held. Once the tenant has paid, use Apply deposit and then Refund to return it.'}
             </Text>
           </Stack>
-          <SettlementSummary tenancy={tenancy} chargesTotal={chargesTotal} settlement={settlement} />
+          <SettlementSummary tenancy={tenancy} chargesTotal={chargesTotal} settlement={settlement} status={charges.status} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel

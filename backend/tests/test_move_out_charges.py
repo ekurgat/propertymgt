@@ -146,6 +146,24 @@ def test_end_deduct_from_deposit_bills_charges_before_the_deposit_line(client, o
         assert (resp.status_code, resp.json()) == (409, {"detail": "charge_billed"})
 
 
+def test_end_deduct_when_charges_exceed_the_deposit(client, owner_engine):
+    co, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    _pay(owner_engine, co, tid, 28500)  # balance 0, deposit held 19000
+    _add(client, tid, amount="25000")
+    r = client.post(f"/api/tenancies/{tid}/end",
+                    json={"end_date": "2026-11-30", "apply_deposit": True})
+    assert r.status_code == 200, r.text
+    end = r.json()
+    assert _lines(owner_engine, end["final_invoice_id"]) == [
+        ("damages", "25000.00", "Broken window"), ("deposit", "-19000.00", "Deposit applied")]
+    inv = client.get(f"/api/invoices/{end['final_invoice_id']}").json()
+    assert (inv["status"], inv["charges"], inv["total"]) == ("open", "6000.00", "6000.00")
+    # the tenant owes the 6000 left after the whole deposit
+    assert (end["tenancy"]["balance"], end["tenancy"]["deposit_held"],
+            end["deposit_applied"]) == ("6000.00", "0.00", "19000.00")
+
+
 def test_end_tenant_pays_keeps_deposit_held(client, owner_engine):
     co, _, uid = _setup(owner_engine, client)
     tid = _enrol(client, uid).json()["tenancy_id"]

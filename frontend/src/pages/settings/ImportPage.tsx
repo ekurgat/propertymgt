@@ -252,7 +252,7 @@ function PastImports({ onOpen }: { onOpen: (id: number) => void }) {
               >
                 Roll back
               </Button>
-              {i.rollback_blocked && <Hint>Invoices or payments exist</Hint>}
+              {i.rollback_blocked && <Hint>Billing or tenancy records exist</Hint>}
             </Stack>
           )}
         </Group>

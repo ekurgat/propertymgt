@@ -2,7 +2,6 @@ import dayjs from 'dayjs'
 import type { ChargeIn, LineCategory } from '../../api/types'
 import { fromCents, toCents } from '../../format'
 
-export { fromCents, toCents }
 
 export interface PreviewLine {
   /** Position in the invoice, a stable React key. */

@@ -540,3 +540,32 @@ def test_issue_refused_until_import_during_draft_run_is_refreshed(client, co):
     assert imported <= set(billed)
     steve = billed[done["rows"][0]["tenancy_id"]]
     assert (steve["balance_bf"], steve["charges"]) == ("4500.00", "21000.00")
+
+
+def test_rollback_refused_after_move_out_charge_or_agreement(client, co, owner_engine, tmp_path,
+                                                             monkeypatch):
+    from app.config import get_settings
+    monkeypatch.setenv("STORAGE_DIR", str(tmp_path))
+    get_settings.cache_clear()
+    try:
+        done = _commit_valid(client)
+        tid = done["rows"][0]["tenancy_id"]
+        assert client.get("/api/imports").json()[0]["rollback_blocked"] is None
+        r = client.post(f"/api/tenancies/{tid}/move-out-charges",
+                        json={"category": "damages", "description": "Window", "amount": "500"})
+        assert r.status_code == 201, r.text
+        assert client.get("/api/imports").json()[0]["rollback_blocked"] == "import_has_activity"
+        r = client.post(f"/api/imports/{done['id']}/rollback")
+        assert (r.status_code, r.json()) == (409, {"detail": "import_has_activity"})
+
+        other = _commit_valid(client, [_row(property="Second Court", email="", account_number="")])
+        tid2 = other["rows"][0]["tenancy_id"]
+        assert client.get("/api/imports").json()[0]["rollback_blocked"] is None
+        r = client.put(f"/api/tenancies/{tid2}/agreement",
+                       files={"file": ("lease.pdf", b"%PDF-1.7\nx", "application/pdf")})
+        assert r.status_code == 200, r.text
+        assert client.get("/api/imports").json()[0]["rollback_blocked"] == "import_has_activity"
+        r = client.post(f"/api/imports/{other['id']}/rollback")
+        assert (r.status_code, r.json()) == (409, {"detail": "import_has_activity"})
+    finally:
+        get_settings.cache_clear()

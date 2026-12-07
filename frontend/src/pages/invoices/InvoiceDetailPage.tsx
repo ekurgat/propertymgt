@@ -59,6 +59,11 @@ function VoidModal({ invoice, onClose }: { invoice: InvoiceDetail; onClose: () =
             Reverses its <Money value={invoice.charges} /> of charges on the tenant&apos;s statement and re-opens the invoice it closed. The number stays used.
             An invoice with payments against it cannot be voided.
           </Text>
+          {invoice.kind === 'final' && (
+            <Alert color="orange" variant="light">
+              This is the final invoice. Move-out charges, the final water bill and the deposit applied on it are reversed and cannot be billed again.
+            </Alert>
+          )}
           <Textarea label="Reason" required rows={3} placeholder="Billed the wrong unit" data-autofocus {...form.getInputProps('reason')} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>

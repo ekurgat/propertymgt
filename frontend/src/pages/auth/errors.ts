@@ -83,7 +83,7 @@ const MESSAGES: Record<string, string> = {
   import_invalid: 'Some rows are no longer valid (the data changed since the preview). Check the errors and upload the file again.',
   import_not_preview: 'This import has already been committed.',
   import_not_committed: 'Only a committed import can be rolled back.',
-  import_has_activity: 'Invoices or payments already exist for these tenancies, so the import can no longer be rolled back.',
+  import_has_activity: 'Invoices, payments, move-out charges or agreements already exist for these tenancies, so the import can no longer be rolled back.',
   import_in_use:
     'Some imported records are now in use (a tenant was invited, or units or readings were added), so the import cannot be rolled back.',
   tenant_not_linked:

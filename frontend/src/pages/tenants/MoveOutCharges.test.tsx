@@ -119,6 +119,64 @@ describe('Move-out charges', () => {
     )
   })
 
+  it('shows no settlement figures while the charges load', async () => {
+    const user = userEvent.setup()
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation((path: string, init?: { method?: string; json?: unknown }) =>
+      path === '/tenancies/7/move-out-charges' && !init?.method ? new Promise<MoveOutCharge[]>(() => {}) : base(path, init as never),
+    )
+    show()
+    await user.click(await screen.findByRole('button', { name: /end tenancy/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'End tenancy' })
+    expect(within(dialog).getByText('Loading move-out charges…')).toBeInTheDocument()
+    expect(within(dialog).queryByRole('group', { name: 'Settlement summary' })).not.toBeInTheDocument()
+    expect(within(dialog).queryByText(/Refund due|Tenant owes|Settled/)).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'End tenancy now' })).toBeEnabled()
+  })
+
+  it('shows an error, not a result line, when the charges fail to load', async () => {
+    const user = userEvent.setup()
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation(async (path: string, init?: { method?: string; json?: unknown }) => {
+      if (path === '/tenancies/7/move-out-charges' && !init?.method) throw new Error('boom')
+      return base(path, init as never)
+    })
+    show()
+    await user.click(await screen.findByRole('button', { name: /end tenancy/i }))
+    const dialog = await screen.findByRole('dialog', { name: 'End tenancy' })
+    expect(await within(dialog).findByText('Could not load the move-out charges.')).toBeInTheDocument()
+    expect(within(dialog).queryByText(/Refund due|Tenant owes|Settled/)).not.toBeInTheDocument()
+    expect(within(dialog).queryByText('Move-out charges')).not.toBeInTheDocument()
+    expect(within(dialog).getByRole('button', { name: 'End tenancy now' })).toBeEnabled()
+  })
+
+  it('edits a charge with PATCH', async () => {
+    const user = userEvent.setup()
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation(async (path: string, init?: { method?: string; json?: unknown }) => {
+      if (path === '/move-out-charges/1' && init?.method === 'PATCH') {
+        const body = init.json as { description: string; amount: string }
+        charges = charges.map((c) => (c.id === 1 ? { ...c, ...body } : c))
+        return charges[0]
+      }
+      return base(path, init as never)
+    })
+    show()
+    await user.click(await screen.findByRole('button', { name: 'Edit Broken window' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Edit move-out charge' })
+    const amount = within(dialog).getByRole('textbox', { name: /amount/i })
+    await user.clear(amount)
+    await user.type(amount, '3200')
+    await user.click(within(dialog).getByRole('button', { name: 'Save charge' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/move-out-charges/1', {
+        method: 'PATCH',
+        json: { category: 'damages', description: 'Broken window', amount: '3200.00' },
+      }),
+    )
+    expect(await screen.findByText('KSh 3,700.00')).toBeInTheDocument()
+  })
+
   it('hides the section on an ended tenancy', async () => {
     show({ ...tenancy, status: 'ended', end_date: '2026-11-30' })
     expect(await screen.findByText('A1 · Elim Springs')).toBeInTheDocument()

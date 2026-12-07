@@ -233,3 +233,23 @@ def test_staff_allowed_tenant_session_denied(client, owner_engine, storage):
     with owner_engine.begin() as c:
         assert c.execute(text("select content_type from tenancy_documents")).scalar_one() == (
             "application/pdf")
+
+
+@pytest.mark.parametrize("raw, data, expected", [
+    ("Lease.pdf", PDF, "Lease.pdf"),
+    ("photo.jpeg", JPEG, "photo.jpeg"),
+    ("photo.JPG", JPEG, "photo.JPG"),
+    ("scan.png", PDF, "scan.pdf"),
+    ("lease.pdf", PNG, "lease.png"),
+    ("noext", PDF, "noext.pdf"),
+    ("lease v1.2", PDF, "lease v1.2.pdf"),
+    ("report\u202egpj.pdf", PNG, "reportgpj.png"),  # bidi override removed, then retyped
+    ("\u200flease\u2066.pdf\u2069", PDF, "lease.pdf"),
+    (".pdf", PNG, "agreement.png"),
+])
+def test_stored_name_is_clean_and_matches_the_type(client, owner_engine, storage, raw, data, expected):
+    _, _, uid = _setup(owner_engine, client)
+    tid = _enrol(client, uid).json()["tenancy_id"]
+    r = _put(client, tid, data=data, name=raw, ctype="application/octet-stream")
+    assert r.status_code == 200, r.text
+    assert r.json()["filename"] == expected

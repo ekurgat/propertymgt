@@ -31,7 +31,11 @@ AGREEMENT = "agreement"
 # upload route path, for the request body limit (app.main)
 AGREEMENT_PATH = re.compile(r"/api/tenancies/\d+/agreement")
 
-_CONTROL = re.compile(r"[\x00-\x1f\x7f]")
+# ASCII controls plus the Unicode bidi marks, embeddings and isolates (they can disguise an
+# extension)
+_CONTROL = re.compile("[\x00-\x1f\x7f\u200e\u200f\u202a-\u202e\u2066-\u2069]")
+_EXT_LIKE = re.compile(r"\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}$")
+_SAME_EXT = {"pdf": {".pdf"}, "png": {".png"}, "jpg": {".jpg", ".jpeg"}}
 
 
 def _sniff(data: bytes) -> tuple[str, str] | None:
@@ -46,9 +50,15 @@ def _sniff(data: bytes) -> tuple[str, str] | None:
 
 
 def _clean_name(name: str | None, ext: str) -> str:
-    """The original file name, without any directory part or control characters."""
+    """The original file name, without any directory part, control or bidi characters, and
+    with the extension of the detected type (a different or missing one is replaced; a
+    matching .jpeg is kept)."""
     base = _CONTROL.sub("", PurePath((name or "").replace("\\", "/")).name).strip()
-    return base[:255] or f"agreement.{ext}"
+    suffix = PurePath(base).suffix
+    if suffix.lower() in _SAME_EXT[ext]:
+        return f"{base[: -len(suffix)][: 255 - len(suffix)]}{suffix}"
+    stem = _EXT_LIKE.sub("", base).rstrip(". ").lstrip(".")
+    return f"{(stem or 'agreement')[: 255 - len(ext) - 1]}.{ext}"
 
 
 def _root() -> Path:

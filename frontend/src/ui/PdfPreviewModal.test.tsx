@@ -36,7 +36,7 @@ describe('PdfPreviewModal', () => {
   it('shows the PDF in an iframe from a blob URL, with download and new-tab links', async () => {
     mockedBlob.mockResolvedValue({ blob: pdf(), filename: 'arrears-2026-12-06.pdf' })
     renderPage(<PdfPreviewModal opened onClose={() => {}} title="Arrears" path="/reports/arrears?format=pdf" />)
-    expect(screen.getByRole('status', { name: 'Loading PDF' })).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Loading preview' })).toBeInTheDocument()
     const frame = await screen.findByTitle('Arrears PDF')
     expect(frame).toHaveAttribute('src', 'blob:http://localhost/pdf-1')
     expect(mockedBlob).toHaveBeenCalledWith('/reports/arrears?format=pdf')
@@ -68,7 +68,7 @@ describe('PdfPreviewModal', () => {
     const user = userEvent.setup()
     mockedBlob.mockRejectedValueOnce(new ApiError(403, 'forbidden')).mockResolvedValueOnce({ blob: pdf(), filename: 'x.pdf' })
     renderPage(<PdfPreviewModal opened onClose={() => {}} title="Deposits" path="/reports/deposits?format=pdf" />)
-    expect(await screen.findByText('Could not load the PDF')).toBeInTheDocument()
+    expect(await screen.findByText('Could not load the file')).toBeInTheDocument()
     expect(screen.getByText('You do not have permission to do that.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Try again' }))
     expect(await screen.findByTitle('Deposits PDF')).toBeInTheDocument()

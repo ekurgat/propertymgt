@@ -44,11 +44,13 @@ from app.models import (
     Invoice,
     LedgerEntry,
     MeterReading,
+    MoveOutCharge,
     Payment,
     PortfolioImport,
     Property,
     Tenancy,
     TenancyCharge,
+    TenancyDocument,
     Tenant,
     Unit,
 )
@@ -569,8 +571,8 @@ def _ids(imp: PortfolioImport, key: str) -> list[int]:
 
 
 def has_activity(db: Session, imp: PortfolioImport) -> bool:
-    """An invoice (any status), a payment, or a ledger entry the import did not create touches
-    one of its tenancies."""
+    """An invoice (any status), a payment, a move-out charge, an agreement file, or a ledger
+    entry the import did not create touches one of its tenancies."""
     ids = _ids(imp, "tenancies")
     if not ids:
         return False
@@ -578,6 +580,8 @@ def has_activity(db: Session, imp: PortfolioImport) -> bool:
     return bool(db.scalar(select(
         exists().where(Invoice.tenancy_id.in_(ids))
         | exists().where(Payment.tenancy_id.in_(ids))
+        | exists().where(MoveOutCharge.tenancy_id.in_(ids))
+        | exists().where(TenancyDocument.tenancy_id.in_(ids))
         | exists().where(LedgerEntry.tenancy_id.in_(ids), LedgerEntry.id.not_in(own or [0]))
     )))
 
@@ -588,7 +592,8 @@ def rollback(db: Session, import_id: int) -> PortfolioImport:
 
     Locks the import, then its tenancies (lock order), so a billing run or payment either
     sees them gone or has already touched them. 409 import_not_committed;
-    409 import_has_activity (an invoice, payment or other ledger entry on its tenancies);
+    409 import_has_activity (an invoice, payment, move-out charge, agreement or other ledger
+    entry on its tenancies);
     409 import_in_use (an imported tenant has a portal account or invitation, or a later
     record — unit, tenancy, reading — uses an imported row; the foreign keys refuse).
     The DELETE grants are limited by policy to rows listed in a committed import

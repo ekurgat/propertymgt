@@ -12,7 +12,7 @@ import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PdfPreviewButton, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { categoryLabel } from './chargeDrafts'
 import { methodLabel } from '../payments/payments'
-import { fromCents, toCents } from './moveIn'
+import { fromCents, toCents } from '../../format'
 
 const KIND_LABELS: Record<string, string> = { move_in: 'Move-in', monthly: 'Monthly', final: 'Final' }
 
