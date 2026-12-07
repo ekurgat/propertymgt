@@ -970,6 +970,26 @@ export interface TenantDetail {
   tenancies: TenancyOut[]
 }
 
+export type MoveOutCategory = 'damages' | 'other'
+
+/** GET /api/tenancies/{id}/move-out-charges. Pending while invoice_id is null; End tenancy
+ *  bills each pending charge on the final invoice (then it is frozen). */
+export interface MoveOutCharge {
+  id: number
+  tenancy_id: number
+  category: MoveOutCategory
+  description: string
+  amount: string
+  invoice_id: number | null
+  created_at: string
+}
+
+export interface MoveOutChargeIn {
+  category: MoveOutCategory
+  description: string
+  amount: string
+}
+
 export interface EndOut {
   tenancy: TenancyOut
   final_invoice_id: number | null

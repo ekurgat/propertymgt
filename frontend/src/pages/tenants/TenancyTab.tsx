@@ -1,4 +1,4 @@
-import { Button, Group, Modal, SimpleGrid, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Box, Button, Group, Modal, SegmentedControl, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { IconCash, IconDoorExit, IconMailForward, IconReceiptRefund } from '@tabler/icons-react'
@@ -13,6 +13,8 @@ import { Money, SectionCard } from '../../ui'
 import { chargeErrors, toChargesIn, toDraft, type ChargeDraft } from './chargeDrafts'
 import { ChargesEditor } from './charges'
 import { fromCents, toCents } from './moveIn'
+import { MoveOutChargesSection } from './MoveOutCharges'
+import { pendingCharges, useMoveOutCharges } from './moveOutQueries'
 
 const KSH = (
   <Text size="xs" c="dimmed">
@@ -96,10 +98,44 @@ function TermsForm({ tenancy }: { tenancy: TenancyOut }) {
   )
 }
 
+type Settlement = 'deduct' | 'tenant_pays'
+
+/** Balance + pending charges, less the deposit when it is deducted: what is left to settle
+ *  (before any final water bill). */
+function SettlementSummary({ tenancy, chargesTotal, settlement }: { tenancy: TenancyOut; chargesTotal: string; settlement: Settlement }) {
+  const deducted = settlement === 'deduct' ? toCents(tenancy.deposit_held) : 0
+  const result = toCents(tenancy.balance) + toCents(chargesTotal) - deducted
+  return (
+    <Box role="group" aria-label="Settlement summary">
+      <dl className="tenms-stack-pairs">
+        <Pair label="Current balance">
+          <Money value={tenancy.balance} kind="balance" />
+        </Pair>
+        <Pair label="Move-out charges">
+          <Money value={chargesTotal} />
+        </Pair>
+        <Pair label="Deposit held">
+          <Money value={tenancy.deposit_held} />
+        </Pair>
+        <Pair label={result < 0 ? 'Refund due' : result > 0 ? 'Tenant owes' : 'Settled'}>
+          <Money value={fromCents(Math.abs(result))} fw={600} />
+        </Pair>
+      </dl>
+      <Text size="xs" c="dimmed" mt={4}>
+        Before any final water bill.
+      </Text>
+    </Box>
+  )
+}
+
 function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; opened: boolean; onClose: () => void }) {
   const invalidate = useInvalidateTenant(tenancy.tenant_id, tenancy.id)
+  const held = toCents(tenancy.deposit_held) > 0
+  const defaultSettlement: Settlement = held ? 'deduct' : 'tenant_pays'
+  const charges = useMoveOutCharges(tenancy.id, opened)
+  const { total: chargesTotal } = pendingCharges(charges.data)
   const form = useForm({
-    initialValues: { end_date: todayISO() as string | null, final_reading: '', apply_deposit: false },
+    initialValues: { end_date: todayISO() as string | null, final_reading: '', settlement: defaultSettlement as Settlement },
     validate: {
       end_date: (v) => (v ? null : 'Choose the move-out date'),
       final_reading: (v) => (!v.trim() || toMoneyString(v) ? null : 'Enter a reading like 1250 or 1250.5'),
@@ -107,8 +143,8 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
   })
   const { setValues: setEndValues } = form
   useEffect(() => {
-    if (opened) setEndValues({ end_date: todayISO(), final_reading: '', apply_deposit: false })
-  }, [opened, setEndValues])
+    if (opened) setEndValues({ end_date: todayISO(), final_reading: '', settlement: defaultSettlement })
+  }, [opened, defaultSettlement, setEndValues])
   const end = useMutation({
     mutationFn: (v: typeof form.values) =>
       api<EndOut>(`/tenancies/${tenancy.id}/end`, {
@@ -116,7 +152,7 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
         json: {
           end_date: v.end_date,
           ...(v.final_reading.trim() ? { final_reading: toMoneyString(v.final_reading) } : {}),
-          apply_deposit: v.apply_deposit,
+          apply_deposit: v.settlement === 'deduct',
         },
       }),
     onSuccess: (out) => {
@@ -129,30 +165,39 @@ function EndTenancyModal({ tenancy, opened, onClose }: { tenancy: TenancyOut; op
     },
     onError: notifyError,
   })
-  const held = toCents(tenancy.deposit_held) > 0
+  const settlement = form.values.settlement
   return (
     <Modal opened={opened} onClose={onClose} title="End tenancy">
       <form onSubmit={form.onSubmit((v) => end.mutate(v))}>
         <Stack gap="md">
           <Text size="sm">
-            Moves the tenant out of {tenancy.unit_label} and marks the unit vacant. A final water reading is billed on a final invoice.
+            Moves the tenant out of {tenancy.unit_label} and marks the unit vacant. A final water reading and any move-out charges are billed on a final invoice.
           </Text>
           <DateInput label="Move-out date" required valueFormat="D MMM YYYY" minDate={tenancy.start_date} data-autofocus {...form.getInputProps('end_date')} />
           <TextInput label="Final water reading" inputMode="decimal" rightSection={<Text size="xs" c="dimmed">m³</Text>} description="Optional. Leave blank to skip the final water bill." {...form.getInputProps('final_reading')} />
-          <Switch
-            label="Apply the deposit to the balance"
-            description={
-              held ? (
-                <>
-                  Credits the <Money value={tenancy.deposit_held} /> deposit held. Any excess becomes a credit you can refund.
-                </>
-              ) : (
-                'No deposit is held for this tenancy.'
-              )
-            }
-            disabled={!held}
-            {...form.getInputProps('apply_deposit', { type: 'checkbox' })}
-          />
+          <Stack gap={6}>
+            <Text size="sm" fw={500} id={`settlement-${tenancy.id}`}>
+              Settling the charges
+            </Text>
+            <SegmentedControl
+              aria-labelledby={`settlement-${tenancy.id}`}
+              fullWidth
+              disabled={!held}
+              data={[
+                { value: 'deduct', label: 'Deduct from the deposit' },
+                { value: 'tenant_pays', label: 'Tenant pays the charges' },
+              ]}
+              {...form.getInputProps('settlement')}
+            />
+            <Text size="xs" c="dimmed">
+              {!held
+                ? 'No deposit is held for this tenancy, so the tenant pays the charges.'
+                : settlement === 'deduct'
+                  ? 'The whole deposit held is credited on the final invoice. Any credit left over is paid back with Refund.'
+                  : 'The deposit stays held. Once the tenant has paid, use Apply deposit and then Refund to return it.'}
+            </Text>
+          </Stack>
+          <SettlementSummary tenancy={tenancy} chargesTotal={chargesTotal} settlement={settlement} />
           <Group justify="flex-end" gap="sm" mt="xs">
             <Button variant="default" onClick={onClose}>
               Cancel
@@ -331,6 +376,7 @@ export function TenancyTab({ tenant, tenancy }: { tenant: TenantDetail; tenancy:
         </SimpleGrid>
       </SectionCard>
       {active && <TermsForm tenancy={tenancy} />}
+      {active && <MoveOutChargesSection tenancy={tenancy} />}
       <EndTenancyModal tenancy={tenancy} opened={ending} onClose={() => setEnding(false)} />
       <RefundModal tenancy={tenancy} opened={refunding} onClose={() => setRefunding(false)} />
       <ApplyDepositModal tenancy={tenancy} opened={applying} onClose={() => setApplying(false)} />

@@ -84,3 +84,27 @@ class MeterReading(IdMixin, CreatedMixin, Base):
     reading_date: Mapped[date] = mapped_column(Date)
     value: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     entered_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
+
+
+class MoveOutCharge(IdMixin, CreatedMixin, Base):
+    """A charge recorded before move-out (damages, cleaning, ...); pending while `invoice_id`
+    is NULL, then billed on (and frozen with) the final invoice (migration 0019)."""
+
+    __tablename__ = "move_out_charges"
+    __table_args__ = (
+        ForeignKeyConstraint(
+            ["tenancy_id", "company_id"], ["tenancies.id", "tenancies.company_id"]
+        ),
+        ForeignKeyConstraint(
+            ["invoice_id", "tenancy_id", "company_id"],
+            ["invoices.id", "invoices.tenancy_id", "invoices.company_id"],
+        ),
+    )
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    tenancy_id: Mapped[int] = mapped_column(BigInteger)
+    category: Mapped[str] = mapped_column(Text)  # damages | other
+    description: Mapped[str] = mapped_column(Text)
+    amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
+    invoice_id: Mapped[int | None] = mapped_column(BigInteger)
+    created_by: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))

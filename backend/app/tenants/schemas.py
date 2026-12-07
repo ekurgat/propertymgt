@@ -136,6 +136,40 @@ class EndIn(BaseModel):
     apply_deposit: bool = False
 
 
+MoveOutCategory = Literal["damages", "other"]
+MoveOutAmount = Annotated[Decimal, Field(gt=0, le=10_000_000, max_digits=12, decimal_places=2)]
+MoveOutDescription = Annotated[Name, Field(min_length=1, max_length=200)]
+
+
+class MoveOutChargeIn(BaseModel):
+    category: MoveOutCategory
+    description: MoveOutDescription
+    amount: MoveOutAmount
+
+
+class MoveOutChargePatch(BaseModel):
+    category: MoveOutCategory | None = None
+    description: MoveOutDescription | None = None
+    amount: MoveOutAmount | None = None
+
+    @field_validator("category", "description", "amount")
+    @classmethod
+    def _nn(cls, v):
+        if v is None:
+            raise ValueError("cannot be null")
+        return v
+
+
+class MoveOutChargeOut(BaseModel):
+    id: int
+    tenancy_id: int
+    category: str
+    description: str
+    amount: MoneyOut
+    invoice_id: int | None  # None while pending; the final invoice once billed
+    created_at: datetime
+
+
 class RefundIn(BaseModel):
     amount: PositiveMoney
     reason: Name

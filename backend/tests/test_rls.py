@@ -119,6 +119,12 @@ def _operations_chain(c, company_id, property_id, key):
         "amount) values (:c, :t, :i, 10, 100, 10)",
         c=company_id, t=ids["tenancy"], i=ids["invoice"],
     )
+    ids["move_out_charge"] = _ins(
+        c,
+        "insert into move_out_charges (company_id, tenancy_id, category, description, amount) "
+        "values (:c, :t, 'damages', 'Broken window', 100)",
+        c=company_id, t=ids["tenancy"],
+    )
     return ids
 
 
@@ -314,7 +320,7 @@ OPERATIONS_TABLES = [
     "daraja_callbacks",
 ]  # fmt: skip
 SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
-                 "imports", "maintenance_requests", "late_penalties"]
+                 "imports", "maintenance_requests", "late_penalties", "move_out_charges"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -401,6 +407,11 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
             ("insert into late_penalties (company_id, tenancy_id, invoice_id, rate, base_amount, "
              "amount) values (:b, :t, :i, 10, 100, 10)"),
             {"t": b["tenancy"], "i": b["invoice"]},
+        ),
+        "move_out_charges": (
+            ("insert into move_out_charges (company_id, tenancy_id, category, description, "
+             "amount) values (:b, :t, 'other', 'Evil', 1)"),
+            {"t": b["tenancy"]},
         ),
     }
     sql, extra = inserts[table]
@@ -515,7 +526,7 @@ def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, t
 
 
 STAFF_ONLY_TABLES = ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks",
-                     "imports", "audit_log", "invitations"]
+                     "imports", "audit_log", "invitations", "move_out_charges"]
 
 
 @pytest.mark.parametrize("table", STAFF_ONLY_TABLES)
@@ -683,7 +694,7 @@ def test_tenant_context_in_other_company_sees_nothing(app_engine_t, two_tenants)
 IMPORT_DELETABLE = {"properties": "property", "units": "unit", "tenants": "tenant",
                     "tenancies": "tenancy", "meter_readings": "meter_reading",
                     "ledger_entries": "ledger_entry"}
-DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines")
+DRAFT_DELETABLE = ("tenancy_charges", "invoice_lines", "move_out_charges")
 
 
 @pytest.mark.parametrize(

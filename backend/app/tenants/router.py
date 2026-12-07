@@ -3,7 +3,7 @@ from datetime import date
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, Response
 from sqlalchemy import delete, func, or_, select
 from sqlalchemy.exc import IntegrityError
 
@@ -22,6 +22,7 @@ from app.models import (
     LedgerEntry,
     Membership,
     MeterReading,
+    MoveOutCharge,
     Payment,
     Property,
     Tenancy,
@@ -41,6 +42,9 @@ from app.tenants.schemas import (
     EnrolOut,
     InvoiceSummary,
     LedgerEntryOut,
+    MoveOutChargeIn,
+    MoveOutChargeOut,
+    MoveOutChargePatch,
     PaymentOut,
     ReadingOut,
     RefundIn,
@@ -366,9 +370,10 @@ def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: Ctx) -> TenancyOut:
 def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
     """Move-out (spec §8.4): final invoice (water from the final reading, measured from the
     last billed reading, else the unit's latest reading on or before end_date; no rent
-    pro-rating; a negative 'Deposit applied' line when apply_deposit credits the whole
-    deposit held, any excess being a credit that /refund pays out; none if it would have no
-    lines), tenancy ended (unit becomes vacant)."""
+    pro-rating; then a line per pending move-out charge, each linked to the invoice; a
+    negative 'Deposit applied' line when apply_deposit credits the whole deposit held, any
+    excess being a credit that /refund pays out; none if it would have no lines), tenancy
+    ended (unit becomes vacant)."""
     db = ctx.db
     t = _get_tenancy(ctx, tenancy_id, lock=True)
     if t.status != "active":
@@ -410,6 +415,15 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
                   "curr_date": body.end_date.isoformat(), "reading_id": reading.id},
         ))
 
+    # Pending move-out charges (the tenancy lock above keeps them from changing meanwhile).
+    pending = db.scalars(
+        select(MoveOutCharge).where(MoveOutCharge.tenancy_id == t.id,
+                                    MoveOutCharge.invoice_id.is_(None))
+        .order_by(MoveOutCharge.id)
+    ).all()
+    for c in pending:
+        lines.append(LineSpec(c.category, c.description, c.amount))
+
     today = clock.today()
     applied = Decimal("0.00")
     if body.apply_deposit:
@@ -426,6 +440,8 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
                                          period=body.end_date.replace(day=1), lines=lines,
                                          billed_on=today, due_on=today)
         service.issue_invoice(db, invoice, actor_user_id=ctx.user.id)
+        for c in pending:
+            c.invoice_id = invoice.id
     if applied > 0:
         _audit(ctx, "tenancy.deposit_applied", "tenancy", t.id,
                {"amount": str(applied), "invoice_id": invoice.id})
@@ -437,9 +453,94 @@ def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
         "final_invoice_id": invoice and invoice.id,
         "final_reading": None if body.final_reading is None else str(body.final_reading),
         "deposit_applied": str(applied),
+        "move_out_charges": [c.id for c in pending],
+        "move_out_charges_total": str(money(sum((c.amount for c in pending), Decimal(0)))),
     })
     return EndOut(tenancy=_tenancy_out(ctx, t), final_invoice_id=invoice and invoice.id,
                   final_invoice_number=invoice and invoice.number, deposit_applied=applied)
+
+
+# ---------------------------------------------------------------- move-out charges
+# Pending while invoice_id is NULL; End tenancy bills them on the final invoice. Changes lock
+# the tenancy (the lock End takes), so none can slip in or change while it bills them.
+
+def _charge_out(c: MoveOutCharge) -> MoveOutChargeOut:
+    return MoveOutChargeOut.model_validate(c, from_attributes=True)
+
+
+def _charge_json(c: MoveOutCharge) -> dict:
+    return {"tenancy_id": c.tenancy_id, "category": c.category,
+            "description": c.description, "amount": str(money(c.amount))}
+
+
+def _pending_charge(ctx: CompanyContext, charge_id: int) -> MoveOutCharge:
+    """The charge, its tenancy locked, still pending on an active tenancy."""
+    # RLS hides other companies' rows
+    tid = ctx.db.scalar(select(MoveOutCharge.tenancy_id).where(MoveOutCharge.id == charge_id))
+    if tid is None:
+        raise DomainError(404, "not_found")
+    t = _get_tenancy(ctx, tid, lock=True)
+    # read after the lock: as committed by an End or a delete that held it
+    c = ctx.db.get(MoveOutCharge, charge_id, populate_existing=True)
+    if c is None:
+        raise DomainError(404, "not_found")
+    if c.invoice_id is not None:
+        raise DomainError(409, "charge_billed")
+    if t.status != "active":
+        raise DomainError(409, "tenancy_ended")
+    return c
+
+
+@router.get("/tenancies/{tenancy_id}/move-out-charges", response_model=list[MoveOutChargeOut])
+def list_move_out_charges(tenancy_id: int, ctx: Ctx) -> list[MoveOutChargeOut]:
+    t = _get_tenancy(ctx, tenancy_id)
+    return [_charge_out(c) for c in ctx.db.scalars(
+        select(MoveOutCharge).where(MoveOutCharge.tenancy_id == t.id).order_by(MoveOutCharge.id))]
+
+
+@router.post("/tenancies/{tenancy_id}/move-out-charges", response_model=MoveOutChargeOut,
+             status_code=201)
+def add_move_out_charge(tenancy_id: int, body: MoveOutChargeIn, ctx: Ctx) -> MoveOutChargeOut:
+    t = _get_tenancy(ctx, tenancy_id, lock=True)
+    if t.status != "active":
+        raise DomainError(409, "tenancy_ended")
+    c = MoveOutCharge(company_id=ctx.company_id, tenancy_id=t.id, category=body.category,
+                      description=body.description, amount=body.amount,
+                      created_by=ctx.user.id)
+    ctx.db.add(c)
+    ctx.db.flush()
+    ctx.db.refresh(c)
+    _audit(ctx, "move_out_charge.created", "move_out_charge", c.id, _charge_json(c))
+    return _charge_out(c)
+
+
+@router.patch("/move-out-charges/{charge_id}", response_model=MoveOutChargeOut)
+def update_move_out_charge(charge_id: int, body: MoveOutChargePatch,
+                           ctx: Ctx) -> MoveOutChargeOut:
+    c = _pending_charge(ctx, charge_id)
+    data = {}
+    for k, v in body.model_dump(exclude_unset=True).items():
+        old = getattr(c, k)
+        if k == "amount":
+            old, v = money(old), money(v)
+        if old != v:
+            data[k] = {"from": str(old), "to": str(v)}
+            setattr(c, k, v)
+    if data:
+        ctx.db.flush()
+        _audit(ctx, "move_out_charge.updated", "move_out_charge", c.id,
+               {"tenancy_id": c.tenancy_id, **data})
+    return _charge_out(c)
+
+
+@router.delete("/move-out-charges/{charge_id}", status_code=204)
+def delete_move_out_charge(charge_id: int, ctx: Ctx) -> Response:
+    c = _pending_charge(ctx, charge_id)
+    data = _charge_json(c)
+    ctx.db.delete(c)
+    ctx.db.flush()
+    _audit(ctx, "move_out_charge.deleted", "move_out_charge", charge_id, data)
+    return Response(status_code=204)
 
 
 @router.post("/tenancies/{tenancy_id}/apply-deposit", response_model=LedgerEntryOut,

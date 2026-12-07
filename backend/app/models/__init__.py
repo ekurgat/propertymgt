@@ -15,12 +15,12 @@ from app.models.imports import PortfolioImport
 from app.models.maintenance import MaintenanceRequest
 from app.models.payments import DarajaCallback, DarajaConfig, Payment, StatementImport
 from app.models.property import Property, Unit
-from app.models.tenancy import MeterReading, Tenancy, TenancyCharge, Tenant
+from app.models.tenancy import MeterReading, MoveOutCharge, Tenancy, TenancyCharge, Tenant
 
 __all__ = [
     "AuditLog", "Base", "BillingRun", "Company", "DarajaCallback", "DarajaConfig", "EmailOutbox",
     "Invitation",
     "Invoice", "InvoiceLine", "LatePenalty", "LedgerEntry", "LoginAttempt", "MaintenanceRequest", "Membership",
-    "MeterReading", "PasswordResetToken", "Payment", "PortfolioImport", "Property", "RefreshToken",
+    "MeterReading", "MoveOutCharge", "PasswordResetToken", "Payment", "PortfolioImport", "Property", "RefreshToken",
     "StatementImport", "Tenancy", "TenancyCharge", "Tenant", "Unit", "User",
 ]  # fmt: skip

@@ -29,6 +29,7 @@ const MESSAGES: Record<string, string> = {
   duplicate_email: 'Another tenant already uses this email.',
   tenant_email_required: 'Add an email address for this tenant to invite them.',
   tenancy_ended: 'This tenancy has already ended.',
+  charge_billed: 'This charge is already on the final invoice and can no longer be changed.',
   end_before_start: 'The move-out date cannot be before the move-in date.',
   end_before_last_reading: 'The move-out date must be after the last billed meter reading.',
   reading_below_previous: 'The meter reading is lower than the previous reading.',

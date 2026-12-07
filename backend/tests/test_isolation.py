@@ -17,7 +17,7 @@ from tests.factories import add_membership, login, make_company, make_user
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
 # {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}, {payment_id} (matched),
 # {unmatched_payment_id}, {import_id} (statement), {portfolio_import_id}, {request_id}
-# (maintenance request).
+# (maintenance request), {penalty_id}, {move_out_charge_id}.
 COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/properties/{property_id}", None),
     ("PATCH", "/api/properties/{property_id}", {"name": "Hijacked"}),
@@ -71,6 +71,11 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/tenancies/{tenancy_id}/statement?format=pdf", None),
     ("PATCH", "/api/maintenance/{request_id}", {"status": "closed", "assigned_to": "Evil"}),
     ("POST", "/api/penalties/{penalty_id}/waive", {"reason": "x"}),
+    ("GET", "/api/tenancies/{tenancy_id}/move-out-charges", None),
+    ("POST", "/api/tenancies/{tenancy_id}/move-out-charges",
+     {"category": "damages", "description": "x", "amount": "1"}),
+    ("PATCH", "/api/move-out-charges/{move_out_charge_id}", {"amount": "1"}),
+    ("DELETE", "/api/move-out-charges/{move_out_charge_id}", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -82,7 +87,7 @@ PORTAL_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.
 PARAM_ALIASES = {"pid": "property_id", "uid": "unit_id",
-                 "unmatched_payment_id": "payment_id"}
+                 "unmatched_payment_id": "payment_id", "charge_id": "move_out_charge_id"}
 # /api/daraja/{token}: public Safaricom callbacks, scoped by token (tests/test_mpesa.py)
 EXCLUDED_PREFIXES = ("/api/platform/", "/api/invitations/", "/api/auth/", "/api/daraja/")
 
@@ -199,7 +204,13 @@ def world(owner_engine, client):
                      "500, :e) returning id"),
                 {"c": co, "t": tenancy, "i": invoice, "e": charge},
             ).scalar_one()
+            move_out_charge = c.execute(
+                text("insert into move_out_charges (company_id, tenancy_id, category, "
+                     "description, amount) values (:c, :t, 'damages', 'Door', 100) returning id"),
+                {"c": co, "t": tenancy},
+            ).scalar_one()
             ids[key] = {
+                "move_out_charge": move_out_charge,
                 "penalty": penalty, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
                 "run": run, "invoice": invoice, "line": line, "payment": payment,
@@ -218,7 +229,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             )]
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
-                      "ledger_entries", "late_penalties", "meter_readings", "payments", "invitations",
+                      "ledger_entries", "late_penalties", "move_out_charges", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests")
         }
 
@@ -314,7 +325,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         invoice_id=b["invoice"], line_id=b["line"], payment_id=b["payment"],
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
-        penalty_id=b["penalty"],
+        penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]
