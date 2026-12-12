@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { ActionIcon, Alert, Button, Group, Input, PasswordInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Text, TextInput, Tooltip } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
@@ -6,7 +7,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { MpesaCallback, MpesaConfig, MpesaEnvironment, MpesaRegisterOut } from '../../api/types'
-import { useAuth } from '../../auth/AuthProvider'
+import { usePermissions } from '../../auth/permissions'
 import { formatDateTime } from '../../dates'
 import { toSignedMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
@@ -98,7 +99,7 @@ function RecentCallbacks() {
       ) : data.length === 0 ? (
         <EmptyState title="No callbacks yet" description="Payments into your PayBill appear here once the URLs are registered." />
       ) : (
-        <DataTable caption="Recent M-Pesa callbacks" columns={callbackColumns} rows={data} rowKey={(c) => c.id} />
+        <DataTable nowrap={false} caption="Recent M-Pesa callbacks" columns={callbackColumns} rows={data} rowKey={(c) => c.id} />
       )}
     </SectionCard>
   )
@@ -150,7 +151,7 @@ function Registration({ config }: { config: MpesaConfig }) {
           <Button variant="default" leftSection={<IconRefresh size={16} stroke={2} />} loading={rotate.isPending} onClick={confirmRotate}>
             New URLs
           </Button>
-          <Button variant="default" leftSection={<IconPlugConnected size={16} stroke={2} />} loading={register.isPending} onClick={() => register.mutate()}>
+          <Button variant="default" leftSection={<IconPlugConnected size={16} stroke={2} />} loading={register.isPending} onClick={() => confirmAction({ title: 'Register the callback URLs with Safaricom?', confirm: 'Register URLs', onConfirm: () => register.mutate() })}>
             Register URLs
           </Button>
         </>
@@ -173,9 +174,9 @@ function Registration({ config }: { config: MpesaConfig }) {
 }
 
 export function MpesaSettingsPage() {
-  const { me } = useAuth()
+  const { can } = usePermissions()
   const qc = useQueryClient()
-  const isAdmin = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
+  const isAdmin = can('settings.mpesa')
   const { data, isLoading } = useQuery({ queryKey: ['mpesa'], queryFn: () => api<MpesaConfig>('/company/mpesa'), enabled: isAdmin })
   const form = useForm({
     initialValues: { shortcode: '', environment: 'sandbox' as MpesaEnvironment, consumer_key: '', consumer_secret: '' },
@@ -216,7 +217,6 @@ export function MpesaSettingsPage() {
   const header = (
     <PageHeader
       title="M-Pesa"
-      description="Connect your PayBill to Safaricom Daraja so payments are recorded as they arrive, matched by account number. Optional: statement upload and manual entry keep working."
     />
   )
   if (!isAdmin)
@@ -224,7 +224,7 @@ export function MpesaSettingsPage() {
       <>
         {header}
         <Alert color="gray" variant="light">
-          Only company admins can change the M-Pesa connection.
+          Your role does not include the M-Pesa connection. Ask a company admin if you need it.
         </Alert>
       </>
     )
@@ -240,7 +240,7 @@ export function MpesaSettingsPage() {
     <>
       {header}
       <Stack gap="lg">
-        <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+        <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save M-Pesa settings?', confirm: 'Save settings', onConfirm: () => save.mutate(v) }))}>
           <SectionCard title="Daraja app" description="From your app on developer.safaricom.co.ke. The key and secret are stored encrypted and never shown again.">
             <Stack gap="md">
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">

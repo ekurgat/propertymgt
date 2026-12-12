@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Button, FileButton, Group, Stack, Text } from '@mantine/core'
 import { modals } from '@mantine/modals'
 import { IconEye, IconFileUpload, IconReplace, IconTrash } from '@tabler/icons-react'
@@ -10,9 +11,11 @@ import { notifyError, notifyOk } from '../../lib'
 import { SectionCard } from '../../ui'
 import { PdfPreviewModal } from '../../ui/PdfPreviewModal'
 import { AGREEMENT_ACCEPT, agreementFileError, agreementPath, agreementUploadError, fileSize, uploadAgreement } from './agreement'
+import { usePermissions } from '../../auth/permissions'
 
 /** The tenancy agreement: View (preview before download), Replace and Remove, or Upload. */
 export function TenancyAgreementCard({ tenancy }: { tenancy: TenancyOut }) {
+  const { can } = usePermissions()
   const qc = useQueryClient()
   const [viewing, setViewing] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -46,7 +49,7 @@ export function TenancyAgreementCard({ tenancy }: { tenancy: TenancyOut }) {
     if (!file) return
     const tooBig = agreementFileError(file)
     if (tooBig) setError(tooBig)
-    else upload.mutate(file)
+    else confirmAction({ title: 'Attach this file as the tenancy agreement?', confirm: 'Attach agreement', onConfirm: () => upload.mutate(file) })
   }
   const confirmRemove = () =>
     modals.openConfirmModal({
@@ -58,6 +61,7 @@ export function TenancyAgreementCard({ tenancy }: { tenancy: TenancyOut }) {
     })
 
   const picker = (label: string, icon: typeof IconFileUpload) => {
+    if (!can('tenants.manage')) return null
     const Icon = icon
     return (
       <FileButton accept={AGREEMENT_ACCEPT} onChange={choose} resetRef={resetPicker}>
@@ -81,9 +85,11 @@ export function TenancyAgreementCard({ tenancy }: { tenancy: TenancyOut }) {
               View
             </Button>
             {picker('Replace', IconReplace)}
-            <Button variant="default" size="xs" color="red" leftSection={<IconTrash size={14} stroke={2} />} loading={remove.isPending} onClick={confirmRemove}>
-              Remove
-            </Button>
+            {can('tenants.manage') && (
+              <Button variant="default" size="xs" color="red" leftSection={<IconTrash size={14} stroke={2} />} loading={remove.isPending} onClick={confirmRemove}>
+                Remove
+              </Button>
+            )}
           </>
         ) : (
           picker('Upload agreement', IconFileUpload)

@@ -70,6 +70,7 @@ beforeEach(() => {
   mocked.mockImplementation(async (path: string) => {
     if (path === '/portal/overview') return { company: { name: 'Co', has_logo: hasLogo } } as PortalOverview
     if (path === '/billing-runs') return runs
+    if (path === '/roles/mine') return { permissions: ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view'] }
     if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' }, open_maintenance: openMaintenance } as Dashboard
     if (path === '/company/mpesa') return { configured: mpesaConfigured, shortcode: mpesaConfigured ? '600100' : null } as MpesaConfig
     if (path === '/search?q=mary') {

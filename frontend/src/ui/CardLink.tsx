@@ -9,7 +9,7 @@ export interface CardLinkProps {
   tone?: 'link' | 'debit'
 }
 
-/** The action link inside a card's footer: blue, semibold, trailing arrow. */
+/** The action link inside a card's footer: brand teal, semibold, trailing arrow. */
 export function CardLink({ to, children, tone = 'link' }: CardLinkProps) {
   return (
     <Link to={to} className="tenms-card-link" data-tone={tone === 'debit' ? 'debit' : undefined}>

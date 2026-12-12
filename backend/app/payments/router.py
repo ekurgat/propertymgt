@@ -7,7 +7,7 @@ from sqlalchemy.orm import Session
 
 from app import clock
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.billing import service
 from app.config import get_settings
 from app.emailer import EmailSender, get_after_commit_sender
@@ -36,6 +36,9 @@ from app.payments.schemas import (
 router = APIRouter(prefix="/api", tags=["payments"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanPaymentsView = Annotated[CompanyContext, Depends(require_perm("payments.view"))]
+CanPaymentsRecord = Annotated[CompanyContext, Depends(require_perm("payments.record"))]
+CanPaymentsReverse = Annotated[CompanyContext, Depends(require_perm("payments.reverse"))]
 Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 
@@ -118,7 +121,7 @@ def notify_payment(db: Session, payment: Payment, sender: EmailSender) -> None:
 
 @router.get("/payments", response_model=list[PaymentRow])
 def list_payments(
-    ctx: Ctx, status: PaymentStatus | None = None, q: str | None = None,
+    ctx: CanPaymentsView, status: PaymentStatus | None = None, q: str | None = None,
     from_: Annotated[date | None, Query(alias="from")] = None, to: date | None = None,
 ) -> list[PaymentRow]:
     """Newest first. `from`/`to` are inclusive Nairobi dates of paid_at. `q` searches the
@@ -139,7 +142,7 @@ def list_payments(
 
 
 @router.post("/payments", response_model=PaymentRow, status_code=201)
-def create_payment(body: PaymentIn, ctx: Ctx, sender: Sender) -> PaymentRow:
+def create_payment(body: PaymentIn, ctx: CanPaymentsRecord, sender: Sender) -> PaymentRow:
     paid_at = body.paid_at if body.paid_at.tzinfo else body.paid_at.replace(tzinfo=clock.TZ)
     if paid_at > datetime.now(UTC) + timedelta(days=1):
         raise DomainError(422, "paid_at_in_future")
@@ -152,7 +155,7 @@ def create_payment(body: PaymentIn, ctx: Ctx, sender: Sender) -> PaymentRow:
 
 
 @router.post("/payments/{payment_id}/assign", response_model=PaymentRow)
-def assign_payment(payment_id: int, body: AssignIn, ctx: Ctx, sender: Sender) -> PaymentRow:
+def assign_payment(payment_id: int, body: AssignIn, ctx: CanPaymentsRecord, sender: Sender) -> PaymentRow:
     p = service.assign_payment(ctx.db, payment_id, tenancy_id=body.tenancy_id,
                                actor_user_id=ctx.user.id)
     notify_payment(ctx.db, p, sender)
@@ -160,7 +163,7 @@ def assign_payment(payment_id: int, body: AssignIn, ctx: Ctx, sender: Sender) ->
 
 
 @router.post("/payments/{payment_id}/reverse", response_model=PaymentRow)
-def reverse_payment(payment_id: int, body: ReverseIn, ctx: Ctx) -> PaymentRow:
+def reverse_payment(payment_id: int, body: ReverseIn, ctx: CanPaymentsReverse) -> PaymentRow:
     p = service.reverse_payment(ctx.db, payment_id, reason=body.reason,
                                 actor_user_id=ctx.user.id)
     return _payment_row(ctx.db, p.id)
@@ -169,7 +172,7 @@ def reverse_payment(payment_id: int, body: ReverseIn, ctx: Ctx) -> PaymentRow:
 # ---------------------------------------------------------------- statements
 
 @router.post("/statements", response_model=StatementOut, status_code=201)
-def upload_statement(ctx: Ctx, file: Annotated[UploadFile, File()]) -> StatementOut:
+def upload_statement(ctx: CanPaymentsRecord, file: Annotated[UploadFile, File()]) -> StatementOut:
     """M-Pesa PayBill statement (CSV or XLSX, ≤ 5 MB, ≤ 20,000 rows) → stored preview with
     classified rows. A Content-Length over the limit is refused before the body is read
     (`upload_limit` middleware in main.py). 413 file_too_large, 415 unsupported_file, 422 statement_header_not_found /
@@ -186,7 +189,7 @@ def upload_statement(ctx: Ctx, file: Annotated[UploadFile, File()]) -> Statement
 
 
 @router.get("/statements/{import_id}", response_model=StatementOut)
-def get_statement(import_id: int, ctx: Ctx) -> StatementOut:
+def get_statement(import_id: int, ctx: CanPaymentsRecord) -> StatementOut:
     imp = ctx.db.get(StatementImport, import_id)
     if imp is None:
         raise DomainError(404, "not_found")
@@ -194,7 +197,7 @@ def get_statement(import_id: int, ctx: Ctx) -> StatementOut:
 
 
 @router.post("/statements/{import_id}/commit", response_model=StatementOut)
-def commit_statement(import_id: int, ctx: Ctx, sender: Sender) -> StatementOut:
+def commit_statement(import_id: int, ctx: CanPaymentsRecord, sender: Sender) -> StatementOut:
     imp, matched = statements.commit(ctx.db, import_id, actor_user_id=ctx.user.id)
     out = StatementOut.from_rows(imp, imp.rows)
     _audit(ctx, "statement.committed", imp.id, out.counts.model_dump())

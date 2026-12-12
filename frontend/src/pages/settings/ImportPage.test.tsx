@@ -93,7 +93,7 @@ describe('ImportPage', () => {
     await uploadFile(user)
     const table = await screen.findByRole('table', { name: 'Import rows' })
     expect(within(table).getAllByText('Ready')).toHaveLength(2)
-    expect(within(table).getByText('KSh 500.00 CR')).toBeInTheDocument()
+    expect(within(table).getByText('500.00 CR')).toBeInTheDocument()
     const commit = screen.getByRole('button', { name: 'Commit import' })
     expect(commit).toBeEnabled()
     await user.click(commit)
@@ -126,11 +126,12 @@ describe('ImportPage', () => {
     expect(mocked).not.toHaveBeenCalledWith('/imports/5/rollback', expect.anything())
   })
 
-  it('is for company admins only', async () => {
+  it('is for those whose role includes importing', async () => {
     role = 'company_staff'
+    mocked.mockImplementation(async (path: string) => (path === '/roles/mine' ? { permissions: ['payments.view'] } : undefined))
     renderPage(<ImportPage />)
-    expect(await screen.findByText('Only company admins can import a portfolio.')).toBeInTheDocument()
+    expect(await screen.findByText(/does not include importing a portfolio/)).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Preview' })).not.toBeInTheDocument()
-    expect(mocked).not.toHaveBeenCalled()
+    expect(mocked.mock.calls.map((c) => c[0])).toEqual(['/roles/mine'])
   })
 })

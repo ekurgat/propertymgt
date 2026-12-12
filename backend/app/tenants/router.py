@@ -9,7 +9,7 @@ from sqlalchemy.exc import IntegrityError
 
 from app import clock
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.billing import service
 from app.billing.service import LineSpec, money
 from app.emailer import EmailSender, get_after_commit_sender
@@ -60,6 +60,10 @@ from app.tenants.service import TENANT_FIELDS, account_taken, flush_tenancy
 router = APIRouter(prefix="/api", tags=["tenants"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanTenantsViewOrPaymentsRecord = Annotated[CompanyContext, Depends(require_perm("tenants.view", "payments.record"))]
+CanTenantsView = Annotated[CompanyContext, Depends(require_perm("tenants.view"))]
+CanTenantsManage = Annotated[CompanyContext, Depends(require_perm("tenants.manage"))]
+CanTenanciesEnd = Annotated[CompanyContext, Depends(require_perm("tenancies.end"))]
 Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 
@@ -211,7 +215,7 @@ def _invite_tenant(ctx: CompanyContext, tenant: Tenant, sender: EmailSender) -> 
 # ---------------------------------------------------------------- tenants
 
 @router.get("/tenants", response_model=list[TenantListItem])
-def list_tenants(ctx: Ctx, q: str | None = None,
+def list_tenants(ctx: CanTenantsViewOrPaymentsRecord, q: str | None = None,
                  status: Literal["active", "ended", "all"] = "active") -> list[TenantListItem]:
     # Each tenant's current tenancy: the active one, else the most recent.
     latest = (
@@ -255,7 +259,7 @@ def list_tenants(ctx: Ctx, q: str | None = None,
 
 
 @router.post("/tenants/enrol", response_model=EnrolOut, status_code=201)
-def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
+def enrol(body: EnrolIn, ctx: CanTenantsManage, sender: Sender) -> EnrolOut:
     db = ctx.db
     # Lock the unit so concurrent enrolments on it queue (the unique index is the backstop).
     unit = db.scalars(select(Unit).where(Unit.id == body.unit_id).with_for_update()).first()
@@ -324,12 +328,12 @@ def enrol(body: EnrolIn, ctx: Ctx, sender: Sender) -> EnrolOut:
 
 
 @router.get("/tenants/{tenant_id}", response_model=TenantDetail)
-def get_tenant(tenant_id: int, ctx: Ctx) -> TenantDetail:
+def get_tenant(tenant_id: int, ctx: CanTenantsView) -> TenantDetail:
     return _tenant_detail(ctx, _get_tenant(ctx, tenant_id))
 
 
 @router.patch("/tenants/{tenant_id}", response_model=TenantDetail)
-def update_tenant(tenant_id: int, body: TenantPatch, ctx: Ctx) -> TenantDetail:
+def update_tenant(tenant_id: int, body: TenantPatch, ctx: CanTenantsManage) -> TenantDetail:
     tenant = _get_tenant(ctx, tenant_id)
     changes = body.model_dump(exclude_unset=True)  # vehicles dump to plain dicts
     for k, v in changes.items():
@@ -341,14 +345,14 @@ def update_tenant(tenant_id: int, body: TenantPatch, ctx: Ctx) -> TenantDetail:
 
 
 @router.post("/tenants/{tenant_id}/invite", status_code=201)
-def invite_tenant(tenant_id: int, ctx: Ctx, sender: Sender) -> dict:
+def invite_tenant(tenant_id: int, ctx: CanTenantsManage, sender: Sender) -> dict:
     return {"invitation_id": _invite_tenant(ctx, _get_tenant(ctx, tenant_id), sender)}
 
 
 # ---------------------------------------------------------------- tenancies
 
 @router.patch("/tenancies/{tenancy_id}", response_model=TenancyOut)
-def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: Ctx) -> TenancyOut:
+def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: CanTenantsManage) -> TenancyOut:
     """Rent and recurring charges for future invoices; issued invoices are not touched."""
     t = _get_tenancy(ctx, tenancy_id, lock=True)
     if t.status != "active":
@@ -369,7 +373,7 @@ def update_tenancy(tenancy_id: int, body: TenancyPatch, ctx: Ctx) -> TenancyOut:
 
 
 @router.post("/tenancies/{tenancy_id}/end", response_model=EndOut)
-def end_tenancy(tenancy_id: int, body: EndIn, ctx: Ctx) -> EndOut:
+def end_tenancy(tenancy_id: int, body: EndIn, ctx: CanTenanciesEnd) -> EndOut:
     """Move-out (spec §8.4): final invoice (water from the final reading, measured from the
     last billed reading, else the unit's latest reading on or before end_date; no rent
     pro-rating; then a line per pending move-out charge, each linked to the invoice; a
@@ -494,7 +498,7 @@ def _pending_charge(ctx: CompanyContext, charge_id: int) -> MoveOutCharge:
 
 
 @router.get("/tenancies/{tenancy_id}/move-out-charges", response_model=list[MoveOutChargeOut])
-def list_move_out_charges(tenancy_id: int, ctx: Ctx) -> list[MoveOutChargeOut]:
+def list_move_out_charges(tenancy_id: int, ctx: CanTenantsView) -> list[MoveOutChargeOut]:
     t = _get_tenancy(ctx, tenancy_id)
     return [_charge_out(c) for c in ctx.db.scalars(
         select(MoveOutCharge).where(MoveOutCharge.tenancy_id == t.id).order_by(MoveOutCharge.id))]
@@ -502,7 +506,7 @@ def list_move_out_charges(tenancy_id: int, ctx: Ctx) -> list[MoveOutChargeOut]:
 
 @router.post("/tenancies/{tenancy_id}/move-out-charges", response_model=MoveOutChargeOut,
              status_code=201)
-def add_move_out_charge(tenancy_id: int, body: MoveOutChargeIn, ctx: Ctx) -> MoveOutChargeOut:
+def add_move_out_charge(tenancy_id: int, body: MoveOutChargeIn, ctx: CanTenanciesEnd) -> MoveOutChargeOut:
     t = _get_tenancy(ctx, tenancy_id, lock=True)
     if t.status != "active":
         raise DomainError(409, "tenancy_ended")
@@ -518,7 +522,7 @@ def add_move_out_charge(tenancy_id: int, body: MoveOutChargeIn, ctx: Ctx) -> Mov
 
 @router.patch("/move-out-charges/{charge_id}", response_model=MoveOutChargeOut)
 def update_move_out_charge(charge_id: int, body: MoveOutChargePatch,
-                           ctx: Ctx) -> MoveOutChargeOut:
+                           ctx: CanTenanciesEnd) -> MoveOutChargeOut:
     c = _pending_charge(ctx, charge_id)
     data = {}
     for k, v in body.model_dump(exclude_unset=True).items():
@@ -536,7 +540,7 @@ def update_move_out_charge(charge_id: int, body: MoveOutChargePatch,
 
 
 @router.delete("/move-out-charges/{charge_id}", status_code=204)
-def delete_move_out_charge(charge_id: int, ctx: Ctx) -> Response:
+def delete_move_out_charge(charge_id: int, ctx: CanTenanciesEnd) -> Response:
     c = _pending_charge(ctx, charge_id)
     data = _charge_json(c)
     ctx.db.delete(c)
@@ -547,7 +551,7 @@ def delete_move_out_charge(charge_id: int, ctx: Ctx) -> Response:
 
 @router.post("/tenancies/{tenancy_id}/apply-deposit", response_model=LedgerEntryOut,
              status_code=201)
-def apply_deposit(tenancy_id: int, body: ApplyDepositIn, ctx: Ctx) -> LedgerEntryOut:
+def apply_deposit(tenancy_id: int, body: ApplyDepositIn, ctx: CanTenanciesEnd) -> LedgerEntryOut:
     """Apply (part of) the deposit held to the balance, on an active or ended tenancy (e.g. a
     deposit not applied at move-out): ledger `adjustment` −amount, category
     'deposit_applied' (what `service.deposit_held` subtracts). Default amount: the whole
@@ -567,7 +571,7 @@ def apply_deposit(tenancy_id: int, body: ApplyDepositIn, ctx: Ctx) -> LedgerEntr
 
 
 @router.post("/tenancies/{tenancy_id}/refund", response_model=LedgerEntryOut, status_code=201)
-def refund(tenancy_id: int, body: RefundIn, ctx: Ctx) -> LedgerEntryOut:
+def refund(tenancy_id: int, body: RefundIn, ctx: CanTenanciesEnd) -> LedgerEntryOut:
     """Money paid back to the tenant: ledger `refund` +amount (moves a credit toward zero).
     Only a credit can be refunded: amount <= −balance, else 409 refund_exceeds_credit (a
     deposit still held is applied first: /apply-deposit)."""
@@ -592,7 +596,7 @@ def _entry_dict(e: LedgerEntry) -> dict:
 
 
 @router.get("/tenancies/{tenancy_id}/ledger", response_model=list[LedgerEntryOut])
-def tenancy_ledger(tenancy_id: int, ctx: Ctx) -> list[LedgerEntryOut]:
+def tenancy_ledger(tenancy_id: int, ctx: CanTenantsView) -> list[LedgerEntryOut]:
     t = _get_tenancy(ctx, tenancy_id)
     entries = ctx.db.scalars(
         select(LedgerEntry).where(LedgerEntry.tenancy_id == t.id)
@@ -613,7 +617,7 @@ def tenancy_ledger(tenancy_id: int, ctx: Ctx) -> list[LedgerEntryOut]:
 
 
 @router.get("/tenancies/{tenancy_id}/invoices", response_model=list[InvoiceSummary])
-def tenancy_invoices(tenancy_id: int, ctx: Ctx) -> list[InvoiceSummary]:
+def tenancy_invoices(tenancy_id: int, ctx: CanTenantsView) -> list[InvoiceSummary]:
     t = _get_tenancy(ctx, tenancy_id)
     invoices = ctx.db.scalars(
         select(Invoice).where(Invoice.tenancy_id == t.id)
@@ -632,7 +636,7 @@ def tenancy_invoices(tenancy_id: int, ctx: Ctx) -> list[InvoiceSummary]:
 
 
 @router.get("/tenancies/{tenancy_id}/payments", response_model=list[PaymentOut])
-def tenancy_payments(tenancy_id: int, ctx: Ctx) -> list[Payment]:
+def tenancy_payments(tenancy_id: int, ctx: CanTenantsView) -> list[Payment]:
     t = _get_tenancy(ctx, tenancy_id)
     return list(ctx.db.scalars(
         select(Payment).where(Payment.tenancy_id == t.id)
@@ -641,7 +645,7 @@ def tenancy_payments(tenancy_id: int, ctx: Ctx) -> list[Payment]:
 
 
 @router.get("/tenancies/{tenancy_id}/readings", response_model=list[ReadingOut])
-def tenancy_readings(tenancy_id: int, ctx: Ctx) -> list[MeterReading]:
+def tenancy_readings(tenancy_id: int, ctx: CanTenantsView) -> list[MeterReading]:
     """Readings of the unit during the tenancy, from its opening reading to its end."""
     t = _get_tenancy(ctx, tenancy_id)
     opening = readings.opening_reading(ctx.db, t)

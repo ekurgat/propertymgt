@@ -6,6 +6,9 @@ const STATUSES = {
   open: { label: 'Open', color: 'dark', variant: 'outline' },
   closed: { label: 'Closed', color: 'green' },
   void: { label: 'Void', color: 'gray' },
+  // TenMS invoices to a company (void as above)
+  sent: { label: 'Unpaid', color: 'orange' },
+  paid: { label: 'Paid', color: 'green' },
   // payments
   matched: { label: 'Matched', color: 'green' },
   unmatched: { label: 'Unmatched', color: 'orange' },

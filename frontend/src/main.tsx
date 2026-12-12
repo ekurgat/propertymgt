@@ -1,4 +1,4 @@
-import '@fontsource-variable/archivo/wdth.css'
+import '@fontsource-variable/geist/wght.css'
 import '@mantine/core/styles.css'
 import '@mantine/dates/styles.css'
 import '@mantine/charts/styles.css'
@@ -20,8 +20,8 @@ const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false,
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>
-    <ColorSchemeScript defaultColorScheme="auto" />
-    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="auto">
+    <ColorSchemeScript defaultColorScheme="light" />
+    <MantineProvider theme={theme} cssVariablesResolver={cssVariablesResolver} defaultColorScheme="light">
       <Notifications />
       <ModalsProvider>
       <QueryClientProvider client={queryClient}>

@@ -11,6 +11,7 @@ import { portalKeys } from '../pages/portal/portal'
 import { useIsPhone } from '../ui'
 import { ColorSchemeButton, UserPill } from './TopBar'
 import { BrandLogo } from '../components/BrandLogo'
+import { Copyright } from '../ui/Copyright'
 
 interface PortalNavItem {
   to: string
@@ -124,7 +125,7 @@ export function PortalShell() {
         </Group>
       </AppShell.Header>
       <AppShell.Main>
-        <Box maw={1280} mx="auto">
+        <Box maw={1280} mx="auto" className="tenms-main-col">
           <Box key={pathname} className="tenms-page">
             <Outlet key={me.active_company_id ?? 'none'} />
           </Box>
@@ -132,6 +133,7 @@ export function PortalShell() {
             <Text className="tenms-wordmark" fz={16} c="dimmed">
               TenMS
             </Text>
+            <Copyright />
           </Box>
         </Box>
       </AppShell.Main>

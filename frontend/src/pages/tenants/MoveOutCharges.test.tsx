@@ -4,10 +4,11 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
 import type { MoveOutCharge, TenancyOut, TenantDetail } from '../../api/types'
 import { todayISO } from '../../dates'
-import { renderPage } from '../../test/render'
+import { makeMe, renderPage } from '../../test/render'
 import { TenancyTab } from './TenancyTab'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
 
 const mocked = vi.mocked(api)
 const tenancy: TenancyOut = {

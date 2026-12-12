@@ -36,6 +36,13 @@ export interface Property {
   id: number
   name: string
   location: string | null
+  /** Place details: all optional. latitude/longitude are the pin picked on the map. */
+  county?: string | null
+  sub_county?: string | null
+  estate?: string | null
+  notes?: string | null
+  latitude?: number | null
+  longitude?: number | null
   water_rate_override: string | null
   is_active: boolean
   unit_count: number
@@ -92,6 +99,9 @@ export interface StaffMember {
   email: string
   role: string
   is_active: boolean
+  /** company_staff only: the assigned staff role; null = the company's default role. */
+  role_id: number | null
+  role_name: string | null
 }
 
 export interface StaffInvitation {
@@ -99,7 +109,56 @@ export interface StaffInvitation {
   email: string
   full_name: string | null
   role: string
+  role_id: number | null
   expires_at: string
+}
+
+/** Permission keys (backend app/auth/permissions.py). Company admins hold all of them. */
+export type PermissionKey =
+  | 'dashboard.view'
+  | 'properties.manage'
+  | 'tenants.view'
+  | 'tenants.manage'
+  | 'tenancies.end'
+  | 'readings.view'
+  | 'readings.manage'
+  | 'billing.view'
+  | 'billing.manage'
+  | 'invoices.edit'
+  | 'invoices.void'
+  | 'penalties.waive'
+  | 'payments.view'
+  | 'payments.record'
+  | 'payments.reverse'
+  | 'maintenance.view'
+  | 'maintenance.manage'
+  | 'reports.view'
+  | 'settings.company'
+  | 'settings.staff'
+  | 'settings.roles'
+  | 'settings.mpesa'
+  | 'settings.import'
+
+export interface PermissionInfo {
+  key: PermissionKey
+  group: string
+  label: string
+  description: string
+}
+
+/** A company's staff role. The default role applies to staff with no role assigned. */
+export interface StaffRole {
+  id: number
+  name: string
+  is_default: boolean
+  permissions: PermissionKey[]
+  /** Active staff holding the role. */
+  members: number
+}
+
+export interface RolesOut {
+  permissions: PermissionInfo[]
+  roles: StaffRole[]
 }
 
 export interface PlatformCompany {
@@ -1125,4 +1184,81 @@ export interface PlatformDashboard {
     collected_this_month: string
     last_activity: string | null
   }[]
+}
+
+// ---------------------------------------------------------------- platform billing (what TenMS charges a company)
+
+export interface CompanyPlan {
+  company_id: number
+  company_name: string
+  company_status: string
+  onboarding_fee: string
+  rate_1_10: string
+  rate_11_20: string
+  rate_21_plus: string
+  /** Day of the month (1 to 28) the invoice is sent. */
+  invoice_day: number
+  billing_enabled: boolean
+  units: number
+  /** The band rate at the current unit count. */
+  unit_rate: string
+  monthly: string
+  /** Has its own figures (otherwise the defaults). */
+  custom: boolean
+  onboarding_billed: boolean
+  outstanding: string
+}
+
+export interface PlatformInvoice {
+  id: number
+  company_id: number
+  company_name: string
+  number: string
+  period: string
+  unit_count: number
+  unit_rate: string
+  subscription: string
+  onboarding_fee: string
+  total: string
+  status: 'sent' | 'paid' | 'void'
+  issued_on: string
+  due_on: string
+  paid_on: string | null
+  paid_method: string | null
+  paid_reference: string | null
+  void_reason: string | null
+  read: boolean
+  email_subject: string
+  /** The text of the email that carried the invoice. */
+  email_body: string
+}
+
+export interface PlatformBilling {
+  as_at: string
+  companies: CompanyPlan[]
+  invoices: PlatformInvoice[]
+}
+
+export interface InboxInvoice {
+  id: number
+  number: string
+  period: string
+  unit_count: number
+  unit_rate: string
+  subscription: string
+  onboarding_fee: string
+  total: string
+  status: 'sent' | 'paid'
+  issued_on: string
+  due_on: string
+  paid_on: string | null
+  read: boolean
+  email_subject: string
+  /** The text of the email that carried the invoice. */
+  email_body: string
+}
+
+export interface Inbox {
+  unread: number
+  invoices: InboxInvoice[]
 }

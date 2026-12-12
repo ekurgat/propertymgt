@@ -4,6 +4,7 @@ from app.models.billing import BillingRun, Invoice, InvoiceLine, LatePenalty, Le
 from app.models.company import Company
 from app.models.email import EmailOutbox
 from app.models.identity import (
+    CompanyRole,
     Invitation,
     LoginAttempt,
     Membership,
@@ -25,7 +26,7 @@ from app.models.tenancy import (
 )
 
 __all__ = [
-    "AuditLog", "Base", "BillingRun", "Company", "DarajaCallback", "DarajaConfig", "EmailOutbox",
+    "AuditLog", "Base", "BillingRun", "Company", "CompanyRole", "DarajaCallback", "DarajaConfig", "EmailOutbox",
     "Invitation",
     "Invoice", "InvoiceLine", "LatePenalty", "LedgerEntry", "LoginAttempt", "MaintenanceRequest", "Membership",
     "MeterReading", "MoveOutCharge", "PasswordResetToken", "Payment", "PortfolioImport", "Property", "RefreshToken",

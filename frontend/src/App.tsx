@@ -3,6 +3,7 @@ import { IconMoon, IconSun } from '@tabler/icons-react'
 import { Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { useAuth } from './auth/AuthProvider'
 import { RequireAuth } from './auth/RequireAuth'
+import { RequirePerm } from './auth/RequirePerm'
 import { AcceptInvitePage } from './pages/auth/AcceptInvitePage'
 import { ForgotPasswordPage } from './pages/auth/ForgotPasswordPage'
 import { LoginPage } from './pages/auth/LoginPage'
@@ -28,13 +29,16 @@ import { BillingRunsPage } from './pages/billing/BillingRunsPage'
 import { InvoiceDetailPage } from './pages/invoices/InvoiceDetailPage'
 import { InvoicesPage } from './pages/invoices/InvoicesPage'
 import { ReadingsPage } from './pages/readings/ReadingsPage'
+import { InboxPage } from './pages/inbox/InboxPage'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
+import { PlatformBillingPage } from './pages/platform/PlatformBillingPage'
 import { PlatformDashboardPage } from './pages/platform/PlatformDashboardPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
 import { CompanySettingsPage } from './pages/settings/CompanySettingsPage'
 import { ImportPage } from './pages/settings/ImportPage'
 import { MpesaSettingsPage } from './pages/settings/MpesaSettingsPage'
+import { RolesPage } from './pages/settings/RolesPage'
 import { StaffPage } from './pages/settings/StaffPage'
 import { EnrolTenantPage } from './pages/tenants/EnrolTenantPage'
 import { TenantDetailPage } from './pages/tenants/TenantDetailPage'
@@ -63,7 +67,7 @@ function Home() {
   return <Navigate to={homePath(me)} replace />
 }
 
-const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/maintenance', '/reports', '/settings', '/platform', '/portal']
+const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/maintenance', '/reports', '/settings', '/inbox', '/platform', '/portal']
 
 export default function App() {
   const { pathname } = useLocation()
@@ -84,29 +88,32 @@ export default function App() {
           <Route element={<BackOfficeShell />}>
             <Route path="/platform" element={<PlatformDashboardPage />} />
             <Route path="/platform/companies" element={<CompaniesPage />} />
+            <Route path="/platform/billing" element={<PlatformBillingPage />} />
           </Route>
         </Route>
         <Route element={<RequireAuth />}>
           <Route element={<BackOfficeShell />}>
-            <Route path="/dashboard" element={<DashboardPage />} />
+            <Route path="/dashboard" element={<RequirePerm perm="dashboard.view" redirect="/properties"><DashboardPage /></RequirePerm>} />
             <Route path="/properties" element={<PropertiesPage />} />
             <Route path="/properties/:id" element={<PropertyDetailPage />} />
-            <Route path="/tenants" element={<TenantsPage />} />
-            <Route path="/tenants/new" element={<EnrolTenantPage />} />
-            <Route path="/tenants/:id" element={<TenantDetailPage />} />
-            <Route path="/readings" element={<ReadingsPage />} />
-            <Route path="/billing" element={<BillingRunsPage />} />
-            <Route path="/billing/:id" element={<BillingRunPage />} />
-            <Route path="/invoices" element={<InvoicesPage />} />
-            <Route path="/invoices/:id" element={<InvoiceDetailPage />} />
+            <Route path="/tenants" element={<RequirePerm perm="tenants.view"><TenantsPage /></RequirePerm>} />
+            <Route path="/tenants/new" element={<RequirePerm perm="tenants.manage"><EnrolTenantPage /></RequirePerm>} />
+            <Route path="/tenants/:id" element={<RequirePerm perm="tenants.view"><TenantDetailPage /></RequirePerm>} />
+            <Route path="/readings" element={<RequirePerm perm="readings.view"><ReadingsPage /></RequirePerm>} />
+            <Route path="/billing" element={<RequirePerm perm="billing.view"><BillingRunsPage /></RequirePerm>} />
+            <Route path="/billing/:id" element={<RequirePerm perm="billing.view"><BillingRunPage /></RequirePerm>} />
+            <Route path="/invoices" element={<RequirePerm perm="billing.view"><InvoicesPage /></RequirePerm>} />
+            <Route path="/invoices/:id" element={<RequirePerm perm="billing.view"><InvoiceDetailPage /></RequirePerm>} />
+            <Route path="/inbox" element={<InboxPage />} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
+            <Route path="/settings/roles" element={<RequirePerm perm="settings.roles"><RolesPage /></RequirePerm>} />
             <Route path="/settings/import" element={<ImportPage />} />
             <Route path="/settings/mpesa" element={<MpesaSettingsPage />} />
-            <Route path="/payments" element={<PaymentsPage />} />
-            <Route path="/payments/statements/:id" element={<StatementPage />} />
-            <Route path="/maintenance" element={<MaintenancePage />} />
-            <Route path="/reports" element={<ReportsPage />} />
+            <Route path="/payments" element={<RequirePerm perm="payments.view"><PaymentsPage /></RequirePerm>} />
+            <Route path="/payments/statements/:id" element={<RequirePerm perm="payments.record"><StatementPage /></RequirePerm>} />
+            <Route path="/maintenance" element={<RequirePerm perm="maintenance.view"><MaintenancePage /></RequirePerm>} />
+            <Route path="/reports" element={<RequirePerm perm="reports.view"><ReportsPage /></RequirePerm>} />
           </Route>
         </Route>
         <Route element={<RequireAuth area="portal" />}>

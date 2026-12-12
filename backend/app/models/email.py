@@ -16,6 +16,9 @@ class EmailOutbox(IdMixin, CreatedMixin, Base):
     to_addr: Mapped[str] = mapped_column(Text)
     subject: Mapped[str] = mapped_column(Text)
     body_enc: Mapped[str | None] = mapped_column(Text)  # Fernet; NULL once sent/failed
+    # the TenMS invoice whose PDF is attached at send time (migration 0024); platform role only
+    # (no ForeignKey here: platform_invoices has no model; the database enforces it)
+    platform_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(Text, server_default="pending")  # pending|sent|failed
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     next_attempt_at: Mapped[datetime] = mapped_column(

@@ -3,13 +3,14 @@ import { IconCheck } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { BrandLogo } from '../../components/BrandLogo'
+import { Copyright } from '../../ui/Copyright'
 
 const FEATURES = ['Rent & invoices', 'Water billing', 'M-Pesa payments']
 
 /**
  * Public pages (sign in, sign up, invites, password reset, approval states).
- * Slate column with the TenMS statement on desktop (a slim slate band on phones); the form sits on
- * a white card on the page grey.
+ * A deep ink column lit with brand teal, carrying the TenMS statement on desktop (a slim band on
+ * phones); the form sits on a white card on the page grey.
  */
 export function AuthShell({ title, subtitle, children }: { title: string; subtitle?: string; children: ReactNode }) {
   return (
@@ -41,17 +42,21 @@ export function AuthShell({ title, subtitle, children }: { title: string; subtit
       <Box component="main" className="tenms-auth-main">
         <Stack gap="lg" className="tenms-auth-card">
           <div>
-            <Title order={1} fz="h3">
+            <Box mb="md" style={{ display: 'flex', justifyContent: 'center' }}>
+              <BrandLogo variant="mark" height={44} />
+            </Box>
+            <Title order={1} fz="h3" ta="center">
               {title}
             </Title>
             {subtitle && (
-              <Text c="dimmed" size="sm" mt={6}>
+              <Text c="dimmed" size="sm" mt={6} ta="center">
                 {subtitle}
               </Text>
             )}
           </div>
           {children}
         </Stack>
+        <Copyright />
       </Box>
     </Box>
   )

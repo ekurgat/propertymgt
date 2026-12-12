@@ -1,59 +1,22 @@
-import { ActionIcon, Alert, Button, Group, Modal, Stack, Switch, Text, TextInput, Tooltip } from '@mantine/core'
-import { useForm } from '@mantine/form'
+import { ActionIcon, Alert, Button, Group, Switch, Text, Tooltip } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconArchive, IconBuildingCommunity, IconDoor, IconPlus } from '@tabler/icons-react'
+import { IconArchive, IconBuildingCommunity, IconDoor, IconPencil, IconPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { Property } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
+import { PropertyFormModal } from './PropertyFormModal'
 import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
-
-function NewPropertyModal({ opened, onClose }: { opened: boolean; onClose: () => void }) {
-  const qc = useQueryClient()
-  const navigate = useNavigate()
-  const form = useForm({
-    initialValues: { name: '', location: '' },
-    validate: { name: (v) => (v.trim() ? null : 'Name is required') },
-  })
-  const create = useMutation({
-    mutationFn: (v: { name: string; location: string }) =>
-      api<Property>('/properties', { method: 'POST', json: { name: v.name.trim(), location: v.location.trim() } }),
-    onSuccess: (created) => {
-      void qc.invalidateQueries({ queryKey: ['properties'] })
-      notifyOk('Property created. Now add its units.')
-      form.reset()
-      onClose()
-      // Straight to the new property, where its units are added.
-      if (created?.id) navigate(`/properties/${created.id}`)
-    },
-    onError: notifyError,
-  })
-  return (
-    <Modal opened={opened} onClose={onClose} title="New property">
-      <form onSubmit={form.onSubmit((v) => create.mutate(v))}>
-        <Stack gap="md">
-          <TextInput label="Name" required data-autofocus {...form.getInputProps('name')} />
-          <TextInput label="Location" {...form.getInputProps('location')} />
-          <Group justify="flex-end" gap="sm" mt="xs">
-            <Button variant="default" onClick={onClose}>
-              Cancel
-            </Button>
-            <Button type="submit" loading={create.isPending}>
-              Create
-            </Button>
-          </Group>
-        </Stack>
-      </form>
-    </Modal>
-  )
-}
+import { usePermissions } from '../../auth/permissions'
 
 export function PropertiesPage() {
+  const { can } = usePermissions()
   const qc = useQueryClient()
   const [archived, setArchived] = useState(false)
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<Property | null>(null)
   const { data, isLoading, isError } = useQuery({
     queryKey: ['properties', { archived }],
     queryFn: () => api<Property[]>(`/properties${archived ? '?include_archived=true' : ''}`),
@@ -91,14 +54,17 @@ export function PropertiesPage() {
         </>
       ),
     },
+    { key: 'estate', label: 'Estate', render: (p) => p.estate ?? <Dash /> },
     { key: 'location', label: 'Location', render: (p) => p.location ?? <Dash /> },
+    { key: 'sub_county', label: 'Sub-county', render: (p) => p.sub_county ?? <Dash /> },
+    { key: 'county', label: 'County', render: (p) => p.county ?? <Dash /> },
     { key: 'units', label: 'Units', numeric: true, render: (p) => p.unit_count },
     { key: 'occupied', label: 'Occupied', numeric: true, render: (p) => p.occupied_count },
     {
       key: 'actions',
       label: 'Actions',
       hideLabel: true,
-      width: 190,
+      width: 226,
       render: (p) =>
         p.is_active && (
           <Group gap={6} justify="flex-end" wrap="nowrap">
@@ -112,17 +78,27 @@ export function PropertiesPage() {
           >
             Manage units
           </Button>
+          {can('properties.manage') && (
+            <>
+          <Tooltip label="Edit">
+            <ActionIcon variant="subtle" color="gray" aria-label={`Edit ${p.name}`} onClick={() => setEditing(p)}>
+              <IconPencil size={18} stroke={1.75} />
+            </ActionIcon>
+          </Tooltip>
           <Tooltip label="Archive">
             <ActionIcon variant="subtle" color="gray" aria-label={`Archive ${p.name}`} onClick={() => confirmArchive(p)}>
               <IconArchive size={18} stroke={1.75} />
             </ActionIcon>
           </Tooltip>
+            </>
+          )}
           </Group>
         ),
     },
   ]
 
-  const newButton = (variant: 'filled' | 'default') => (
+  const newButton = (variant: 'filled' | 'default') =>
+    can('properties.manage') && (
     <Button variant={variant} leftSection={<IconPlus size={16} stroke={2} />} onClick={() => setCreating(true)}>
       New property
     </Button>
@@ -132,7 +108,6 @@ export function PropertiesPage() {
     <>
       <PageHeader
         title="Properties"
-        description="Buildings and their units. Open a property to manage its units, rents and water meters."
         actions={
           <>
             <Switch label="Show archived" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
@@ -141,7 +116,7 @@ export function PropertiesPage() {
         }
       />
       <SectionCard flush>
-        {isLoading && <TableSkeleton cols={5} />}
+        {isLoading && <TableSkeleton cols={8} />}
         {isError && (
           <Alert color="red" variant="light" m="md">
             Could not load properties.
@@ -156,10 +131,11 @@ export function PropertiesPage() {
           />
         )}
         {data && data.length > 0 && (
-          <DataTable caption="Properties" minWidth={560} rows={data} rowKey={(p) => p.id} columns={columns} />
+          <DataTable caption="Properties" minWidth={900} rows={data} rowKey={(p) => p.id} columns={columns} />
         )}
       </SectionCard>
-      <NewPropertyModal opened={creating} onClose={() => setCreating(false)} />
+      <PropertyFormModal opened={creating} onClose={() => setCreating(false)} />
+      <PropertyFormModal opened={editing !== null} property={editing} onClose={() => setEditing(null)} />
     </>
   )
 }

@@ -1,7 +1,15 @@
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from pydantic import BaseModel, BeforeValidator, Field, field_serializer, field_validator
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    BeforeValidator,
+    Field,
+    field_serializer,
+    field_validator,
+    model_validator,
+)
 
 UnitType = Literal[
     "bedsitter", "studio", "one_bedroom", "two_bedroom", "three_bedroom",
@@ -34,13 +42,44 @@ def _fmt(v: Decimal | None) -> str | None:
     return None if v is None else f"{v:.2f}"
 
 
-class PropertyIn(BaseModel):
+def _short(limit: int):
+    """Optional text, stripped ('' becomes None), at most `limit` characters."""
+    def check(v: str | None) -> str | None:
+        if v is not None and len(v) > limit:
+            raise ValueError(f"at most {limit} characters")
+        return v
+    return Annotated[str | None, BeforeValidator(_strip_optional), AfterValidator(check)]
+
+
+Latitude = Annotated[Decimal, Field(ge=-90, le=90, max_digits=9, decimal_places=6)]
+Longitude = Annotated[Decimal, Field(ge=-180, le=180, max_digits=9, decimal_places=6)]
+
+
+class PropertyPlace(BaseModel):
+    """Where the property is: all optional. The map pin is both coordinates or neither."""
+
+    county: _short(80) = None
+    sub_county: _short(80) = None
+    estate: _short(120) = None
+    notes: _short(2000) = None
+    latitude: Latitude | None = None
+    longitude: Longitude | None = None
+
+    @model_validator(mode="after")
+    def _pin_complete(self):
+        sent = self.model_fields_set & {"latitude", "longitude"}
+        if sent and (self.latitude is None) != (self.longitude is None):
+            raise ValueError("latitude and longitude go together")
+        return self
+
+
+class PropertyIn(PropertyPlace):
     name: Name
     location: OptText = None
     water_rate_override: Money | None = None
 
 
-class PropertyPatch(BaseModel):
+class PropertyPatch(PropertyPlace):
     name: Name | None = None
     location: OptText = None
     water_rate_override: Money | None = None
@@ -57,6 +96,12 @@ class PropertyOut(BaseModel):
     id: int
     name: str
     location: str | None
+    county: str | None = None
+    sub_county: str | None = None
+    estate: str | None = None
+    notes: str | None = None
+    latitude: float | None = None
+    longitude: float | None = None
     water_rate_override: Decimal | None
     is_active: bool
     unit_count: int = 0

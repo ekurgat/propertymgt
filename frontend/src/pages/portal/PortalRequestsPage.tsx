@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconPlus, IconTool } from '@tabler/icons-react'
@@ -14,13 +15,15 @@ const columns: DataColumn<PortalMaintenanceRequest>[] = [
   {
     key: 'title',
     label: 'Issue',
+    render: (r) => <RowKey>{r.title}</RowKey>,
+  },
+  {
+    key: 'description',
+    label: 'Details',
     render: (r) => (
-      <Stack gap={0} align="flex-start">
-        <RowKey>{r.title}</RowKey>
-        <Text size="xs" c="dimmed" lineClamp={2}>
-          {r.description}
-        </Text>
-      </Stack>
+      <Text inherit lineClamp={2}>
+        {r.description}
+      </Text>
     ),
   },
   { key: 'kind', label: 'Kind', render: (r) => `${kindLabel(r.kind)} · ${categoryLabel(r.category)}` },
@@ -57,7 +60,7 @@ function ReportIssueModal({ opened, onClose }: { opened: boolean; onClose: () =>
   })
   return (
     <Modal opened={opened} onClose={onClose} title="Report an issue" fullScreen={phone} closeButtonProps={{ className: 'tenms-tap', 'aria-label': 'Close' }}>
-      <form onSubmit={form.onSubmit((v) => submit.mutate(v))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Send this report to your property manager?', confirm: 'Send report', onConfirm: () => submit.mutate(v) }))}>
         <Stack gap="sm">
           <SegmentedControl aria-label="Kind" data={KIND_OPTIONS} {...form.getInputProps('kind')} />
           <Select label="Category" required allowDeselect={false} data={CATEGORY_OPTIONS} {...form.getInputProps('category')} />
@@ -84,7 +87,6 @@ export function PortalRequestsPage() {
     <>
       <PageHeader
         title="Requests"
-        description="Repairs and complaints you have reported, and where each one stands."
         actions={
           <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setReporting(true)}>
             Report an issue
@@ -101,7 +103,7 @@ export function PortalRequestsPage() {
         ) : !data?.length ? (
           <EmptyState icon={<IconTool size={20} stroke={1.75} />} title="No requests yet" description="Something broken or a complaint? Report an issue and your property manager will follow it up." />
         ) : (
-          <DataTable caption="Your requests" minWidth={720} rows={data} rowKey={(r) => r.id} columns={columns} />
+          <DataTable nowrap={false} caption="Your requests" minWidth={720} rows={data} rowKey={(r) => r.id} columns={columns} />
         )}
       </SectionCard>
       <ReportIssueModal opened={reporting} onClose={() => setReporting(false)} />

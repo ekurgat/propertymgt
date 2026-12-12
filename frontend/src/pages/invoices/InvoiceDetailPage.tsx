@@ -1,6 +1,7 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Anchor, Button, Group, Modal, SimpleGrid, Skeleton, Stack, Text, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
-import { IconBan, IconCash, IconReceipt } from '@tabler/icons-react'
+import { IconBan, IconCalendar, IconCash, IconFileInvoice, IconHash, IconHome, IconReceipt, IconUser } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { Link, useParams } from 'react-router-dom'
@@ -14,6 +15,7 @@ import { InvoiceLines } from './InvoiceLines'
 import { KIND_LABELS } from './lines'
 import { methodLabel } from '../payments/payments'
 import { RecordPaymentModal } from '../payments/PaymentModals'
+import { usePermissions } from '../../auth/permissions'
 
 
 const paymentColumns: DataColumn<InvoicePaymentRef>[] = [
@@ -53,7 +55,7 @@ function VoidModal({ invoice, onClose }: { invoice: InvoiceDetail; onClose: () =
   })
   return (
     <Modal opened onClose={onClose} title={`Void invoice ${invoice.number}`}>
-      <form onSubmit={form.onSubmit((v) => voidIt.mutate(v.reason.trim()))} noValidate>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: `Void invoice ${invoice.number}?`, confirm: 'Void invoice', danger: true, onConfirm: () => voidIt.mutate(v.reason.trim()) }))} noValidate>
         <Stack gap="md">
           <Text size="sm">
             Reverses its <Money value={invoice.charges} /> of charges on the tenant&apos;s statement and re-opens the invoice it closed. The number stays used.
@@ -87,6 +89,7 @@ function dueTone(balanceDue: string): 'default' | 'debit' | 'credit' {
 }
 
 export function InvoiceDetailPage() {
+  const { can } = usePermissions()
   const id = Number(useParams().id)
   const [voiding, setVoiding] = useState(false)
   const [paying, setPaying] = useState(false)
@@ -104,21 +107,47 @@ export function InvoiceDetailPage() {
 
   const title = inv ? (inv.number ? `Invoice ${inv.number}` : 'Draft invoice') : <Skeleton height={28} width={240} radius="sm" />
   return (
-    <>
+    <div className="tenms-dense">
       <PageHeader
         back={{ to: '/invoices', label: 'Invoices' }}
         title={title}
-        description={inv && `${inv.tenant_name} · ${inv.unit_label}, ${inv.property_name} · Account ${inv.account_number}`}
+        lead={
+          <span className="tenms-avatar tenms-avatar-lg" aria-hidden>
+            <IconFileInvoice size={22} stroke={1.6} />
+          </span>
+        }
+        description={
+          inv && (
+            <span className="tenms-meta">
+            <span>
+                <IconUser size={14} stroke={1.75} aria-hidden />
+                {inv.tenant_name}
+              </span>
+            <span>
+                <IconHome size={14} stroke={1.75} aria-hidden />
+                {inv.unit_label}, {inv.property_name}
+              </span>
+            <span>
+                <IconHash size={14} stroke={1.75} aria-hidden />
+                Account {inv.account_number}
+              </span>
+            <span>
+                <IconCalendar size={14} stroke={1.75} aria-hidden />
+                {formatMonth(inv.period)}
+              </span>
+          </span>
+          )
+        }
         actions={
           inv && (
             <>
               <PdfPreviewButton path={`/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number ?? 'draft'}`} label="View PDF" size="sm" />
-              {inv.status === 'open' && (
+              {inv.status === 'open' && can('invoices.void') && (
                 <Button variant="default" leftSection={<IconBan size={16} stroke={2} />} onClick={() => setVoiding(true)}>
                   Void
                 </Button>
               )}
-              {inv.status === 'open' && toCents(inv.balance_due) > 0 && (
+              {inv.status === 'open' && toCents(inv.balance_due) > 0 && can('payments.record') && (
                 <Button leftSection={<IconCash size={16} stroke={2} />} onClick={() => setPaying(true)}>
                   Record payment
                 </Button>
@@ -127,10 +156,10 @@ export function InvoiceDetailPage() {
           )
         }
       />
-      {isLoading && <Skeleton height={88} mb="lg" />}
+      {isLoading && <Skeleton height={88} mb="md" />}
       {inv && (
-        <Stack gap="lg">
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
             <StatCard
               label={inv.bf_provisional ? 'Balance B/F (provisional)' : 'Balance B/F'}
               value={<Money value={inv.balance_bf} kind="balance" />}
@@ -162,7 +191,7 @@ export function InvoiceDetailPage() {
           >
             <InvoiceLines invoiceId={inv.id} lines={inv.lines} editable={inv.status === 'draft'} />
           </SectionCard>
-          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="lg">
+          <SimpleGrid cols={{ base: 1, md: 2 }} spacing="md">
             <SectionCard title="Details">
               <dl className="tenms-stack-pairs">
                 <Pair label="Status">
@@ -204,6 +233,6 @@ export function InvoiceDetailPage() {
           onClose={() => setPaying(false)}
         />
       )}
-    </>
+    </div>
   )
 }

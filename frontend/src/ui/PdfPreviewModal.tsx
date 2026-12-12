@@ -2,6 +2,7 @@ import { ActionIcon, Alert, Button, Group, Modal, Skeleton, Text, Tooltip } from
 import { IconDownload, IconExternalLink, IconFileTypePdf, IconPhoto, IconRefresh } from '@tabler/icons-react'
 import { useEffect, useState } from 'react'
 import { apiBlob } from '../api/client'
+import type { BlobResult } from '../api/client'
 import { friendlyError } from '../pages/auth/errors'
 import { fallbackPdfName, pdfPath } from './pdf'
 import { useIsPhone } from './useIsPhone'
@@ -19,6 +20,9 @@ export interface PdfPreviewModalProps {
   path: string
   /** Download name when the server sends no Content-Disposition filename. */
   filename?: string
+  /** Fetches the file instead of a GET of `path` (a generated table export). Keep it stable
+   *  (useCallback); `path` still identifies the request. */
+  load?: () => Promise<BlobResult>
 }
 
 /**
@@ -27,7 +31,7 @@ export interface PdfPreviewModalProps {
  * and offers Download and Open in new tab.
  * The blob URL is revoked when the modal closes or the path changes.
  */
-export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfPreviewModalProps) {
+export function PdfPreviewModal({ opened, onClose, title, path, filename, load }: PdfPreviewModalProps) {
   const phone = useIsPhone()
   const [result, setResult] = useState<PdfResult | null>(null)
   const [attempt, setAttempt] = useState(0)
@@ -37,7 +41,7 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
     if (!opened) return
     let cancelled = false
     let url: string | null = null
-    apiBlob(path)
+    ;(load ? load() : apiBlob(path))
       .then(({ blob, filename: served }) => {
         if (cancelled) return
         const image = blob.type === 'image/png' || blob.type === 'image/jpeg'
@@ -53,7 +57,7 @@ export function PdfPreviewModal({ opened, onClose, title, path, filename }: PdfP
       cancelled = true
       if (url) URL.revokeObjectURL(url)
     }
-  }, [opened, path, request, filename, title])
+  }, [opened, path, request, filename, title, load])
 
   // A result for an earlier request (or a closed modal) is stale: its URL has been revoked.
   const state = opened && result?.request === request ? result : { status: 'loading' as const }

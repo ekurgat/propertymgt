@@ -30,7 +30,7 @@ describe('InvoicesPage', () => {
   it('lists invoices; a void one owes nothing', async () => {
     renderPage(<InvoicesPage />)
     expect(await screen.findByRole('link', { name: 'INV1005KE' })).toHaveAttribute('href', '/invoices/30')
-    expect(within(screen.getByRole('link', { name: 'INV1005KE' }).closest('tr')!).getByText('KSh 10,660.00')).toBeInTheDocument()
+    expect(within(screen.getByRole('link', { name: 'INV1005KE' }).closest('tr')!).getByText('10,660.00')).toBeInTheDocument()
     const voidCells = within(screen.getByRole('link', { name: 'INV1004KE' }).closest('tr')!).getAllByRole('cell')
     expect(voidCells.at(-1)).toHaveTextContent('—')
     expect(mocked).toHaveBeenCalledWith('/invoices')

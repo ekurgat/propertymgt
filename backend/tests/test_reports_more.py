@@ -424,3 +424,62 @@ def test_voided_invoice_penalty_not_billed(client, acme, monkeypatch):
     assert r.status_code == 200, r.text
     assert _billed(client, acme, "2026-11-01", "2026-11-30") == Decimal(0)
     assert _billed(client, acme, "2026-12-01", "2026-12-31") == Decimal(0)
+
+
+# ------------------------------------------------------------------ property filter
+
+def test_reports_filter_by_property(client, co, captured):
+    """Every report takes ?property_id: rows and totals narrow to that property."""
+    _pay(client, co["steve"]["tenancy_id"], "19000", paid_at="2026-10-01T09:00:00")
+    other = client.post("/api/properties", json={"name": "Amani Court"}).json()["id"]
+    client.post(f"/api/properties/{other}/units",
+                json={"label": "A1", "unit_type": "studio", "default_rent": "8000"})
+    for body in ({"property_id": other, "kind": "maintenance", "category": "plumbing",
+                  "priority": "urgent", "title": "Leak at Amani"},
+                 {"property_id": co["property"], "kind": "complaint", "category": "noise",
+                  "priority": "normal", "title": "Noise at Elim"}):
+        r = client.post("/api/maintenance", json=body)
+        assert r.status_code == 201, r.text
+    elim, amani = f"property_id={co['property']}", f"property_id={other}"
+
+    def get(path, q):
+        r = client.get(f"/api/reports/{path}{'&' if '?' in path else '?'}{q}")
+        assert r.status_code == 200, r.text
+        return r.json()
+
+    for path in ("arrears", "tenant-register?status=all", "deposits", "rent-roll"):
+        everything = client.get(f"/api/reports/{path}").json()
+        assert get(path, elim) == [r for r in everything
+                                   if r.get("property_name") == "Elim Springs"], path
+        assert [r for r in get(path, amani) if r.get("tenant_name")] == [], path
+    assert {r["property_name"] for r in get("collections", elim)} == {"Elim Springs"}
+    assert {(r["property_name"], r["billed"], r["collected"])
+            for r in get("collections", amani)} == {("Amani Court", "0.00", "0.00")}
+    assert [r["property_name"] for r in get("occupancy", amani)] == ["Amani Court"]
+    span = "maintenance?from=2020-01-01&to=2099-12-31"  # created_at is the real clock
+    assert [r["title"] for r in get(span, amani)] == ["Leak at Amani"]
+    assert [r["title"] for r in get(span, elim)] == ["Noise at Elim"]
+
+    whole = client.get("/api/reports/executive").json()["portfolio"]
+    one = get("executive", elim)
+    assert [p["property_name"] for p in one["properties"]] == ["Elim Springs"]
+    assert (one["portfolio"]["properties"], one["portfolio"]["units"]) == (1, 3)
+    assert (whole["properties"], whole["units"]) == (2, 4)
+    assert one["portfolio"]["collected_this_month"] == "19000.00"
+    assert (one["portfolio"]["open_maintenance"], one["portfolio"]["urgent_maintenance"]) == (1, 0)
+    empty = get("executive", amani)["portfolio"]
+    assert (empty["units"], empty["occupied"], empty["collected_this_month"],
+            empty["arrears_total"], empty["collection_rate"]) == (1, 0, "0.00", "0.00", None)
+    assert (empty["open_maintenance"], empty["urgent_maintenance"]) == (1, 1)
+
+    _assert_pdf(client.get(f"/api/reports/arrears?{elim}&format=pdf"), "arrears")
+    assert captured[-1].subtitle[0] == "Property: Elim Springs"
+    _assert_pdf(client.get(f"/api/reports/executive?{amani}&format=pdf"), "executive")
+    assert captured[-1].subtitle[0] == "Property: Amani Court"
+
+
+def test_reports_unknown_property_404(client, co):
+    for path in ("arrears", "collections", "occupancy", "tenant-register", "rent-roll",
+                 "deposits", "maintenance", "executive"):
+        r = client.get(f"/api/reports/{path}?property_id=999999")
+        assert (r.status_code, r.json()["detail"]) == (404, "not_found"), path

@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Button, Group, Modal, Stack, Text } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
 import { IconPlus, IconReceipt2 } from '@tabler/icons-react'
@@ -9,6 +10,7 @@ import type { BillingRunDetail, BillingRunSummary } from '../../api/types'
 import { formatDate, formatMonth, nextMonthISO } from '../../dates'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { friendlyError } from '../auth/errors'
+import { usePermissions } from '../../auth/permissions'
 
 const columns: DataColumn<BillingRunSummary>[] = [
   { key: 'period', label: 'Period', render: (r) => <RowKey to={`/billing/${r.id}`}>{formatMonth(r.period)}</RowKey> },
@@ -37,7 +39,7 @@ function GenerateRunModal({ opened, onClose }: { opened: boolean; onClose: () =>
       <form
         onSubmit={(e) => {
           e.preventDefault()
-          if (period) create.mutate(period)
+          if (period) confirmAction({ title: 'Generate this billing run?', confirm: 'Generate', onConfirm: () => create.mutate(period) })
         }}
       >
         <Stack gap="md">
@@ -72,6 +74,7 @@ function GenerateRunModal({ opened, onClose }: { opened: boolean; onClose: () =>
 }
 
 export function BillingRunsPage() {
+  const { can } = usePermissions()
   const [generating, setGenerating] = useState(false)
   const { data, isLoading, isError } = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs') })
   const open = () => setGenerating(true)
@@ -79,11 +82,12 @@ export function BillingRunsPage() {
     <>
       <PageHeader
         title="Billing"
-        description="Each month's billing run: generate draft invoices, review them, then issue them to tenants."
         actions={
-          <Button leftSection={<IconPlus size={16} stroke={2} />} onClick={open}>
-            Generate run
-          </Button>
+          can('billing.manage') && (
+            <Button leftSection={<IconPlus size={16} stroke={2} />} onClick={open}>
+              Generate run
+            </Button>
+          )
         }
       />
       <SectionCard flush title="Billing runs">
@@ -99,9 +103,11 @@ export function BillingRunsPage() {
             title="No billing runs yet"
             description="Generate a run for next month. TenMS drafts an invoice per active tenancy for you to check before issuing."
             action={
-              <Button variant="default" onClick={open}>
-                Generate run
-              </Button>
+              can('billing.manage') && (
+                <Button variant="default" onClick={open}>
+                  Generate run
+                </Button>
+              )
             }
           />
         )}

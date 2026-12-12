@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Button, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -73,7 +74,7 @@ export function BulkUnitsModal({ propertyId, opened, onClose }: Props) {
 
   return (
     <Modal opened={opened} onClose={onClose} title="Add several units">
-      <form onSubmit={form.onSubmit((v) => void save.mutateAsync(v).catch(() => undefined))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Add these units?', confirm: 'Add units', onConfirm: () => void save.mutateAsync(v).catch(() => undefined) }))}>
         <Stack gap="md">
           <SimpleGrid cols={3} spacing="sm">
             <TextInput label="Label text" placeholder="e.g. A" data-autofocus {...form.getInputProps('prefix')} error={form.errors.prefix ?? Boolean(prefixError)} aria-describedby={prefixError ? 'bulk-dupe' : undefined} />

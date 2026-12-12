@@ -1,22 +1,28 @@
-import { ActionIcon, Alert, Anchor, Button, Group, Skeleton, Switch, Text, Tooltip } from '@mantine/core'
+import { ActionIcon, Alert, Anchor, Box, Button, Group, Skeleton, Stack, Switch, Text, Tooltip } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconArchive, IconDoor, IconPencil, IconPlus, IconStack2, IconUserPlus } from '@tabler/icons-react'
+import { IconArchive, IconBuilding, IconBuildingEstate, IconDoor, IconMap2, IconMapPin, IconPencil, IconPlus, IconStack2, IconUserPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
-import { useState } from 'react'
+import { lazy, Suspense, useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { Property, Unit } from '../../api/types'
 import { notifyError, notifyOk, unitTypeLabel } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { BulkUnitsModal } from './BulkUnitsModal'
+import { PropertyFormModal } from './PropertyFormModal'
 import { UnitModal } from './UnitModal'
+import { usePermissions } from '../../auth/permissions'
+
+const PropertyMap = lazy(() => import('./PropertyMap'))
 
 export function PropertyDetailPage() {
+  const { can } = usePermissions()
   const id = Number(useParams().id)
   const qc = useQueryClient()
   const [archived, setArchived] = useState(false)
   const [editing, setEditing] = useState<Unit | null>(null)
   const [open, setOpen] = useState(false)
+  const [editingProperty, setEditingProperty] = useState(false)
   const [bulkOpen, setBulkOpen] = useState(false)
   const property = useQuery({ queryKey: ['property', id], queryFn: () => api<Property>(`/properties/${id}`) })
   const units = useQuery({
@@ -84,7 +90,7 @@ export function PropertyDetailPage() {
       render: (u) =>
         u.is_active && (
           <Group gap={4} justify="flex-end" wrap="nowrap">
-            {!u.occupied && (
+            {!u.occupied && can('tenants.manage') && (
               <Button
                 component={Link}
                 to={`/tenants/new?property=${id}&unit=${u.id}`}
@@ -96,6 +102,8 @@ export function PropertyDetailPage() {
                 Enrol
               </Button>
             )}
+            {can('properties.manage') && (
+              <>
             <Tooltip label="Edit">
               <ActionIcon
                 aria-label={`Edit ${u.label}`}
@@ -112,6 +120,8 @@ export function PropertyDetailPage() {
                 <IconArchive size={18} stroke={1.75} />
               </ActionIcon>
             </Tooltip>
+              </>
+            )}
           </Group>
         ),
     },
@@ -128,7 +138,8 @@ export function PropertyDetailPage() {
         </Alert>
       </>
     )
-  const addButton = (variant: 'filled' | 'default') => (
+  const addButton = (variant: 'filled' | 'default') =>
+    can('properties.manage') && (
     <Button
       variant={variant}
       leftSection={<IconPlus size={16} stroke={2} />}
@@ -140,25 +151,79 @@ export function PropertyDetailPage() {
       Add unit
     </Button>
   )
-  const bulkButton = (
+  const bulkButton = can('properties.manage') && (
     <Button variant="default" leftSection={<IconStack2 size={16} stroke={1.75} />} onClick={() => setBulkOpen(true)}>
       Add several
     </Button>
   )
+  const place = property.data
+  const area = place && [place.sub_county, place.county && `${place.county} County`].filter(Boolean).join(', ')
   return (
-    <>
+    <div className="tenms-dense">
       <PageHeader
         back={{ to: '/properties', label: 'Properties' }}
         title={property.data?.name ?? <Skeleton height={28} width={240} radius="sm" />}
-        description={property.data?.location ?? undefined}
+        lead={
+          <span className="tenms-avatar tenms-avatar-lg" aria-hidden>
+            <IconBuilding size={22} stroke={1.6} />
+          </span>
+        }
+        description={
+          place && (place.estate || place.location || area) ? (
+            <span className="tenms-meta">
+            {place.estate && (
+              <span>
+                <IconBuildingEstate size={14} stroke={1.75} aria-hidden />
+                {place.estate}
+              </span>
+            )}
+            {place.location && (
+              <span>
+                <IconMapPin size={14} stroke={1.75} aria-hidden />
+                {place.location}
+              </span>
+            )}
+            {area && (
+              <span>
+                <IconMap2 size={14} stroke={1.75} aria-hidden />
+                {area}
+              </span>
+            )}
+          </span>
+          ) : undefined
+        }
         actions={
           <>
             <Switch label="Show archived" checked={archived} onChange={(e) => setArchived(e.currentTarget.checked)} />
+            {property.data?.is_active && can('properties.manage') && (
+              <Button variant="default" leftSection={<IconPencil size={16} stroke={1.75} />} onClick={() => setEditingProperty(true)}>
+                Edit property
+              </Button>
+            )}
             {bulkButton}
             {addButton('filled')}
           </>
         }
       />
+      <PropertyFormModal opened={editingProperty} property={property.data ?? null} onClose={() => setEditingProperty(false)} />
+      {property.data && (property.data.notes || property.data.latitude != null) && (
+        <Box mb="md">
+        <SectionCard title="Place">
+          <Stack gap="md">
+            {property.data.notes && (
+              <Text size="sm" style={{ whiteSpace: 'pre-wrap' }}>
+                {property.data.notes}
+              </Text>
+            )}
+            {property.data.latitude != null && property.data.longitude != null && (
+              <Suspense fallback={<Skeleton height={220} radius="md" />}>
+                <PropertyMap value={{ lat: property.data.latitude, lng: property.data.longitude }} height={220} label={`Map showing ${property.data.name}`} />
+              </Suspense>
+            )}
+          </Stack>
+        </SectionCard>
+        </Box>
+      )}
       <SectionCard flush title="Units" description={units.data && active > 0 ? `${active} units, ${occupied} occupied, ${active - occupied} vacant` : undefined}>
         {units.isLoading && <TableSkeleton cols={5} />}
         {units.data && units.data.length === 0 && (
@@ -180,6 +245,6 @@ export function PropertyDetailPage() {
       </SectionCard>
       <UnitModal propertyId={id} unit={editing} opened={open} onClose={() => setOpen(false)} />
       <BulkUnitsModal propertyId={id} opened={bulkOpen} onClose={() => setBulkOpen(false)} />
-    </>
+    </div>
   )
 }

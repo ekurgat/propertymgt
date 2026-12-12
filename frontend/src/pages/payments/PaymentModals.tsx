@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Button, FileInput, Group, Modal, SegmentedControl, Input, SimpleGrid, Stack, Text, TextInput, Textarea } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
@@ -65,13 +66,14 @@ export function RecordPaymentModal({ onClose, tenancy }: { onClose: () => void; 
   })
   const submit = form.onSubmit((v) => {
     const reference = v.reference.trim()
-    save.mutate({
+    const body = {
       tenancy_id: Number(v.tenancy_id),
       amount: toMoneyString(v.amount)!,
       paid_at: paidAtFor(v.date!),
       method: v.method,
       reference: reference || null,
-    })
+    }
+    confirmAction({ title: 'Record this payment?', confirm: 'Record payment', onConfirm: () => save.mutate(body) })
   })
   return (
     <Modal opened onClose={onClose} title="Record payment" size="lg">
@@ -139,7 +141,7 @@ export function AssignModal({ payment, onClose }: { payment: PaymentRow; onClose
   const payer = payerLine(payment)
   return (
     <Modal opened onClose={onClose} title="Assign payment" size="lg">
-      <form onSubmit={form.onSubmit((v) => assign.mutate(Number(v.tenancy_id)))} noValidate>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Assign this payment to the tenant?', confirm: 'Assign payment', onConfirm: () => assign.mutate(Number(v.tenancy_id)) }))} noValidate>
         <Stack gap="md">
           <Text size="sm">
             <Money value={payment.amount} fw={700} /> paid {formatDate(payment.paid_at)}
@@ -183,7 +185,7 @@ export function ReverseModal({ payment, onClose }: { payment: PaymentRow; onClos
   })
   return (
     <Modal opened onClose={onClose} title="Reverse payment">
-      <form onSubmit={form.onSubmit((v) => reverse.mutate(v.reason.trim()))} noValidate>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Reverse this payment?', confirm: 'Reverse payment', danger: true, onConfirm: () => reverse.mutate(v.reason.trim()) }))} noValidate>
         <Stack gap="md">
           <Text size="sm">
             Adds <Money value={payment.amount} /> back to {payment.tenant_name ?? 'the tenant'}&apos;s balance

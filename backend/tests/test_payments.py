@@ -678,6 +678,62 @@ def test_dashboard(client, co, owner_engine):
     assert client.get("/api/dashboard").json()["next_billing_date"] == "2026-12-27"
 
 
+def test_dashboard_per_property(client, co, owner_engine):
+    """?property_id narrows the money, arrears, occupancy, trend, chart and recent payments
+    to one property; suspense and the next billing date stay company-wide."""
+    elim = co["property"]
+    other = client.post("/api/properties", json={"name": "Mvule Court"}).json()["id"]
+    m_units = [client.post(f"/api/properties/{other}/units", json={
+        "label": label, "unit_type": "studio", "default_rent": "10000"}).json()["id"]
+        for label in ("M1", "M2")]
+    mary = _enrol(client, m_units[0], full_name="Mary", email="mary@x.com")["tenancy_id"]
+    s = co["steve"]["tenancy_id"]
+    _pay(client, s, "19000", ref="S-OCT", paid_at="2026-10-03T10:00:00")
+    _pay(client, mary, "6000", ref="M-OCT", paid_at="2026-10-05T10:00:00")
+    _run(client, date(2026, 10, 27))  # Nov: Elim 19000 × 2, Mvule 10000
+    _pay(client, s, "19000", ref="S-NOV", paid_at="2026-11-04T10:00:00")
+    _pay(client, mary, "2500", ref="M-NOV", paid_at="2026-11-06T10:00:00")
+    imp = _upload(client, b"Receipt No.,Completion Time,Paid In,A/C No.\n"
+                          b"SUS1,2026-11-06 10:00:00,250,NOPE\n").json()
+    client.post(f"/api/statements/{imp['id']}/commit")
+    CLOCK["today"] = date(2026, 11, 15)
+
+    whole = client.get("/api/dashboard").json()
+    e = client.get(f"/api/dashboard?property_id={elim}").json()
+    m = client.get(f"/api/dashboard?property_id={other}").json()
+
+    assert (e["collected_this_month"], m["collected_this_month"]) == ("19000.00", "2500.00")
+    assert (e["billed_this_month"], m["billed_this_month"]) == ("38000.00", "10000.00")
+    # Mary: 10000 (Oct) + 10000 (Nov) − 6000 − 2500
+    assert m["arrears_total"] == "11500.00"
+    assert e["occupancy"] == {"occupied": 2, "total": 3}
+    assert m["occupancy"] == {"occupied": 1, "total": 2}
+    assert m["collected_trend"]["this_month_to_date"] == "2500.00"
+    assert m["collected_trend"]["last_month_same_period"] == "6000.00"
+    assert m["collections_by_month"][-2:] == [
+        {"month": "2026-10-01", "billed": "10000.00", "collected": "6000.00"},
+        {"month": "2026-11-01", "billed": "10000.00", "collected": "2500.00"}]
+    assert [p["reference"] for p in m["recent_payments"]] == ["M-NOV", "M-OCT"]
+    assert [p["reference"] for p in e["recent_payments"]] == ["S-NOV", "S-OCT"]
+    # the two properties add up to the company figures
+    for key in ("collected_this_month", "billed_this_month", "arrears_total"):
+        assert Decimal(e[key]) + Decimal(m[key]) == Decimal(whole[key])
+    # not tied to a property: the same in every view
+    for key in ("unmatched_payments", "next_billing_date", "open_maintenance"):
+        assert e[key] == m[key] == whole[key]
+    assert whole["unmatched_payments"] == {"count": 1, "amount": "250.00"}
+
+
+def test_dashboard_unknown_or_foreign_property_404(client, co, owner_engine):
+    assert client.get("/api/dashboard?property_id=999999").status_code == 404
+    with owner_engine.begin() as c:
+        foreign_co = make_company(c, "Other Co")
+        foreign = c.execute(text(
+            "insert into properties (company_id, name) values (:c, 'Theirs') returning id"),
+            {"c": foreign_co}).scalar_one()
+    assert client.get(f"/api/dashboard?property_id={foreign}").status_code == 404
+
+
 def test_collections_and_occupancy_reports(client, co):
     s = co["steve"]["tenancy_id"]
     other = client.post("/api/properties", json={"name": "Annex"}).json()["id"]

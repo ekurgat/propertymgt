@@ -5,6 +5,7 @@ from fnmatch import fnmatch
 from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 
+from app.auth.demo import router as demo_router
 from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
 from app.billing.penalties_router import router as penalties_router
@@ -14,6 +15,7 @@ from app.company.router import router as company_router
 from app.config import get_settings
 from app.crypto import check_startup_settings
 from app.errors import DomainError
+from app.exports.router import router as exports_router
 from app.imports.router import router as imports_router
 from app.jobs import runner as jobs_runner
 from app.maintenance.router import router as maintenance_router
@@ -21,11 +23,14 @@ from app.mpesa.router import public_router as daraja_callbacks_router
 from app.mpesa.router import router as mpesa_router
 from app.payments import statements
 from app.payments.router import router as payments_router
+from app.platform.billing import inbox_router
+from app.platform.billing import router as platform_billing_router
 from app.platform.router import router as platform_router
 from app.portal.router import router as portal_router
 from app.properties.router import router as properties_router
 from app.readings.router import router as readings_router
 from app.reports.router import router as reports_router
+from app.roles.router import router as roles_router
 from app.search.router import router as search_router
 from app.signup.router import router as signup_router
 from app.staff.router import public_router as invitations_router
@@ -91,11 +96,16 @@ app.add_middleware(
     default_limit=DEFAULT_BODY_LIMIT)
 
 app.include_router(auth_router)
+app.include_router(demo_router)
 app.include_router(signup_router)
 app.include_router(platform_router)
 app.include_router(company_router)
 app.include_router(properties_router)
 app.include_router(staff_router)
+app.include_router(roles_router)
+app.include_router(exports_router)
+app.include_router(platform_billing_router)
+app.include_router(inbox_router)
 app.include_router(invitations_router)
 app.include_router(tenants_router)
 app.include_router(tenancy_documents.router)

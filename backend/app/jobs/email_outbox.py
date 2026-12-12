@@ -27,6 +27,16 @@ RETAIN_DAYS = 90  # sent/failed rows are deleted after this long
 ERROR_CHARS = 500
 
 
+def _attachments(db, row: EmailOutbox) -> list[tuple[str, bytes]]:
+    """The PDF of the TenMS invoice this email carries, if any (rendered now, not queued)."""
+    if row.platform_invoice_id is None:
+        return []
+    from app.platform.billing import invoice_attachment  # imports the routers: keep it lazy
+
+    found = invoice_attachment(db, row.platform_invoice_id, row.company_id)
+    return [found] if found else []
+
+
 def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | None:
     """Claim and send one pending email. Returns 'sent', 'failed' (this attempt failed) or
     None when the row is not claimable (locked by another deliverer, not pending, or not
@@ -42,7 +52,11 @@ def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | No
         if row is None:
             return None
         try:
-            sender.send(row.to_addr, row.subject, decrypt(row.body_enc or ""))
+            attachments = _attachments(db, row)
+            if attachments:  # only then: senders without attachment support keep working
+                sender.send(row.to_addr, row.subject, decrypt(row.body_enc or ""), attachments)
+            else:
+                sender.send(row.to_addr, row.subject, decrypt(row.body_enc or ""))
         except Exception as e:  # noqa: BLE001 - any failure is retried
             row.attempts += 1
             row.last_error = f"{type(e).__name__}: {e}"[:ERROR_CHARS]

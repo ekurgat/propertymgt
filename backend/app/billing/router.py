@@ -7,7 +7,7 @@ from sqlalchemy.orm.attributes import flag_modified
 
 from app import clock
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.billing import runs, service
 from app.billing.invoice_view import invoice_detail, line_flags
 from app.billing.pdf import pdf_filename, render_invoice_pdf
@@ -43,6 +43,10 @@ from app.models import (
 router = APIRouter(prefix="/api", tags=["billing"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanBillingManage = Annotated[CompanyContext, Depends(require_perm("billing.manage"))]
+CanBillingView = Annotated[CompanyContext, Depends(require_perm("billing.view"))]
+CanInvoicesVoid = Annotated[CompanyContext, Depends(require_perm("invoices.void"))]
+CanInvoicesEdit = Annotated[CompanyContext, Depends(require_perm("invoices.edit"))]
 InvoiceStatus = Literal["draft", "open", "closed", "void"]
 NEGATIVE_OK = ("other", "damages")  # credits / discounts (G2)
 Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
@@ -220,7 +224,7 @@ def list_runs(ctx: Ctx) -> list[RunSummary]:
 
 
 @router.post("/billing-runs", response_model=RunDetail, status_code=201)
-def create_run(body: RunIn, ctx: Ctx) -> RunDetail:
+def create_run(body: RunIn, ctx: CanBillingManage) -> RunDetail:
     period = body.period or runs.default_period(clock.today())
     run = runs.create_run(ctx.db, company_id=ctx.company_id, period=period,
                           actor_user_id=ctx.user.id)
@@ -228,12 +232,12 @@ def create_run(body: RunIn, ctx: Ctx) -> RunDetail:
 
 
 @router.get("/billing-runs/{run_id}", response_model=RunDetail)
-def get_run(run_id: int, ctx: Ctx) -> RunDetail:
+def get_run(run_id: int, ctx: CanBillingView) -> RunDetail:
     return _run_detail(ctx, _get_run(ctx, run_id))
 
 
 @router.post("/billing-runs/{run_id}/refresh", response_model=RunDetail)
-def refresh_run(run_id: int, ctx: Ctx) -> RunDetail:
+def refresh_run(run_id: int, ctx: CanBillingManage) -> RunDetail:
     """Add drafts for active tenancies with no (non-void) invoice for the run period."""
     run = _get_run(ctx, run_id)
     runs.refresh_run(ctx.db, run, actor_user_id=ctx.user.id)
@@ -241,7 +245,7 @@ def refresh_run(run_id: int, ctx: Ctx) -> RunDetail:
 
 
 @router.post("/billing-runs/{run_id}/issue", response_model=RunDetail)
-def issue_run(run_id: int, ctx: Ctx, sender: Sender) -> RunDetail:
+def issue_run(run_id: int, ctx: CanBillingManage, sender: Sender) -> RunDetail:
     run = _get_run(ctx, run_id)
     runs.issue_run(ctx.db, run, actor_user_id=ctx.user.id, sender=sender)
     return _run_detail(ctx, run)
@@ -250,7 +254,7 @@ def issue_run(run_id: int, ctx: Ctx, sender: Sender) -> RunDetail:
 # ---------------------------------------------------------------- invoices
 
 @router.get("/invoices", response_model=list[InvoiceRow])
-def list_invoices(ctx: Ctx, status: InvoiceStatus | None = None, period: date | None = None,
+def list_invoices(ctx: CanBillingView, status: InvoiceStatus | None = None, period: date | None = None,
                   property_id: int | None = None, q: str | None = None) -> list[InvoiceRow]:
     stmt = _rows_stmt()
     if status:
@@ -269,19 +273,19 @@ def list_invoices(ctx: Ctx, status: InvoiceStatus | None = None, period: date | 
 
 
 @router.get("/invoices/{invoice_id}", response_model=InvoiceDetail)
-def get_invoice(invoice_id: int, ctx: Ctx) -> InvoiceDetail:
+def get_invoice(invoice_id: int, ctx: CanBillingView) -> InvoiceDetail:
     return _detail_out(_detail(ctx, invoice_id))
 
 
 @router.get("/invoices/{invoice_id}/pdf")
-def invoice_pdf(invoice_id: int, ctx: Ctx) -> Response:
+def invoice_pdf(invoice_id: int, ctx: CanBillingView) -> Response:
     data = _detail(ctx, invoice_id)
     return Response(render_invoice_pdf(data), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{pdf_filename(data)}"'})
 
 
 @router.post("/invoices/{invoice_id}/void", response_model=InvoiceDetail)
-def void_invoice(invoice_id: int, body: VoidIn, ctx: Ctx) -> InvoiceDetail:
+def void_invoice(invoice_id: int, body: VoidIn, ctx: CanInvoicesVoid) -> InvoiceDetail:
     inv = ctx.db.get(Invoice, invoice_id)
     if inv is None:
         raise DomainError(404, "not_found")
@@ -295,7 +299,7 @@ def void_invoice(invoice_id: int, body: VoidIn, ctx: Ctx) -> InvoiceDetail:
 
 
 @router.post("/invoices/{invoice_id}/lines", response_model=LineOut, status_code=201)
-def add_line(invoice_id: int, body: LineIn, ctx: Ctx) -> LineOut:
+def add_line(invoice_id: int, body: LineIn, ctx: CanInvoicesEdit) -> LineOut:
     inv = _lock_draft(ctx, invoice_id)
     amount = body.amount
     if amount is None:
@@ -314,7 +318,7 @@ def add_line(invoice_id: int, body: LineIn, ctx: Ctx) -> LineOut:
 
 
 @router.patch("/invoice-lines/{line_id}", response_model=LineOut)
-def update_line(line_id: int, body: LinePatch, ctx: Ctx) -> LineOut:
+def update_line(line_id: int, body: LinePatch, ctx: CanInvoicesEdit) -> LineOut:
     ln, _ = _get_line(ctx, line_id)
     changes = body.model_dump(exclude_unset=True)
     if not changes:
@@ -339,7 +343,7 @@ def update_line(line_id: int, body: LinePatch, ctx: Ctx) -> LineOut:
 
 
 @router.delete("/invoice-lines/{line_id}", status_code=204)
-def delete_line(line_id: int, ctx: Ctx) -> Response:
+def delete_line(line_id: int, ctx: CanInvoicesEdit) -> Response:
     ln, _ = _get_line(ctx, line_id)
     data = _line_json(ln)
     ctx.db.delete(ln)

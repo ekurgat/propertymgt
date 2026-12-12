@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Button, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconPlus, IconTool } from '@tabler/icons-react'
@@ -7,9 +8,10 @@ import { api } from '../../api/client'
 import type { MaintenanceCategory, MaintenanceIn, MaintenanceKind, MaintenancePatch, MaintenancePriority, MaintenanceRequest, MaintenanceStatus, Property, Unit } from '../../api/types'
 import { formatDate, formatDateTime } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
-import { DataTable, EmptyState, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
 import { plural } from '../payments/payments'
 import { CATEGORY_OPTIONS, categoryLabel, daysLabel, KIND_OPTIONS, kindLabel, maintenanceKeys, PRIORITY_OPTIONS, STATUS_OPTIONS } from './maintenance'
+import { usePermissions } from '../../auth/permissions'
 
 /** Invalidate the list and the dashboard (its open_maintenance drives the sidebar badge). */
 function useRefreshMaintenance() {
@@ -73,7 +75,7 @@ export function NewRequestModal({ opened, onClose }: { opened: boolean; onClose:
 
   return (
     <Modal opened={opened} onClose={onClose} title="New request" size="lg" fullScreen={phone}>
-      <form onSubmit={form.onSubmit((v) => create.mutate(v))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Log this request?', confirm: 'Log request', onConfirm: () => create.mutate(v) }))}>
         <Stack gap="sm">
           <SegmentedControl aria-label="Kind" data={KIND_OPTIONS} {...form.getInputProps('kind')} />
           <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
@@ -149,7 +151,7 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
   return (
     <Modal opened={request !== null} onClose={onClose} title={request ? request.title : 'Request'} size="lg" fullScreen={phone}>
       {request && (
-        <form onSubmit={form.onSubmit((v) => update.mutate(v))}>
+        <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save changes to this request?', confirm: 'Save changes', onConfirm: () => update.mutate(v) }))}>
           <Stack gap="sm">
             <Text size="sm" c="dimmed">
               {kindLabel(request.kind)} · {categoryLabel(request.category)} · {where(request)}
@@ -181,6 +183,7 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
 }
 
 export function MaintenancePage() {
+  const { can } = usePermissions()
   const [status, setStatus] = useState<string | null>(null)
   const [propertyId, setPropertyId] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
@@ -201,17 +204,13 @@ export function MaintenancePage() {
       key: 'title',
       label: 'Request',
       render: (r) => (
-        <Stack gap={0} align="flex-start">
-          <UnstyledButton className="tenms-rowkey" onClick={() => setEditing(r)} style={{ textAlign: 'left', textDecoration: 'underline', textUnderlineOffset: 2 }}>
-            {r.title}
-          </UnstyledButton>
-          <Text size="xs" c="dimmed">
-            {where(r)}
-            {r.tenant_name ? ` · ${r.tenant_name}` : ''}
-          </Text>
-        </Stack>
+        <UnstyledButton className="tenms-rowkey" onClick={() => setEditing(r)} style={{ textAlign: 'left', textDecoration: 'underline', textUnderlineOffset: 2 }}>
+          {r.title}
+        </UnstyledButton>
       ),
     },
+    { key: 'where', label: 'Location', render: (r) => where(r) },
+    { key: 'tenant', label: 'Tenant', render: (r) => r.tenant_name ?? <Dash /> },
     { key: 'kind', label: 'Kind', render: (r) => `${kindLabel(r.kind)} · ${categoryLabel(r.category)}` },
     { key: 'priority', label: 'Priority', render: (r) => <StatusBadge status={r.priority} /> },
     { key: 'status', label: 'Status', render: (r) => <StatusBadge status={r.status} /> },
@@ -223,7 +222,8 @@ export function MaintenancePage() {
       label: 'Actions',
       hideLabel: true,
       width: 90,
-      render: (r) => (
+      render: (r) =>
+        can('maintenance.manage') && (
         <Button size="xs" variant="default" onClick={() => setEditing(r)} aria-label={`Update ${r.title}`}>
           Update
         </Button>
@@ -235,11 +235,12 @@ export function MaintenancePage() {
     <>
       <PageHeader
         title="Maintenance"
-        description="Repairs and complaints from staff and tenants. Update a request as it moves from open to resolved."
         actions={
-          <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setCreating(true)}>
-            New request
-          </Button>
+          can('maintenance.manage') && (
+            <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setCreating(true)}>
+              New request
+            </Button>
+          )
         }
       />
       <SectionCard flush title="Requests" description={rows.length ? `${plural(rows.length, 'request')}, newest first.` : undefined}>

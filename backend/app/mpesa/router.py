@@ -21,7 +21,7 @@ from sqlalchemy import func, select
 
 from app import crypto
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.config import get_settings
 from app.db import AppSession, set_context
 from app.emailer import EmailSender, get_after_commit_sender
@@ -33,6 +33,7 @@ router = APIRouter(prefix="/api/company/mpesa", tags=["mpesa"])
 public_router = APIRouter(prefix="/api/daraja", tags=["mpesa"])
 
 AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
+CanSettingsMpesa = Annotated[CompanyContext, Depends(require_perm("settings.mpesa"))]
 Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]
 
 MAX_CALLBACK_BYTES = 64 * 1024
@@ -130,12 +131,12 @@ def _out(cfg: DarajaConfig | None) -> MpesaConfigOut:
 
 
 @router.get("", response_model=MpesaConfigOut)
-def get_mpesa(ctx: AdminOnly) -> MpesaConfigOut:
+def get_mpesa(ctx: CanSettingsMpesa) -> MpesaConfigOut:
     return _out(_config(ctx))
 
 
 @router.put("", response_model=MpesaConfigOut)
-def put_mpesa(body: MpesaConfigIn, ctx: AdminOnly) -> MpesaConfigOut:
+def put_mpesa(body: MpesaConfigIn, ctx: CanSettingsMpesa) -> MpesaConfigOut:
     """Save the settings. A new shortcode or environment clears `registered_at` (the URLs
     must be registered again). 422 mpesa_credentials_required on a first save without both
     the consumer key and secret."""
@@ -163,7 +164,7 @@ def put_mpesa(body: MpesaConfigIn, ctx: AdminOnly) -> MpesaConfigOut:
 
 
 @router.post("/register", response_model=RegisterOut)
-def register_mpesa(ctx: AdminOnly) -> RegisterOut:
+def register_mpesa(ctx: CanSettingsMpesa) -> RegisterOut:
     """Register the confirmation/validation URLs for the shortcode with Daraja.
     409 mpesa_not_configured; 502 mpesa_unreachable / mpesa_auth_failed /
     mpesa_register_failed (with Daraja's `message`); 409 mpesa_public_url_invalid
@@ -206,7 +207,7 @@ def register_mpesa(ctx: AdminOnly) -> RegisterOut:
 
 
 @router.post("/rotate-token", response_model=MpesaConfigOut)
-def rotate_token(ctx: AdminOnly) -> MpesaConfigOut:
+def rotate_token(ctx: CanSettingsMpesa) -> MpesaConfigOut:
     """Issue a new callback token: the old URLs stop working at once (404) and
     `registered_at` is cleared, so the new URLs must be registered. 409 mpesa_not_configured.
     The audit row never holds a token."""
@@ -222,7 +223,7 @@ def rotate_token(ctx: AdminOnly) -> MpesaConfigOut:
 
 
 @router.get("/callbacks", response_model=list[CallbackRow])
-def list_callbacks(ctx: AdminOnly) -> list[CallbackRow]:
+def list_callbacks(ctx: CanSettingsMpesa) -> list[CallbackRow]:
     """The 50 most recent callbacks, newest first."""
     rows = ctx.db.execute(
         select(DarajaCallback, Payment.status)

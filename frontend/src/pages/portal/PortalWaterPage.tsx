@@ -78,7 +78,7 @@ function TenancyWater({ t, many }: { t: PortalWaterTenancy; many: boolean }) {
 
 export function PortalWaterPage() {
   const { data, isLoading, isError } = useQuery({ queryKey: portalKeys.water, queryFn: () => api<PortalWater>('/portal/water') })
-  const header = <PageHeader title="Water" description="Your water meter readings and how much you used between them. Water is billed on your monthly invoice." />
+  const header = <PageHeader title="Water" />
   if (isError)
     return (
       <>

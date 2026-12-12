@@ -5,7 +5,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.errors import DomainError
 from app.models import Property, Tenancy, Tenant, Unit
 from app.properties.schemas import (
@@ -21,6 +21,7 @@ from app.properties.schemas import (
 router = APIRouter(prefix="/api", tags=["properties"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanPropertiesManage = Annotated[CompanyContext, Depends(require_perm("properties.manage"))]
 
 
 def _not_found() -> DomainError:
@@ -147,7 +148,7 @@ def list_properties(ctx: Ctx, include_archived: bool = False) -> list[PropertyOu
 
 
 @router.post("/properties", response_model=PropertyOut, status_code=201)
-def create_property(body: PropertyIn, ctx: Ctx) -> PropertyOut:
+def create_property(body: PropertyIn, ctx: CanPropertiesManage) -> PropertyOut:
     p = Property(company_id=ctx.company_id, **body.model_dump())
     ctx.db.add(p)
     _flush_unique(ctx, "duplicate_name")
@@ -161,7 +162,7 @@ def get_property(pid: int, ctx: Ctx) -> PropertyOut:
 
 
 @router.patch("/properties/{pid}", response_model=PropertyOut)
-def update_property(pid: int, body: PropertyPatch, ctx: Ctx) -> PropertyOut:
+def update_property(pid: int, body: PropertyPatch, ctx: CanPropertiesManage) -> PropertyOut:
     p = _get_property(ctx, pid)
     changes = body.model_dump(exclude_unset=True)
     for k, v in changes.items():
@@ -173,7 +174,7 @@ def update_property(pid: int, body: PropertyPatch, ctx: Ctx) -> PropertyOut:
 
 
 @router.post("/properties/{pid}/archive", response_model=PropertyOut)
-def archive_property(pid: int, ctx: Ctx) -> PropertyOut:
+def archive_property(pid: int, ctx: CanPropertiesManage) -> PropertyOut:
     p = _get_property(ctx, pid)
     _ensure_vacant(ctx, Unit.property_id == p.id)
     p.is_active = False
@@ -196,7 +197,7 @@ def list_units(pid: int, ctx: Ctx, include_archived: bool = False) -> list[UnitO
 
 
 @router.post("/properties/{pid}/units", response_model=UnitOut, status_code=201)
-def create_unit(pid: int, body: UnitIn, ctx: Ctx) -> Unit:
+def create_unit(pid: int, body: UnitIn, ctx: CanPropertiesManage) -> Unit:
     _get_property(ctx, pid)
     u = Unit(company_id=ctx.company_id, property_id=pid, **body.model_dump())
     ctx.db.add(u)
@@ -206,7 +207,7 @@ def create_unit(pid: int, body: UnitIn, ctx: Ctx) -> Unit:
 
 
 @router.post("/properties/{pid}/units/bulk", response_model=list[UnitOut], status_code=201)
-def create_units_bulk(pid: int, body: UnitBulkIn, ctx: Ctx) -> list[UnitOut]:
+def create_units_bulk(pid: int, body: UnitBulkIn, ctx: CanPropertiesManage) -> list[UnitOut]:
     """All or nothing: any label already used in the property (any case, archived too) is a 409."""
     _get_property(ctx, pid)
     labels = body.labels()
@@ -230,7 +231,7 @@ def create_units_bulk(pid: int, body: UnitBulkIn, ctx: Ctx) -> list[UnitOut]:
 
 
 @router.patch("/units/{uid}", response_model=UnitOut)
-def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> UnitOut:
+def update_unit(uid: int, body: UnitPatch, ctx: CanPropertiesManage) -> UnitOut:
     u = _get_unit(ctx, uid)
     changes = body.model_dump(exclude_unset=True)
     for k, v in changes.items():
@@ -242,7 +243,7 @@ def update_unit(uid: int, body: UnitPatch, ctx: Ctx) -> UnitOut:
 
 
 @router.post("/units/{uid}/archive", response_model=UnitOut)
-def archive_unit(uid: int, ctx: Ctx) -> UnitOut:
+def archive_unit(uid: int, ctx: CanPropertiesManage) -> UnitOut:
     u = _get_unit(ctx, uid)
     _ensure_vacant(ctx, Unit.id == u.id)
     u.is_active = False

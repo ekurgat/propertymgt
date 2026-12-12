@@ -1,4 +1,4 @@
-import { Alert, Group, Select, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Group, Select, Text, TextInput } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconFileInvoice, IconSearch } from '@tabler/icons-react'
@@ -19,18 +19,8 @@ const STATUS_OPTIONS: { value: InvoiceStatus; label: string }[] = [
 
 const columns: DataColumn<InvoiceRow>[] = [
   { key: 'number', label: 'Invoice', render: (i) => <RowKey to={`/invoices/${i.id}`}>{i.number ?? 'Draft'}</RowKey> },
-  {
-    key: 'tenant',
-    label: 'Tenant',
-    render: (i) => (
-      <Stack gap={0}>
-        <span>{i.tenant_name}</span>
-        <Text size="xs" c="dimmed">
-          {i.account_number}
-        </Text>
-      </Stack>
-    ),
-  },
+  { key: 'tenant', label: 'Tenant', render: (i) => i.tenant_name },
+  { key: 'account', label: 'Account', render: (i) => i.account_number ?? <Dash /> },
   {
     key: 'unit',
     label: 'Unit',
@@ -76,7 +66,7 @@ export function InvoicesPage() {
 
   return (
     <>
-      <PageHeader title="Invoices" description="Every invoice across the company, newest period first. Open one to see its lines and payments, or to void it." />
+      <PageHeader title="Invoices" />
       <SectionCard flush>
         <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="sm" role="search">
           <TextInput
@@ -116,7 +106,7 @@ export function InvoicesPage() {
         {data && data.length === 0 && filtered && <EmptyState title="No invoices match" description="Try a different search, or clear a filter." />}
         {data && data.length > 0 && (
           <div style={{ opacity: isPlaceholderData ? 0.6 : 1, transition: 'opacity 150ms ease-out' }}>
-            <DataTable caption="Invoices" minWidth={860} rows={data} rowKey={(i) => i.id} columns={columns} />
+            <DataTable caption="Invoices" minWidth={940} rows={data} rowKey={(i) => i.id} columns={columns} />
           </div>
         )}
       </SectionCard>

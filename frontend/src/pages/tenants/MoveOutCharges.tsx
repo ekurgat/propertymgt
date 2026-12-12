@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { ActionIcon, Box, Button, Group, Modal, Select, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
@@ -10,6 +11,7 @@ import { toCents, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { DataTable, Money, SectionCard, type DataColumn } from '../../ui'
 import { moveOutChargesKey, pendingCharges, useMoveOutCharges } from './moveOutQueries'
+import { usePermissions } from '../../auth/permissions'
 
 const KSH = (
   <Text size="xs" c="dimmed">
@@ -59,7 +61,7 @@ function ChargeModal({ tenancyId, editing, onClose }: { tenancyId: number; editi
   })
   const label = editing.mode === 'edit' ? 'Save charge' : 'Add charge'
   return (
-    <form onSubmit={form.onSubmit((v) => save.mutate(v))} noValidate>
+    <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save this move-out charge?', confirm: 'Save charge', onConfirm: () => save.mutate(v) }))} noValidate>
       <Stack gap="md">
         <Select label="Category" data={CATEGORIES} allowDeselect={false} {...form.getInputProps('category')} onChange={(v) => v && form.setFieldValue('category', v as MoveOutCategory)} />
         <TextInput label="Description" required placeholder="Broken window pane" data-autofocus maxLength={200} {...form.getInputProps('description')} />
@@ -79,6 +81,7 @@ function ChargeModal({ tenancyId, editing, onClose }: { tenancyId: number; editi
 
 /** Charges recorded before move-out; End tenancy bills them on the final invoice. */
 export function MoveOutChargesSection({ tenancy }: { tenancy: TenancyOut }) {
+  const { can } = usePermissions()
   const qc = useQueryClient()
   const [editing, setEditing] = useState<Editing>(null)
   const { data, isLoading, isError } = useMoveOutCharges(tenancy.id)
@@ -108,22 +111,17 @@ export function MoveOutChargesSection({ tenancy }: { tenancy: TenancyOut }) {
     {
       key: 'description',
       label: 'Charge',
-      render: (c) => (
-        <Stack gap={2}>
-          <span>{c.description}</span>
-          <Text size="xs" c="dimmed">
-            {categoryLabel(c.category)}
-          </Text>
-        </Stack>
-      ),
+      render: (c) => c.description,
     },
+    { key: 'category', label: 'Category', render: (c) => categoryLabel(c.category) },
     { key: 'amount', label: 'Amount', numeric: true, render: (c) => <Money value={c.amount} /> },
     {
       key: 'actions',
       label: 'Actions',
       hideLabel: true,
       width: 88,
-      render: (c) => (
+      render: (c) =>
+        can('tenancies.end') && (
         <Group gap={4} justify="flex-end" wrap="nowrap">
           <ActionIcon aria-label={`Edit ${c.description}`} onClick={() => setEditing({ mode: 'edit', charge: c })}>
             <IconPencil size={16} stroke={1.75} />
@@ -158,9 +156,13 @@ export function MoveOutChargesSection({ tenancy }: { tenancy: TenancyOut }) {
         </Text>
       )}
       <Group justify="space-between" px="md" py="sm">
-        <Button variant="default" size="xs" leftSection={<IconPlus size={14} stroke={2} />} onClick={() => setEditing({ mode: 'add' })}>
-          Add move-out charge
-        </Button>
+        {can('tenancies.end') ? (
+          <Button variant="default" size="xs" leftSection={<IconPlus size={14} stroke={2} />} onClick={() => setEditing({ mode: 'add' })}>
+            Add move-out charge
+          </Button>
+        ) : (
+          <span />
+        )}
         {pending.length > 0 && (
           <Box>
             <Text size="sm" span c="dimmed">

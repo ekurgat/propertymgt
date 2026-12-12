@@ -293,3 +293,40 @@ def test_bulk_units_text_after_number(client, owner_engine):
     assert r.status_code == 201, r.text
     assert [u["label"] for u in r.json()] == ["1B", "2B", "3B"]
     assert _bulk(client, pid, position="middle").status_code == 422
+
+
+def test_property_place_details(client, owner_engine):
+    _setup(owner_engine, client)
+    r = _prop(client, county="  Nairobi ", sub_county="Westlands", estate="Kilimani Estate",
+              notes="Blue gate, opposite the petrol station.",
+              latitude="-1.292100", longitude="36.785600")
+    assert r.status_code == 201, r.text
+    p = r.json()
+    assert (p["county"], p["sub_county"], p["estate"]) == (
+        "Nairobi", "Westlands", "Kilimani Estate")
+    assert p["notes"] == "Blue gate, opposite the petrol station."
+    assert (p["latitude"], p["longitude"]) == (-1.2921, 36.7856)
+    listed = client.get("/api/properties").json()[0]
+    assert (listed["county"], listed["latitude"]) == ("Nairobi", -1.2921)
+    # all optional: a plain property has none of them
+    bare = _prop(client, name="Bare Court").json()
+    assert [bare[k] for k in ("county", "sub_county", "estate", "notes", "latitude",
+                              "longitude")] == [None] * 6
+    # the pin can be cleared and the text corrected later
+    r = client.patch(f"/api/properties/{p['id']}",
+                     json={"latitude": None, "longitude": None, "estate": " "})
+    assert r.status_code == 200, r.text
+    assert (r.json()["latitude"], r.json()["longitude"], r.json()["estate"]) == (
+        None, None, None)
+    assert r.json()["county"] == "Nairobi"  # untouched fields stay
+
+
+def test_property_place_validation(client, owner_engine):
+    _setup(owner_engine, client)
+    assert _prop(client, latitude="-1.29").status_code == 422  # half a pin
+    assert _prop(client, latitude="91", longitude="36.8").status_code == 422
+    assert _prop(client, latitude="-1.29", longitude="181").status_code == 422
+    assert _prop(client, county="x" * 81).status_code == 422
+    assert _prop(client, notes="x" * 2001).status_code == 422
+    pid = _prop(client).json()["id"]
+    assert client.patch(f"/api/properties/{pid}", json={"longitude": "36.8"}).status_code == 422

@@ -14,11 +14,13 @@ import {
   IconFileInvoice,
   IconGauge,
   IconHome,
+  IconInbox,
   IconLayoutDashboard,
   IconLogout,
   IconReceipt2,
   IconSearch,
   IconSettings,
+  IconShieldLock,
   IconTool,
   IconUsers,
   IconUsersGroup,
@@ -28,45 +30,51 @@ import { useQuery } from '@tanstack/react-query'
 import { useEffect, type ReactNode } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
-import type { BillingRunSummary, CompanyMembership, MeOut, MpesaConfig } from '../api/types'
+import type { BillingRunSummary, CompanyMembership, Inbox, MeOut, MpesaConfig, PermissionKey } from '../api/types'
 import { useAuth } from '../auth/AuthProvider'
 import { hasTenantRole, homePath } from '../auth/home'
+import { usePermissions } from '../auth/permissions'
 import { DASHBOARD_MONTHS, dashboardQuery } from '../pages/dashboard/dashboard'
 import { QuickSearch } from './QuickSearch'
 import { quickSearchKeys } from './text'
 import { Clock, ColorSchemeButton, UserPill } from './TopBar'
 import { BrandLogo } from '../components/BrandLogo'
+import { Copyright } from '../ui/Copyright'
 
 
 interface NavItem {
   to: string
   label: string
   icon: Icon
+  /** Shown only to those who hold this permission (company admins hold all). */
+  perm?: PermissionKey
+  /** Shown only to company admins. */
+  adminOnly?: boolean
 }
 
 const OPERATIONS: NavItem[] = [
-  { to: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard },
+  { to: '/dashboard', label: 'Dashboard', icon: IconLayoutDashboard, perm: 'dashboard.view' },
   { to: '/properties', label: 'Properties', icon: IconBuildingCommunity },
-  { to: '/tenants', label: 'Tenants', icon: IconUsers },
-  { to: '/readings', label: 'Meter readings', icon: IconGauge },
-  { to: '/billing', label: 'Billing', icon: IconReceipt2 },
-  { to: '/invoices', label: 'Invoices', icon: IconFileInvoice },
-  { to: '/payments', label: 'Payments', icon: IconCash },
-  { to: '/maintenance', label: 'Maintenance', icon: IconTool },
-  { to: '/reports', label: 'Reports', icon: IconChartBar },
+  { to: '/tenants', label: 'Tenants', icon: IconUsers, perm: 'tenants.view' },
+  { to: '/readings', label: 'Meter readings', icon: IconGauge, perm: 'readings.view' },
+  { to: '/billing', label: 'Billing', icon: IconReceipt2, perm: 'billing.view' },
+  { to: '/invoices', label: 'Invoices', icon: IconFileInvoice, perm: 'billing.view' },
+  { to: '/payments', label: 'Payments', icon: IconCash, perm: 'payments.view' },
+  { to: '/maintenance', label: 'Maintenance', icon: IconTool, perm: 'maintenance.view' },
+  { to: '/reports', label: 'Reports', icon: IconChartBar, perm: 'reports.view' },
 ]
 const SETTINGS: NavItem[] = [
+  { to: '/inbox', label: 'Inbox', icon: IconInbox, adminOnly: true },
   { to: '/settings/company', label: 'Company', icon: IconSettings },
-  { to: '/settings/staff', label: 'Staff', icon: IconUsersGroup },
-]
-/** Settings items for company admins only. */
-const ADMIN_SETTINGS: NavItem[] = [
-  { to: '/settings/mpesa', label: 'M-Pesa', icon: IconDeviceMobileDollar },
-  { to: '/settings/import', label: 'Import', icon: IconFileImport },
+  { to: '/settings/staff', label: 'Users', icon: IconUsersGroup },
+  { to: '/settings/roles', label: 'Roles & permissions', icon: IconShieldLock, perm: 'settings.roles' },
+  { to: '/settings/mpesa', label: 'M-Pesa', icon: IconDeviceMobileDollar, perm: 'settings.mpesa' },
+  { to: '/settings/import', label: 'Import', icon: IconFileImport, perm: 'settings.import' },
 ]
 const PLATFORM: NavItem[] = [
   { to: '/platform', label: 'Platform overview', icon: IconChartPie },
   { to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper },
+  { to: '/platform/billing', label: 'Billing', icon: IconReceipt2 },
 ]
 
 function RailGroup({ label, children }: { label: string; children: ReactNode }) {
@@ -122,7 +130,7 @@ function CompanySwitcher({ me, active }: { me: MeOut; active: CompanyMembership 
   )
 }
 
-/** Foot of the rail: whether the company's M-Pesa (Daraja) integration is set up. Admins only. */
+/** Foot of the rail: whether the company's M-Pesa (Daraja) integration is set up. Shown to those who manage the M-Pesa settings. */
 function MpesaStatus() {
   const { data } = useQuery({ queryKey: ['mpesa'], queryFn: () => api<MpesaConfig>('/company/mpesa'), staleTime: 60_000 })
   if (!data) return null
@@ -136,7 +144,7 @@ function MpesaStatus() {
               M-Pesa Paybill
             </Text>
           </Group>
-          <Text span inherit fw={600} c="#6ee7b7">
+          <Text span inherit fw={600} c="var(--tenms-credit)">
             Connected
           </Text>
         </Group>
@@ -174,16 +182,26 @@ export function BackOfficeShell() {
   useEffect(() => close(), [pathname, close])
   const active = me?.companies.find((c) => c.id === me.active_company_id)
   const staff = Boolean(active && active.role !== 'tenant')
-  const isAdmin = active?.role === 'company_admin'
+  const { can } = usePermissions()
+  const admin = active?.role === 'company_admin'
+  const allowed = (item: NavItem) => (!item.perm || can(item.perm)) && (!item.adminOnly || admin)
   // Nav badges: a draft run waiting to be issued, payments waiting in Suspense, open maintenance requests.
   const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs'), enabled: staff, staleTime: 60_000 })
-  const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff, staleTime: 60_000 })
+  const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff && can('dashboard.view'), staleTime: 60_000 })
+  const inbox = useQuery({ queryKey: ['inbox'], queryFn: () => api<Inbox>('/inbox'), enabled: admin, staleTime: 60_000 })
   if (!me) return null
 
+  const unread = inbox.data?.unread ?? 0
   const hasDraft = Boolean(runs.data?.some((r) => r.status === 'draft'))
   const unmatched = dashboard.data?.unmatched_payments.count ?? 0
   const openRequests = dashboard.data?.open_maintenance ?? 0
   const badges: Record<string, ReactNode> = {
+    '/inbox':
+      unread > 0 ? (
+        <NavBadge tone="count" srText={`, ${unread} unread`}>
+          {unread}
+        </NavBadge>
+      ) : null,
     '/billing': hasDraft ? (
       <NavBadge tone="draft" srText=", a draft run is waiting">
         Draft
@@ -203,8 +221,9 @@ export function BackOfficeShell() {
       ) : null,
   }
 
-  const settings = active ? [...SETTINGS, ...(isAdmin ? ADMIN_SETTINGS : [])] : []
-  const destinations = [...(active ? OPERATIONS : []), ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
+  const operations = active ? OPERATIONS.filter(allowed) : []
+  const settings = active ? SETTINGS.filter(allowed) : []
+  const destinations = [...operations, ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
   const name = me.user.full_name || me.user.email
 
   const link = ({ to, label, icon: I }: NavItem) => {
@@ -279,9 +298,9 @@ export function BackOfficeShell() {
         <AppShell.Section className="tenms-rail-brand" p="md">
           <Group justify="space-between" wrap="nowrap">
             <Group renderRoot={(props) => <Link to="/" {...props} />} gap={10} wrap="nowrap" c="inherit" miw={0} style={{ textDecoration: 'none' }}>
-              <BrandLogo variant="mark" surface="dark" height={34} />
+              <BrandLogo variant="mark" height={34} />
               <Box miw={0}>
-                <Text className="tenms-wordmark" fz={18} c="#ffffff">
+                <Text className="tenms-wordmark" fz={18}>
                   TenMS
                 </Text>
                 {active && (
@@ -299,24 +318,25 @@ export function BackOfficeShell() {
           <nav aria-label="Main">
             {active && (
               <>
-                <Box>{OPERATIONS.map(link)}</Box>
+                <Box>{operations.map(link)}</Box>
                 <RailGroup label="Settings">{settings.map(link)}</RailGroup>
               </>
             )}
             {me.user.is_platform_admin && <RailGroup label="Platform">{PLATFORM.map(link)}</RailGroup>}
           </nav>
         </AppShell.Section>
-        {isAdmin && (
+        {active && can('settings.mpesa') && (
           <AppShell.Section>
             <MpesaStatus />
           </AppShell.Section>
         )}
       </AppShell.Navbar>
       <AppShell.Main>
-        <Box maw={1280} mx="auto">
+        <Box maw={1280} mx="auto" className="tenms-main-col">
           <Box key={pathname} className="tenms-page">
             <Outlet key={me.active_company_id ?? 'none'} />
           </Box>
+          <Copyright />
         </Box>
       </AppShell.Main>
     </AppShell>

@@ -1,6 +1,7 @@
 import json
 import logging
 import smtplib
+from collections.abc import Sequence
 from dataclasses import dataclass, field
 from email.message import EmailMessage
 from typing import Annotated, Protocol
@@ -16,8 +17,12 @@ from app.db import app_session
 log = logging.getLogger(__name__)
 
 
+Attachment = tuple[str, bytes]  # (filename, PDF bytes)
+
+
 class EmailSender(Protocol):
-    def send(self, to: str, subject: str, body: str) -> None: ...
+    def send(self, to: str, subject: str, body: str,
+             attachments: Sequence[Attachment] = ()) -> None: ...
 
 
 @dataclass
@@ -25,21 +30,26 @@ class SentEmail:
     to: str
     subject: str
     body: str
+    attachments: Sequence[Attachment] = ()
 
 
 @dataclass
 class ConsoleEmailSender:
     sent: list[SentEmail] = field(default_factory=list)
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str,
+             attachments: Sequence[Attachment] = ()) -> None:
+        names = ", ".join(f"{name} ({len(data):,} bytes)" for name, data in attachments)
         log.info("email to=%s subject=%s\n%s", to, subject, body)
         print(  # dev-visible: uvicorn root logger hides log.info
             "\n===== EMAIL (console backend) ====="
-            f"\nTo: {to}\nSubject: {subject}\n\n{body}\n"
+            f"\nTo: {to}\nSubject: {subject}\n"
+            + (f"Attached: {names}\n" if names else "")
+            + f"\n{body}\n"
             "===================================",
             flush=True,
         )
-        self.sent.append(SentEmail(to, subject, body))
+        self.sent.append(SentEmail(to, subject, body, tuple(attachments)))
         _dev_outbox(to, subject, body)
 
 
@@ -65,10 +75,18 @@ class SmtpEmailSender:
         self.host, self.port, self.user, self.password, self.sender = (
             host, port, user, password, sender)
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def message(self, to: str, subject: str, body: str,
+                attachments: Sequence[Attachment] = ()) -> EmailMessage:
         msg = EmailMessage()
         msg["From"], msg["To"], msg["Subject"] = self.sender, to, subject
         msg.set_content(body)
+        for name, data in attachments:
+            msg.add_attachment(data, maintype="application", subtype="pdf", filename=name)
+        return msg
+
+    def send(self, to: str, subject: str, body: str,
+             attachments: Sequence[Attachment] = ()) -> None:
+        msg = self.message(to, subject, body, attachments)
         with smtplib.SMTP(self.host, self.port, timeout=15) as smtp:
             if self.port == 587:
                 smtp.starttls()

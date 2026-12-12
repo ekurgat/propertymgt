@@ -131,6 +131,12 @@ export function dispositionFilename(header: string | null): string | null {
   return plain ? plain[1].trim() : null
 }
 
+/** POST JSON and read a binary body back (a generated Excel or PDF file). */
+export async function apiBlobPost(path: string, json: unknown): Promise<BlobResult> {
+  const res = await request(path, { method: 'POST', json })
+  return { blob: await res.blob(), filename: dispositionFilename(res.headers.get('Content-Disposition')) }
+}
+
 /** GET a binary body (a PDF) with the same cookies, refresh and error handling as `api`. */
 export async function apiBlob(path: string): Promise<BlobResult> {
   const res = await request(path, {})

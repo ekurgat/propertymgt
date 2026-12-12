@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Button, Group, Select, SimpleGrid, Skeleton, Stack, Tabs, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -14,7 +15,9 @@ import { toCents } from '../../format'
 import { InvoicesTab, PaymentsTab, StatementTab, WaterTab } from './TenancyRecords'
 import { TenancyTab } from './TenancyTab'
 import { RecordPaymentModal } from '../payments/PaymentModals'
-import { IconCash } from '@tabler/icons-react'
+import { IconCash, IconDroplet, IconFileInvoice, IconHash, IconHome, IconId, IconKey, IconMail, IconPhone, IconReceipt, IconReportMoney } from '@tabler/icons-react'
+import { initials } from '../../layout/text'
+import { usePermissions } from '../../auth/permissions'
 
 const PROFILE_FIELDS = ['title', 'full_name', 'email', 'phone', 'id_number', 'emergency_name', 'emergency_phone'] as const
 type Profile = Record<(typeof PROFILE_FIELDS)[number], string> & { vehicles: VehicleDraft[] }
@@ -57,7 +60,7 @@ function DetailsTab({ tenant }: { tenant: TenantDetail }) {
   })
   return (
     <SectionCard title="Tenant details" description="Contact details shown on invoices and used for the tenant portal invitation, and the tenant's vehicles.">
-      <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save tenant details?', confirm: 'Save details', onConfirm: () => save.mutate(v) }))}>
         <Stack gap="md">
           <Group gap="md" align="flex-start" wrap="nowrap" maw={640}>
             <Select label="Title" data={['Mr', 'Mrs', 'Ms', 'Miss', 'Dr']} clearable w={110} {...form.getInputProps('title')} value={form.values.title || null} onChange={(t) => form.setFieldValue('title', t ?? '')} />
@@ -93,6 +96,7 @@ const tenancyLabel = (t: TenancyOut) =>
   `${t.unit_label} · ${t.property_name} (${formatDate(t.start_date)} to ${t.end_date ? formatDate(t.end_date) : 'now'})`
 
 export function TenantDetailPage() {
+  const { can } = usePermissions()
   const id = Number(useParams().id)
   const [picked, setPicked] = useState<number | null>(null)
   const [tab, setTab] = useState<string | null>('tenancy')
@@ -115,11 +119,47 @@ export function TenantDetailPage() {
   const bal = tenancy && balanceTone(tenancy)
 
   return (
-    <>
+    <div className="tenms-dense">
       <PageHeader
         back={{ to: '/tenants', label: 'Tenants' }}
         title={name ?? <Skeleton height={28} width={240} radius="sm" />}
-        description={tenancy ? `${tenancy.unit_label}, ${tenancy.property_name} · Account ${tenancy.account_number}` : tenant?.phone ?? undefined}
+        lead={
+          tenant && (
+            <span className="tenms-avatar tenms-avatar-lg" aria-hidden>
+              {initials(tenant.full_name)}
+            </span>
+          )
+        }
+        description={
+          tenant && (
+            <span className="tenms-meta">
+              {tenancy && (
+                <span>
+                  <IconHome size={14} stroke={1.75} aria-hidden />
+                  {tenancy.unit_label}, {tenancy.property_name}
+                </span>
+              )}
+              {tenancy && (
+                <span>
+                  <IconHash size={14} stroke={1.75} aria-hidden />
+                  Account {tenancy.account_number}
+                </span>
+              )}
+              {tenant.phone && (
+                <span>
+                  <IconPhone size={14} stroke={1.75} aria-hidden />
+                  {tenant.phone}
+                </span>
+              )}
+              {tenant.email && (
+                <span>
+                  <IconMail size={14} stroke={1.75} aria-hidden />
+                  {tenant.email}
+                </span>
+              )}
+            </span>
+          )
+        }
         actions={
           <>
             {tenancies.length > 1 && (
@@ -133,7 +173,7 @@ export function TenantDetailPage() {
                 data={tenancies.map((t) => ({ value: String(t.id), label: tenancyLabel(t) }))}
               />
             )}
-            {tenancy && (
+            {tenancy && can('payments.record') && (
               <Button leftSection={<IconCash size={16} stroke={2} />} onClick={() => setPaying(true)}>
                 Record payment
               </Button>
@@ -141,12 +181,17 @@ export function TenantDetailPage() {
           </>
         }
       />
-      {isLoading && <Skeleton height={88} mb="lg" />}
+      {isLoading && <Skeleton height={88} mb="md" />}
       {tenancy && bal && (
-        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }} mb="lg">
+        <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md" mb="md">
           <StatCard label="Balance" value={<Money value={tenancy.balance} kind="balance" />} tone={bal.tone} hint={bal.hint} />
           <StatCard label="Monthly rent" value={<Money value={tenancy.monthly_rent} />} hint={tenancy.charges.length ? `Plus ${tenancy.charges.length} recurring charge${tenancy.charges.length > 1 ? 's' : ''}` : 'No recurring charges'} />
-          <StatCard label="Deposit held" value={<Money value={tenancy.deposit_held} />} hint={<>of <Money value={tenancy.deposit_amount} /> charged</>} />
+          <StatCard
+            label="Deposit held"
+            value={<Money value={tenancy.deposit_held} />}
+            hint={<>of <Money value={tenancy.deposit_amount} /> charged</>}
+            progress={toCents(tenancy.deposit_amount) > 0 ? { value: Math.max(0, Math.min(100, (toCents(tenancy.deposit_held) / toCents(tenancy.deposit_amount)) * 100)), color: 'brand', label: 'Share of the deposit charged that is held' } : undefined}
+          />
           <StatCard
             label="Tenancy"
             value={<StatusBadge status={tenancy.status} />}
@@ -157,22 +202,22 @@ export function TenantDetailPage() {
       {tenant && (
         <Tabs value={tenancy ? tab : 'details'} onChange={setTab} keepMounted={false}>
           <Tabs.List mb="sm" style={{ flexWrap: 'wrap' }}>
-            <Tabs.Tab value="details">
+            <Tabs.Tab value="details" leftSection={<IconId size={16} stroke={1.75} aria-hidden />}>
               Details
             </Tabs.Tab>
-            <Tabs.Tab value="tenancy" disabled={!tenancy}>
+            <Tabs.Tab value="tenancy" disabled={!tenancy} leftSection={<IconKey size={16} stroke={1.75} aria-hidden />}>
               Tenancy
             </Tabs.Tab>
-            <Tabs.Tab value="statement" disabled={!tenancy}>
+            <Tabs.Tab value="statement" disabled={!tenancy} leftSection={<IconReportMoney size={16} stroke={1.75} aria-hidden />}>
               Statement
             </Tabs.Tab>
-            <Tabs.Tab value="invoices" disabled={!tenancy}>
+            <Tabs.Tab value="invoices" disabled={!tenancy} leftSection={<IconFileInvoice size={16} stroke={1.75} aria-hidden />}>
               Invoices
             </Tabs.Tab>
-            <Tabs.Tab value="payments" disabled={!tenancy}>
+            <Tabs.Tab value="payments" disabled={!tenancy} leftSection={<IconReceipt size={16} stroke={1.75} aria-hidden />}>
               Payments
             </Tabs.Tab>
-            <Tabs.Tab value="water" disabled={!tenancy}>
+            <Tabs.Tab value="water" disabled={!tenancy} leftSection={<IconDroplet size={16} stroke={1.75} aria-hidden />}>
               Water
             </Tabs.Tab>
           </Tabs.List>
@@ -210,6 +255,6 @@ export function TenantDetailPage() {
           onClose={() => setPaying(false)}
         />
       )}
-    </>
+    </div>
   )
 }

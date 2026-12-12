@@ -68,16 +68,16 @@
         "role": "neutral",
         "displayName": "Hairline",
         "tonalRamp": [
-          "#212529",
+          "#0F172A",
           "#343A40",
           "#495057",
-          "#6C757D",
+          "#5F6B7C",
           "#ADB5BD",
-          "#CED4DA",
+          "#C5CCD6",
           "#DEE2E6",
-          "#E9ECEF",
-          "#F1F3F5",
-          "#F8F9FA"
+          "#E6E9EE",
+          "#F1F3F6",
+          "#F7F8FA"
         ]
       },
       "field-border": {
@@ -375,7 +375,7 @@
       "refersTo": "button-primary",
       "description": "The one filled slate action per screen: the next step of the cycle.",
       "html": "<button class=\"ds-btn-primary\">Issue invoices</button>",
-      "css": ".ds-btn-primary { background: #334155; color: #FFFFFF; height: 36px; padding: 0 18px; border: 0; border-radius: 8px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-primary:hover { background: #1E293B; } .ds-btn-primary:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
+      "css": ".ds-btn-primary { background: #334155; color: #FFFFFF; height: 36px; padding: 0 18px; border: 0; border-radius: 8px; font: 600 0.8125rem 'Geist Variable', Geist, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-primary:hover { background: #1E293B; } .ds-btn-primary:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
     },
     {
       "name": "Default Button",
@@ -383,7 +383,7 @@
       "refersTo": "button-default",
       "description": "Secondary, empty-state and cancel actions.",
       "html": "<button class=\"ds-btn-default\">Export</button>",
-      "css": ".ds-btn-default { background: #FFFFFF; color: #212529; height: 36px; padding: 0 18px; border: 1px solid #CED4DA; border-radius: 8px; font: 600 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-default:hover { background: #F8F9FA; } .ds-btn-default:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
+      "css": ".ds-btn-default { background: #FFFFFF; color: #0F172A; height: 36px; padding: 0 18px; border: 1px solid #C5CCD6; border-radius: 8px; font: 600 0.8125rem 'Geist Variable', Geist, system-ui, sans-serif; cursor: pointer; transition: background 150ms ease-out; } .ds-btn-default:hover { background: #F7F8FA; } .ds-btn-default:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
     },
     {
       "name": "Text Input",
@@ -391,7 +391,7 @@
       "refersTo": "input",
       "description": "Standard field on white with 8px corners.",
       "html": "<label class=\"ds-field\"><span>Unit label</span><input class=\"ds-input\" placeholder=\"A-12\"></label>",
-      "css": ".ds-field { display: grid; gap: 4px; font: 500 0.8125rem 'Archivo Variable', Archivo, system-ui, sans-serif; color: #212529; } .ds-input { height: 36px; padding: 0 12px; background: #FFFFFF; color: #212529; border: 1px solid #CED4DA; border-radius: 8px; font: 400 0.9375rem 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-input::placeholder { color: #6C757D; } .ds-input:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
+      "css": ".ds-field { display: grid; gap: 4px; font: 500 0.8125rem 'Geist Variable', Geist, system-ui, sans-serif; color: #0F172A; } .ds-input { height: 36px; padding: 0 12px; background: #FFFFFF; color: #0F172A; border: 1px solid #C5CCD6; border-radius: 8px; font: 400 0.9375rem 'Geist Variable', Geist, system-ui, sans-serif; } .ds-input::placeholder { color: #5F6B7C; } .ds-input:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
     },
     {
       "name": "Slate Sidebar",
@@ -399,7 +399,7 @@
       "refersTo": "rail",
       "description": "Solid slate sidebar; the current item is a translucent white pill.",
       "html": "<nav class=\"ds-rail\"><div class=\"ds-wordmark\">TenMS</div><a class=\"ds-nav\" href=\"#\">Dashboard</a><a class=\"ds-nav ds-nav-active\" href=\"#\" aria-current=\"page\">Invoices</a><a class=\"ds-nav\" href=\"#\">Payments</a><div class=\"ds-rail-group\">Settings</div><a class=\"ds-nav\" href=\"#\">Company</a></nav>",
-      "css": ".ds-rail { width: 248px; background: #334155; color: #F1F5F9; padding: 16px 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-wordmark { font-weight: 800; font-size: 1.375rem; letter-spacing: -0.035em; line-height: 1; padding: 0 12px 16px; } .ds-nav { display: block; padding: 8px 12px; margin-bottom: 2px; border-radius: 8px; color: #CBD5E1; text-decoration: none; font-weight: 550; font-size: 0.9375rem; transition: background-color 150ms ease-out, color 150ms ease-out; } .ds-nav:hover { background: rgb(255 255 255 / 0.08); color: #F1F5F9; } .ds-nav:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; } .ds-nav-active, .ds-nav-active:hover { background: rgb(255 255 255 / 0.16); color: #FFFFFF; font-weight: 650; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); } .ds-rail-group { font-weight: 600; font-size: 0.75rem; color: #CBD5E1; padding: 20px 12px 6px; }"
+      "css": ".ds-rail { width: 248px; background: #334155; color: #F1F5F9; padding: 16px 8px; font-family: 'Geist Variable', Geist, system-ui, sans-serif; } .ds-wordmark { font-weight: 800; font-size: 1.375rem; letter-spacing: -0.035em; line-height: 1; padding: 0 12px 16px; } .ds-nav { display: block; padding: 8px 12px; margin-bottom: 2px; border-radius: 8px; color: #CBD5E1; text-decoration: none; font-weight: 550; font-size: 0.9375rem; transition: background-color 150ms ease-out, color 150ms ease-out; } .ds-nav:hover { background: rgb(255 255 255 / 0.08); color: #F1F5F9; } .ds-nav:focus-visible { outline: 2px solid #FFFFFF; outline-offset: 2px; } .ds-nav-active, .ds-nav-active:hover { background: rgb(255 255 255 / 0.16); color: #FFFFFF; font-weight: 650; box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.08); } .ds-rail-group { font-weight: 600; font-size: 0.75rem; color: #CBD5E1; padding: 20px 12px 6px; }"
     },
     {
       "name": "Section Card with table",
@@ -407,7 +407,7 @@
       "refersTo": "section-card",
       "description": "White card with hairline and soft shadow, flush DataTable, RowKey, NumTd money.",
       "html": "<div class=\"ds-ground\"><section class=\"ds-section\"><header class=\"ds-section-head\"><h2>Invoices</h2><p>December 2026</p></header><table class=\"ds-table\"><thead><tr><th>Invoice</th><th>Tenant</th><th class=\"ds-num\">Balance</th></tr></thead><tbody><tr><td><a class=\"ds-rowkey\" href=\"#\">INV-0042</a></td><td>Grace Wambui</td><td class=\"ds-num\">KSh 4,500.00</td></tr><tr><td><a class=\"ds-rowkey\" href=\"#\">INV-0038</a></td><td>Mary Atieno</td><td class=\"ds-num ds-credit\">KSh 500.00 CR</td></tr></tbody></table></section></div>",
-      "css": ".ds-ground { background: #FFFFFF; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #212529; } .ds-section { background: #FFFFFF; border: 1px solid #E9ECEF; border-radius: 12px; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); overflow: hidden; } .ds-section-head { padding: 12px 16px; border-bottom: 1px solid #E9ECEF; } .ds-section-head h2 { margin: 0; font-weight: 650; font-size: 1.0625rem; letter-spacing: -0.02em; } .ds-section-head p { margin: 2px 0 0; font-size: 0.8125rem; color: #6C757D; } .ds-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; } .ds-table th { text-align: left; padding: 10px 12px; font-weight: 600; font-size: 0.75rem; color: #6C757D; background: #F1F3F5; border-bottom: 1px solid #E9ECEF; } .ds-table td { padding: 10px 12px; border-top: 1px solid #E9ECEF; } .ds-table tbody tr:first-child td { border-top: 0; } .ds-table tbody tr:hover { background: #F8F9FA; } .ds-num { text-align: right !important; white-space: nowrap; } .ds-credit { color: #196B44; } .ds-rowkey { font-weight: 600; color: #212529; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-rowkey:hover, .ds-rowkey:focus-visible { background-size: 100% 1px; } .ds-rowkey:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
+      "css": ".ds-ground { background: #FFFFFF; padding: 24px; font-family: 'Geist Variable', Geist, system-ui, sans-serif; color: #0F172A; } .ds-section { background: #FFFFFF; border: 1px solid #E6E9EE; border-radius: 12px; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); overflow: hidden; } .ds-section-head { padding: 12px 16px; border-bottom: 1px solid #E6E9EE; } .ds-section-head h2 { margin: 0; font-weight: 650; font-size: 1.0625rem; letter-spacing: -0.02em; } .ds-section-head p { margin: 2px 0 0; font-size: 0.8125rem; color: #5F6B7C; } .ds-table { width: 100%; border-collapse: collapse; font-size: 0.8125rem; font-variant-numeric: tabular-nums; } .ds-table th { text-align: left; padding: 10px 12px; font-weight: 600; font-size: 0.75rem; color: #5F6B7C; background: #F1F3F6; border-bottom: 1px solid #E6E9EE; } .ds-table td { padding: 10px 12px; border-top: 1px solid #E6E9EE; } .ds-table tbody tr:first-child td { border-top: 0; } .ds-table tbody tr:hover { background: #F7F8FA; } .ds-num { text-align: right !important; white-space: nowrap; } .ds-credit { color: #196B44; } .ds-rowkey { font-weight: 600; color: #0F172A; text-decoration: none; background: linear-gradient(currentColor, currentColor) 0 100% / 0 1px no-repeat; transition: background-size 180ms cubic-bezier(0.22, 1, 0.36, 1); } .ds-rowkey:hover, .ds-rowkey:focus-visible { background-size: 100% 1px; } .ds-rowkey:focus-visible { outline: 2px solid #334155; outline-offset: 2px; }"
     },
     {
       "name": "Stat Card",
@@ -415,7 +415,7 @@
       "refersTo": "stat-card",
       "description": "Headline figure on its own white card with a soft shadow.",
       "html": "<div class=\"ds-stats\"><div class=\"ds-stat\"><div class=\"ds-stat-label\">Collected</div><div class=\"ds-stat-value\">KSh 962,300.00</div><div class=\"ds-stat-hint\">75% of billed</div></div><div class=\"ds-stat\"><div class=\"ds-stat-label\">Arrears</div><div class=\"ds-stat-value ds-debit\">KSh 322,200.00</div><div class=\"ds-stat-hint\">14 tenants</div></div></div>",
-      "css": ".ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; background: #FFFFFF; padding: 24px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; color: #212529; } .ds-stat { background: #FFFFFF; border: 1px solid #E9ECEF; border-radius: 12px; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); padding: 16px 18px; } .ds-stat-label { font-weight: 550; font-size: 0.8125rem; color: #6C757D; } .ds-stat-value { margin-top: 4px; font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; } .ds-stat-hint { margin-top: 4px; font-size: 0.75rem; color: #6C757D; } .ds-debit { color: #A01F15; }"
+      "css": ".ds-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 24px; background: #FFFFFF; padding: 24px; font-family: 'Geist Variable', Geist, system-ui, sans-serif; color: #0F172A; } .ds-stat { background: #FFFFFF; border: 1px solid #E6E9EE; border-radius: 12px; box-shadow: 0 1px 2px rgb(15 23 42 / 0.05); padding: 16px 18px; } .ds-stat-label { font-weight: 550; font-size: 0.8125rem; color: #5F6B7C; } .ds-stat-value { margin-top: 4px; font-size: 1.75rem; font-weight: 700; line-height: 1.15; letter-spacing: -0.02em; font-variant-numeric: tabular-nums lining-nums; } .ds-stat-hint { margin-top: 4px; font-size: 0.75rem; color: #5F6B7C; } .ds-debit { color: #A01F15; }"
     },
     {
       "name": "Status Badges",
@@ -423,16 +423,16 @@
       "refersTo": "status-badge",
       "description": "The one state vocabulary: light-tint pills, Open outlined, Void struck.",
       "html": "<div class=\"ds-badges\"><span class=\"ds-badge ds-gray\">Draft</span><span class=\"ds-badge ds-open\">Open</span><span class=\"ds-badge ds-green\">Closed</span><span class=\"ds-badge ds-gray ds-void\">Void</span><span class=\"ds-badge ds-orange\">Unmatched</span><span class=\"ds-badge ds-red\">Reversed</span></div>",
-      "css": ".ds-badges { display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Archivo Variable', Archivo, system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; border: 1px solid transparent; } .ds-gray { background: #F8F9FA; color: #495057; border-color: #CED4DA; } .ds-green { background: #D5EEDF; color: #145A39; } .ds-orange { background: #FFE4CC; color: #833305; } .ds-red { background: #FDE0DD; color: #8A1A11; } .ds-open { background: transparent; color: #2C2E33; border-color: #2C2E33; } .ds-void { text-decoration: line-through; }"
+      "css": ".ds-badges { display: flex; flex-wrap: wrap; gap: 8px; font-family: 'Geist Variable', Geist, system-ui, sans-serif; } .ds-badge { display: inline-flex; align-items: center; height: 20px; padding: 0 9px; border-radius: 999px; font-weight: 600; font-size: 0.75rem; border: 1px solid transparent; } .ds-gray { background: #F7F8FA; color: #495057; border-color: #C5CCD6; } .ds-green { background: #D5EEDF; color: #145A39; } .ds-orange { background: #FFE4CC; color: #833305; } .ds-red { background: #FDE0DD; color: #8A1A11; } .ds-open { background: transparent; color: #2C2E33; border-color: #2C2E33; } .ds-void { text-decoration: line-through; }"
     }
   ],
   "narrative": {
     "northStar": "The Slate Ledger",
-    "overview": "**Creative North Star: \"The Slate Ledger\"**\n\nTenMS is a clean ledger kept in slate. A pale grey page (#F8F9FA) carries white cards held by a 1px #E9ECEF hairline and the faintest slate-tinted shadow. A solid slate (#334155) sidebar runs down the left, and slate is also the one colour that means \"press here\" or \"you are here\". Type is near-black ink in a single Archivo family at normal width, with hierarchy from weight and size. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one filled slate button on screen.\n\nDepth is soft and quiet. Cards lift by one pixel of shadow, menus and modals lift further, and nothing glows. Corners are gently rounded (8px controls, 12px cards) and badges are pills. Colour beyond slate and the greys is semantic: teal for money collected and a rising trend, amber for drafts and suggestions, orange for unmatched payments and action needed, red for arrears, green for settled states, and blue only for the action link inside a card.",
+    "overview": "**Creative North Star: \"The Slate Ledger\"**\n\nTenMS is a clean ledger kept in slate. A pale grey page (#F7F8FA) carries white cards held by a 1px #E6E9EE hairline and the faintest slate-tinted shadow. A solid slate (#334155) sidebar runs down the left, and slate is also the one colour that means \"press here\" or \"you are here\". Type is near-black ink in a single Geist family at normal width, with hierarchy from weight and size. It is dense and calm, built for people who handle other people's money every day: the place a figure sits never changes, and the next step of the monthly cycle is the one filled slate button on screen.\n\nDepth is soft and quiet. Cards lift by one pixel of shadow, menus and modals lift further, and nothing glows. Corners are gently rounded (8px controls, 12px cards) and badges are pills. Colour beyond slate and the greys is semantic: teal for money collected and a rising trend, amber for drafts and suggestions, orange for unmatched payments and action needed, red for arrears, green for settled states, and blue only for the action link inside a card.",
     "keyCharacteristics": [
       "Pale grey page, white cards with a 1px hairline, 12px corners and the faintest slate-tinted shadow; a solid slate sidebar with reversed type.",
       "Slate is the primary: the filled primary button, the active nav item, selection controls and the focus ring.",
-      "One Archivo family at normal width; hierarchy from weight (550 to 800) and size, with tight negative tracking on headings and figures.",
+      "One Geist family at normal width; hierarchy from weight (550 to 800) and size, with tight negative tracking on headings and figures.",
       "Money is tabular, right-aligned and formatted `KSh 19,000.00`. Credit balances print `KSh 500.00 CR`.",
       "Pill badges, 8px controls, quiet grey table heads on a pale strip.",
       "Teal, amber, orange, red, green and blue are semantic only (see State)."
@@ -455,7 +455,7 @@
       },
       {
         "name": "The Weight-and-Size Rule",
-        "body": "Hierarchy comes from the weight and size of one Archivo family at normal width. Never condense type, never add a second display face, and never use a coloured box or icon tile to make something important.",
+        "body": "Hierarchy comes from the weight and size of one Geist family at normal width. Never condense type, never add a second display face, and never use a coloured box or icon tile to make something important.",
         "section": "typography"
       },
       {

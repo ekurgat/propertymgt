@@ -7,6 +7,7 @@ from sqlalchemy import text
 
 from app.db import platform_engine
 from app.jobs import email_outbox, late_penalties, runner
+from app.platform.billing import run_platform_billing
 from tests.factories import make_company
 
 TODAY = date(2026, 11, 10)
@@ -85,7 +86,8 @@ def test_failing_job_does_not_stop_next(monkeypatch):
 def test_registered_jobs_have_own_interval_and_lock():
     assert [(j.fn, j.interval, j.lock_key) for j in runner.JOBS] == [
         (late_penalties.run_late_penalties, 3600, 7351001),
-        (email_outbox.drain_outbox, 60, 7351002)]
+        (email_outbox.drain_outbox, 60, 7351002),
+        (run_platform_billing, 3600, 7351004)]
 
 
 def test_each_job_runs_on_its_own_interval(monkeypatch):

@@ -5,7 +5,7 @@ import { useMutation, useQuery, useQueryClient, type QueryClient } from '@tansta
 import { useState } from 'react'
 import { ApiError, api } from '../../api/client'
 import type { ImportRow, PortfolioImport, PortfolioImportItem } from '../../api/types'
-import { useAuth } from '../../auth/AuthProvider'
+import { usePermissions } from '../../auth/permissions'
 import { formatDate } from '../../dates'
 import { toSignedMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
@@ -55,22 +55,15 @@ const rowColumns: DataColumn<ImportRow>[] = [
   {
     key: 'tenant',
     label: 'Tenant',
-    render: (r) => (
-      <Stack gap={0}>
-        <span>{r.data.tenant_name ?? <Dash />}</span>
-        <Hint>{[r.data.email, r.new_tenant ? null : 'existing tenant'].filter(Boolean).join(' · ')}</Hint>
-      </Stack>
-    ),
+    render: (r) => r.data.tenant_name ?? <Dash />,
   },
+  { key: 'email', label: 'Email', render: (r) => r.data.email ?? <Dash /> },
+  { key: 'property', label: 'Property', render: (r) => r.data.property ?? <Dash /> },
+  { key: 'unit', label: 'Unit', render: (r) => r.data.unit ?? <Dash /> },
   {
-    key: 'unit',
-    label: 'Unit',
-    render: (r) => (
-      <Stack gap={0}>
-        <span>{[r.data.property, r.data.unit].filter(Boolean).join(' · ') || <Dash />}</span>
-        <Hint>{r.new_property ? 'new property, new unit' : r.new_unit ? 'new unit' : 'existing unit'}</Hint>
-      </Stack>
-    ),
+    key: 'creates',
+    label: 'Creates',
+    render: (r) => [r.new_tenant && 'tenant', r.new_property && 'property', (r.new_property || r.new_unit) && 'unit'].filter(Boolean).join(', ') || <Dash />,
   },
   { key: 'start', label: 'Start', render: (r) => r.data.start_date ?? <Dash /> },
   {
@@ -182,7 +175,7 @@ function ImportPreview({ imp }: { imp: PortfolioImport }) {
         </Alert>
       )}
       <SectionCard flush title="Rows" description={`${plural(s.rows, 'row')} read from ${imp.filename}, in file order.`}>
-        <DataTable caption="Import rows" minWidth={980} rows={imp.rows} rowKey={(r) => r.line} columns={rowColumns} />
+        <DataTable nowrap={false} caption="Import rows" minWidth={980} rows={imp.rows} rowKey={(r) => r.line} columns={rowColumns} />
       </SectionCard>
     </>
   )
@@ -223,13 +216,9 @@ function PastImports({ onOpen }: { onOpen: (id: number) => void }) {
     {
       key: 'uploaded',
       label: 'Uploaded',
-      render: (i) => (
-        <Stack gap={0}>
-          <span>{formatDate(i.created_at)}</span>
-          {i.uploaded_by_name && <Hint>{i.uploaded_by_name}</Hint>}
-        </Stack>
-      ),
+      render: (i) => formatDate(i.created_at),
     },
+    { key: 'uploaded_by', label: 'Uploaded by', render: (i) => i.uploaded_by_name ?? <Dash /> },
     { key: 'rows', label: 'Tenancies', numeric: true, render: (i) => i.summary.valid },
     { key: 'opening', label: 'Opening balances', numeric: true, hideOnMobile: true, render: (i) => <Money value={i.summary.opening_balance} kind="balance" /> },
     {
@@ -273,9 +262,9 @@ function PastImports({ onOpen }: { onOpen: (id: number) => void }) {
 }
 
 export function ImportPage() {
-  const { me } = useAuth()
+  const { can } = usePermissions()
   const qc = useQueryClient()
-  const isAdmin = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
+  const isAdmin = can('settings.import')
   const [currentId, setCurrentId] = useState<number | null>(null)
   const { data: imp } = useQuery({
     queryKey: ['import', currentId],
@@ -300,13 +289,12 @@ export function ImportPage() {
   })
 
   const title = 'Import portfolio'
-  const description = 'Bring your current properties, units and tenants into TenMS from a spreadsheet.'
   if (!isAdmin)
     return (
       <>
-        <PageHeader title={title} description={description} />
+        <PageHeader title={title} />
         <Alert color="gray" variant="light">
-          Only company admins can import a portfolio.
+          Your role does not include importing a portfolio. Ask a company admin if you need it.
         </Alert>
       </>
     )
@@ -337,7 +325,6 @@ export function ImportPage() {
     <>
       <PageHeader
         title={title}
-        description={description}
         actions={
           preview && (
             <Button leftSection={<IconFileImport size={16} stroke={2} />} disabled={!canCommit} loading={commit.isPending} onClick={() => confirmCommit(preview)}>

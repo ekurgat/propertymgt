@@ -1,6 +1,13 @@
-import { Box, Group, Pagination, Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
-import { useState, type Key, type ReactNode } from 'react'
+import { Box, Button, Group, Menu, Pagination, Skeleton, Table, Text, VisuallyHidden, type TableTdProps, type TableThProps } from '@mantine/core'
+import { IconChevronDown, IconDownload, IconFileSpreadsheet, IconFileTypeCsv, IconFileTypePdf } from '@tabler/icons-react'
+import { useCallback, useRef, useState, type Key, type ReactNode } from 'react'
+import { flushSync } from 'react-dom'
 import { Link } from 'react-router-dom'
+import { apiBlobPost } from '../api/client'
+import { notifyError } from '../lib'
+import { BareMoneyContext } from './bareMoney'
+import { PdfPreviewModal } from './PdfPreviewModal'
+import { downloadBlob, exportFileName, readTable, toCsv, type ExportFormat, type TableData } from './tableExport'
 import { useIsPhone } from './useIsPhone'
 
 export interface DataColumn<T> {
@@ -37,6 +44,14 @@ export interface DataTableProps<T> {
   rowTint?: (row: T) => 'orange' | undefined
   /** Rows per page; a pager appears below when there are more. 0 shows every row (invoice lines, previews). */
   pageSize?: number
+  /** Keep every cell on one line; a table wider than its card then scrolls sideways instead of wrapping. Default true; turn off for tables of long free text. */
+  nowrap?: boolean
+  /** Number the rows 1, 2, 3… in a leading "#" column, counting on across pages. Default true. */
+  numbered?: boolean
+  /** Offer Download (CSV, Excel, PDF) of every row, not only the page shown. Default: paged lists that have a caption. */
+  exportable?: boolean
+  /** Title of a download and the start of its file name. Default: the caption. */
+  exportTitle?: string
 }
 
 /** Default rows per page for every list. */
@@ -50,12 +65,9 @@ function usePaged<T>(rows: T[], pageSize: number, caption?: string) {
   const visible = pageSize > 0 ? rows.slice((current - 1) * pageSize, current * pageSize) : rows
   const first = (current - 1) * pageSize + 1
   const last = first + visible.length - 1
-  const pager =
+  const count = `Showing ${first}–${last} of ${rows.length}`
+  const pagination =
     pages > 1 ? (
-      <Group className="tenms-pager" justify="space-between" gap="xs" wrap="wrap">
-        <Text size="xs" c="dimmed">
-          Showing {first}–{last} of {rows.length}
-        </Text>
         <Pagination
           size="sm"
           radius="md"
@@ -67,9 +79,45 @@ function usePaged<T>(rows: T[], pageSize: number, caption?: string) {
           getControlProps={(control) => ({ 'aria-label': `${control === 'previous' ? 'Previous' : 'Next'} page${caption ? ` of ${caption}` : ''}` })}
           getItemProps={(n) => ({ 'aria-label': `Page ${n}` })}
         />
-      </Group>
     ) : null
-  return { visible, pager }
+  return { visible, pagination, count, offset: pageSize > 0 ? (current - 1) * pageSize : 0 }
+}
+
+const FORMATS: { format: ExportFormat; label: string; icon: typeof IconDownload }[] = [
+  { format: 'csv', label: 'CSV', icon: IconFileTypeCsv },
+  { format: 'xlsx', label: 'Excel', icon: IconFileSpreadsheet },
+  { format: 'pdf', label: 'PDF', icon: IconFileTypePdf },
+]
+
+/** The Download control at the top right of a list: CSV, Excel or PDF of every row. */
+function DownloadMenu({ caption, total, busy, onPick }: { caption: string; total: number; busy: boolean; onPick: (format: ExportFormat) => void }) {
+  return (
+    <Menu position="bottom-end" width={180} offset={6}>
+      <Menu.Target>
+        <Button
+          className="tenms-download"
+          variant="default"
+          size="xs"
+          loading={busy}
+          leftSection={<IconDownload size={14} stroke={2} aria-hidden />}
+          rightSection={<IconChevronDown className="tenms-download-chevron" size={13} stroke={2} aria-hidden />}
+          aria-label={`Download ${caption}`}
+        >
+          Download
+        </Button>
+      </Menu.Target>
+      <Menu.Dropdown>
+        <Menu.Label>
+          All {total} {total === 1 ? 'record' : 'records'}
+        </Menu.Label>
+        {FORMATS.map(({ format, label, icon: Icon }) => (
+          <Menu.Item key={format} className="tenms-download-item" leftSection={<Icon size={17} stroke={1.6} aria-hidden />} onClick={() => onPick(format)}>
+            {label}
+          </Menu.Item>
+        ))}
+      </Menu.Dropdown>
+    </Menu>
+  )
 }
 
 /**
@@ -78,10 +126,97 @@ function usePaged<T>(rows: T[], pageSize: number, caption?: string) {
  * row's run-in key, then label: value pairs, then the unlabelled action cells.
  * Put it in <SectionCard flush>. The first column should hold the row's identity (RowKey).
  */
-export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth = 640, maxHeight, layout = 'auto', rowTint, pageSize = PAGE_SIZE }: DataTableProps<T>) {
+export function DataTable<T>({
+  columns,
+  rows: allRows,
+  rowKey,
+  caption,
+  minWidth = 640,
+  maxHeight,
+  layout = 'auto',
+  rowTint,
+  pageSize = PAGE_SIZE,
+  numbered = true,
+  nowrap = true,
+  exportable,
+  exportTitle,
+}: DataTableProps<T>) {
   const phone = useIsPhone()
-  const { visible: rows, pager } = usePaged(allRows, pageSize, caption)
+  const { visible: rows, pagination, count, offset } = usePaged(allRows, pageSize, caption)
   const stacked = layout === 'stacked' || (layout === 'auto' && phone)
+
+  // Downloads: every row is rendered once into a hidden table and read back as text, so a
+  // file shows exactly what the cells show (formatted money, names, statuses), minus actions.
+  const title = exportTitle ?? caption ?? 'Table'
+  const canExport = (exportable ?? (pageSize > 0 && Boolean(caption))) && allRows.length > 0
+  const exportColumns = columns.filter((c) => !c.mobileOnly && !c.hideLabel)
+  const hidden = useRef<HTMLTableElement>(null)
+  const [reading, setReading] = useState(false)
+  const [busy, setBusy] = useState(false)
+  const [pdf, setPdf] = useState<{ data: TableData; n: number } | null>(null)
+  const pdfData = pdf?.data
+  const loadPdf = useCallback(() => apiBlobPost('/exports/table', { format: 'pdf', title, ...pdfData }), [title, pdfData])
+  const download = (format: ExportFormat) => {
+    flushSync(() => setReading(true))
+    const data = hidden.current ? readTable(hidden.current) : null
+    setReading(false)
+    if (!data) return
+    if (format === 'csv') return downloadBlob(new Blob([toCsv(data)], { type: 'text/csv;charset=utf-8' }), exportFileName(title, 'csv'))
+    if (format === 'pdf') return setPdf((p) => ({ data, n: (p?.n ?? 0) + 1 }))
+    setBusy(true)
+    apiBlobPost('/exports/table', { format, title, ...data })
+      .then(({ blob, filename }) => downloadBlob(blob, filename ?? exportFileName(title, 'xlsx')))
+      .catch(notifyError)
+      .finally(() => setBusy(false))
+  }
+  // Download sits at the top right of the table; the count and pager stay underneath.
+  const tools = canExport ? (
+    <Group className="tenms-table-tools" justify="space-between" gap="xs" wrap="nowrap">
+      <Text size="xs" c="dimmed" className="tenms-num">
+        {allRows.length} {allRows.length === 1 ? 'record' : 'records'}
+      </Text>
+      <DownloadMenu caption={title} total={allRows.length} busy={busy} onPick={download} />
+    </Group>
+  ) : null
+  const pager = pagination ? (
+    <Group className="tenms-pager" justify="space-between" gap="xs" wrap="wrap">
+      <Text size="xs" c="dimmed">
+        {count}
+      </Text>
+      {pagination}
+    </Group>
+  ) : null
+  const extras = (
+    <>
+      {reading && (
+        <BareMoneyContext.Provider value>
+        <table ref={hidden} hidden>
+          <thead>
+            <tr>
+              {numbered && <th data-numeric>#</th>}
+              {exportColumns.map((c) => (
+                <th key={c.key} data-numeric={c.numeric || undefined}>
+                  {c.label}
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {allRows.map((row, i) => (
+              <tr key={rowKey(row)}>
+                {numbered && <td>{i + 1}</td>}
+                {exportColumns.map((c) => (
+                  <td key={c.key}>{c.render(row)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+        </BareMoneyContext.Provider>
+      )}
+      {pdf && <PdfPreviewModal opened onClose={() => setPdf(null)} title={title} path={`table-export:${title}:${pdf.n}`} load={loadPdf} />}
+    </>
+  )
 
   if (stacked) {
     const [lead, ...rest] = columns.filter((c) => !c.hideOnMobile)
@@ -89,10 +224,16 @@ export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth
     const tail = rest.filter((c) => c.hideLabel)
     return (
       <>
+      {tools}
       <Box component="ul" className="tenms-stack" aria-label={caption}>
-        {rows.map((row) => (
+        {rows.map((row, i) => (
           <li key={rowKey(row)} className="tenms-stack-row" data-tint={rowTint?.(row)}>
-            {lead && <div className="tenms-stack-lead">{lead.render(row)}</div>}
+            {lead && (
+              <div className="tenms-stack-lead">
+                {numbered && <span className="tenms-rownum">{offset + i + 1}.</span>}
+                {lead.render(row)}
+              </div>
+            )}
             {pairs.length > 0 && (
               <dl className="tenms-stack-pairs">
                 {pairs.map((c) => (
@@ -114,15 +255,17 @@ export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth
         ))}
       </Box>
       {pager}
+      {extras}
       </>
     )
   }
 
   const tableColumns = columns.filter((c) => !c.mobileOnly)
   return (
-    <>
+    <BareMoneyContext.Provider value>
+    {tools}
     <Table.ScrollContainer minWidth={minWidth} maxHeight={maxHeight} type="native" className="tenms-scroll">
-      <Table stickyHeader>
+      <Table stickyHeader data-nowrap={nowrap || undefined}>
         {caption && (
           <caption>
             <VisuallyHidden>{caption}</VisuallyHidden>
@@ -130,6 +273,11 @@ export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth
         )}
         <Table.Thead>
           <Table.Tr>
+            {numbered && (
+              <Table.Th w={44} className="tenms-rownum">
+                #
+              </Table.Th>
+            )}
             {tableColumns.map((c) => {
               const label = c.hideLabel ? <VisuallyHidden>{c.label}</VisuallyHidden> : c.label
               return c.numeric ? (
@@ -145,8 +293,9 @@ export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth
           </Table.Tr>
         </Table.Thead>
         <Table.Tbody>
-          {rows.map((row) => (
+          {rows.map((row, i) => (
             <Table.Tr key={rowKey(row)} data-tint={rowTint?.(row)}>
+              {numbered && <Table.Td className="tenms-rownum">{offset + i + 1}</Table.Td>}
               {tableColumns.map((c) =>
                 c.numeric ? (
                   <NumTd key={c.key}>{c.render(row)}</NumTd>
@@ -162,7 +311,8 @@ export function DataTable<T>({ columns, rows: allRows, rowKey, caption, minWidth
       </Table>
     </Table.ScrollContainer>
     {pager}
-    </>
+    {extras}
+    </BareMoneyContext.Provider>
   )
 }
 

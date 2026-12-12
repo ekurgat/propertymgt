@@ -82,8 +82,10 @@ async function previewCalls(expected: string, title: string) {
 describe('Reports: new tabs', () => {
   it('lists every report tab', async () => {
     renderTab('arrears')
+    // grouped: overview | money | units and people; Maintenance carries its open-request count (4)
+    await waitFor(() => expect(screen.getByRole('tab', { name: /Maintenance/ })).toHaveTextContent('Maintenance4'))
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(tabs).toEqual(['Tenant register', 'Rent roll', 'Collections', 'Arrears', 'Occupancy', 'Deposits', 'Maintenance', 'Executive summary'])
+    expect(tabs).toEqual(['Executive summary', 'Rent roll', 'Collections', 'Arrears', 'Deposits', 'Occupancy', 'Tenant register', 'Maintenance4'])
   })
 
   it('tenant register: rows, status filter in CSV and PDF', async () => {
@@ -92,7 +94,7 @@ describe('Reports: new tabs', () => {
     const table = await screen.findByRole('table', { name: 'Tenant register' })
     expect(table).toHaveTextContent('Mary Wanjiru')
     expect(table).toHaveTextContent('B2, Elim Springs')
-    expect(table).toHaveTextContent('KSh 2,500.00')
+    expect(table).toHaveTextContent('Active2,500.00')
     expect(screen.getByRole('link', { name: 'Download CSV' })).toHaveAttribute('href', '/api/reports/tenant-register?status=active&format=csv')
     await user.click(screen.getByRole('radio', { name: 'All' }))
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/reports/tenant-register?status=all'))
@@ -103,7 +105,7 @@ describe('Reports: new tabs', () => {
     const user = userEvent.setup()
     renderTab('rent-roll')
     const table = await screen.findByRole('table', { name: 'Rent roll' })
-    expect(table).toHaveTextContent('KSh 21,800.00')
+    expect(table).toHaveTextContent('21,800.00')
     expect(within(table).getByText('Vacant')).toBeInTheDocument()
     expect(screen.getByText(/1 of 2 units let/)).toHaveTextContent('Vacant potential KSh 9,000.00')
     await user.click(screen.getByRole('combobox', { name: 'Property' }))
@@ -116,8 +118,8 @@ describe('Reports: new tabs', () => {
   it('deposits: money columns and PDF', async () => {
     renderTab('deposits')
     const table = await screen.findByRole('table', { name: 'Security deposits' })
-    expect(table).toHaveTextContent('KSh 15,000.00')
-    expect(table).toHaveTextContent('KSh 4,000.00')
+    expect(table).toHaveTextContent('15,000.00')
+    expect(table).toHaveTextContent('4,000.00')
     expect(mocked).toHaveBeenCalledWith('/reports/deposits?status=all')
     await previewCalls('/reports/deposits?status=all&format=pdf', 'Security deposits')
   })

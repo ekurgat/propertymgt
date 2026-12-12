@@ -100,8 +100,17 @@ def collected_by_month(db: Session, first: date, last: date) -> dict[tuple[date,
     return {(m.date(), pid): money(v) for m, pid, v in db.execute(stmt)}
 
 
-def _sum_month(data: dict[tuple[date, int], Decimal], m: date) -> Decimal:
-    return sum((v for (mm, _), v in data.items() if mm == m), ZERO)
+def _sum_month(data: dict[tuple[date, int], Decimal], m: date,
+               property_id: int | None = None) -> Decimal:
+    """The month's figure across properties, or for one property."""
+    return sum((v for (mm, pid), v in data.items()
+                if mm == m and (property_id is None or pid == property_id)), ZERO)
+
+
+def _in_property(property_id: int):
+    """Subquery: ids of the tenancies (active or ended) in a property's units."""
+    return (select(Tenancy.id).join(Unit, Unit.id == Tenancy.unit_id)
+            .where(Unit.property_id == property_id))
 
 
 def balances(db: Session, *conds) -> dict[int, Decimal]:
@@ -140,30 +149,35 @@ def next_billing_date(today: date, billing_day: int) -> date:
     raise AssertionError("unreachable")
 
 
-def _collected_between(db: Session, first: date, last: date) -> Decimal:
+def _collected_between(db: Session, first: date, last: date,
+                       property_id: int | None = None) -> Decimal:
     """Matched payments with paid_at on Nairobi dates first..last inclusive."""
-    total = db.scalar(
-        select(func.coalesce(func.sum(Payment.amount), 0))
-        .where(Payment.status == "matched", Payment.paid_at >= _local(first),
-               Payment.paid_at < _local(last + timedelta(days=1))))
-    return money(total)
+    stmt = (select(func.coalesce(func.sum(Payment.amount), 0))
+            .where(Payment.status == "matched", Payment.paid_at >= _local(first),
+                   Payment.paid_at < _local(last + timedelta(days=1))))
+    if property_id is not None:
+        stmt = stmt.where(Payment.tenancy_id.in_(_in_property(property_id)))
+    return money(db.scalar(stmt))
 
 
-def collected_trend(db: Session, today: date) -> dict:
+def collected_trend(db: Session, today: date, property_id: int | None = None) -> dict:
     """This month to date vs the previous month up to the same day-of-month (clamped)."""
     this_first = today.replace(day=1)
     prev_first = add_months(this_first, -1)
     prev_day = min(today.day, calendar.monthrange(prev_first.year, prev_first.month)[1])
-    this = _collected_between(db, this_first, today)
-    last = _collected_between(db, prev_first, prev_first.replace(day=prev_day))
+    this = _collected_between(db, this_first, today, property_id)
+    last = _collected_between(db, prev_first, prev_first.replace(day=prev_day), property_id)
     pct = None
     if last:
         pct = int(((this - last) * 100 / last).quantize(Decimal(1), rounding=ROUND_HALF_UP))
     return {"this_month_to_date": this, "last_month_same_period": last, "change_pct": pct}
 
 
-def dashboard(db: Session, *, billing_day: int, months_back: int = 6) -> dict:
-    """Dashboard figures.
+def dashboard(db: Session, *, billing_day: int, months_back: int = 6,
+              property_id: int | None = None) -> dict:
+    """Dashboard figures, for the whole company or (with `property_id`) one property.
+    Suspense payments belong to no property and the billing day is the company's, so
+    unmatched_payments and next_billing_date are company-wide in both views.
 
     - billed_this_month / collections_by_month.billed: new charges (lines, deposits excluded)
       of issued (open/closed) invoices grouped by invoice `period` — the Dec run issued on
@@ -180,22 +194,23 @@ def dashboard(db: Session, *, billing_day: int, months_back: int = 6) -> dict:
     first = add_months(this_month, -(months_back - 1))
     billed = billed_by_month(db, first, this_month)
     collected = collected_by_month(db, first, this_month)
-    occ = occupancy(db)
+    occ = [p for p in occupancy(db) if property_id is None or p["property_id"] == property_id]
     unmatched = db.execute(
         select(func.count(), func.coalesce(func.sum(Payment.amount), 0))
         .where(Payment.status == "unmatched")
     ).one()
     return {
-        "collected_this_month": _sum_month(collected, this_month),
-        "billed_this_month": _sum_month(billed, this_month),
-        "arrears_total": arrears_total(db),
+        "collected_this_month": _sum_month(collected, this_month, property_id),
+        "billed_this_month": _sum_month(billed, this_month, property_id),
+        "arrears_total": arrears_total(db, property_id),
         "occupancy": {"occupied": sum(p["occupied"] for p in occ),
                       "total": sum(p["total_units"] for p in occ)},
         "unmatched_payments": {"count": unmatched[0], "amount": money(unmatched[1])},
         "next_billing_date": next_billing_date(today, billing_day),
-        "collected_trend": collected_trend(db, today),
+        "collected_trend": collected_trend(db, today, property_id),
         "collections_by_month": [
-            {"month": m, "billed": _sum_month(billed, m), "collected": _sum_month(collected, m)}
+            {"month": m, "billed": _sum_month(billed, m, property_id),
+             "collected": _sum_month(collected, m, property_id)}
             for m in months(first, this_month)],
     }
 
@@ -318,10 +333,13 @@ def aging(db: Session, *conds) -> dict[int, tuple[Decimal, Aging]]:
     return {t: (b, age_entries(entries[t], today)) for t, b in owing.items()}
 
 
-def arrears_total(db: Session) -> Decimal:
-    """Non-deposit arrears of active tenancies (the arrears report's buckets, summed)."""
-    return sum((sum(a.buckets.values(), ZERO)
-                for _, a in aging(db, Tenancy.status == "active").values()), ZERO)
+def arrears_total(db: Session, property_id: int | None = None) -> Decimal:
+    """Non-deposit arrears of active tenancies (the arrears report's buckets, summed),
+    company-wide or for one property."""
+    conds = [Tenancy.status == "active"]
+    if property_id is not None:
+        conds.append(Tenancy.id.in_(_in_property(property_id)))
+    return sum((sum(a.buckets.values(), ZERO) for _, a in aging(db, *conds).values()), ZERO)
 
 
 def arrears(db: Session) -> list[dict]:
@@ -503,8 +521,8 @@ def deposits(db: Session, status: str = "all") -> list[dict]:
         applied = min(s["applied"], paid - refunded)
         out.append({
             "tenancy_id": ty.id, "tenant_id": tn.id, "tenant_name": tn.full_name,
-            "account_number": ty.account_number, "property_name": p.name,
-            "unit_label": u.label, "status": ty.status,
+            "account_number": ty.account_number, "property_id": p.id,
+            "property_name": p.name, "unit_label": u.label, "status": ty.status,
             "deposit_required": money(ty.deposit_amount), "deposit_paid": money(paid),
             "deposit_outstanding": money(outstanding), "deposit_applied": money(applied),
             "deposit_refunded": money(refunded),
@@ -515,8 +533,10 @@ def deposits(db: Session, status: str = "all") -> list[dict]:
     return out
 
 
-def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int) -> dict:
-    """Executive summary as at today. Portfolio figures reuse the other reports: occupancy
+def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int,
+              property_id: int | None = None) -> dict:
+    """Executive summary as at today, for the company or (with `property_id`) one property;
+    the caller passes maintenance counts for the same scope. Portfolio figures reuse the other reports: occupancy
     (active units of active properties), rent roll (expected_monthly), dashboard month figures
     (billed/collected this month; collection_rate = collected / billed %, null when nothing
     was billed), arrears of active tenancies (`aging`, deposit excluded; arrears_90_plus = its
@@ -527,9 +547,10 @@ def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int) ->
     first = add_months(this_month, -5)
     billed = billed_by_month(db, first, this_month)
     collected = collected_by_month(db, first, this_month)
-    occ = occupancy(db)
-    roll = rent_roll(db)
-    aged = aging(db, Tenancy.status == "active")
+    occ = [p for p in occupancy(db) if property_id in (None, p["property_id"])]
+    roll = rent_roll(db, property_id)
+    scope = [] if property_id is None else [Tenancy.id.in_(_in_property(property_id))]
+    aged = aging(db, Tenancy.status == "active", *scope)
     arrears_by_tenancy = {t: sum(a.buckets.values(), ZERO) for t, (_, a) in aged.items()}
     prop_of = dict(db.execute(select(Tenancy.id, Unit.property_id)
                               .join(Unit, Unit.id == Tenancy.unit_id)
@@ -551,7 +572,8 @@ def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int) ->
     } for p in occ]
     units = sum(p["total_units"] for p in occ)
     occupied = sum(p["occupied"] for p in occ)
-    billed_now, collected_now = _sum_month(billed, this_month), _sum_month(collected, this_month)
+    billed_now = _sum_month(billed, this_month, property_id)
+    collected_now = _sum_month(collected, this_month, property_id)
     return {
         "as_at": today,
         "portfolio": {
@@ -562,11 +584,13 @@ def executive(db: Session, *, open_maintenance: int, urgent_maintenance: int) ->
             "collection_rate": percent(collected_now, billed_now),
             "arrears_total": sum(arrears_by_tenancy.values(), ZERO),
             "arrears_90_plus": sum((a.buckets["days_90_plus"] for _, a in aged.values()), ZERO),
-            "deposits_held": sum((d["deposit_held"] for d in deposits(db)), ZERO),
+            "deposits_held": sum((d["deposit_held"] for d in deposits(db)
+                                  if property_id in (None, d["property_id"])), ZERO),
             "open_maintenance": open_maintenance, "urgent_maintenance": urgent_maintenance,
         },
         "properties": properties,
         "collections_by_month": [
-            {"month": m, "billed": _sum_month(billed, m), "collected": _sum_month(collected, m)}
+            {"month": m, "billed": _sum_month(billed, m, property_id),
+             "collected": _sum_month(collected, m, property_id)}
             for m in months(first, this_month)],
     }

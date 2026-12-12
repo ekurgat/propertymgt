@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Button, Tabs } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
@@ -39,7 +40,7 @@ export function CompaniesPage() {
       label: 'Actions',
       hideLabel: true,
       render: (c) => (
-        <Button size="xs" variant="default" loading={act.isPending && act.variables === c.id} onClick={() => act.mutate(c.id)}>
+        <Button size="xs" variant="default" loading={act.isPending && act.variables === c.id} onClick={() => confirmAction({ title: `${current.actionLabel} ${c.name}?`, confirm: current.actionLabel, onConfirm: () => act.mutate(c.id) })}>
           {current.actionLabel}
         </Button>
       ),
@@ -48,7 +49,7 @@ export function CompaniesPage() {
 
   return (
     <>
-      <PageHeader title="Companies" description="Approve new sign-ups, and suspend or reactivate company access." />
+      <PageHeader title="Companies" />
       <Tabs value={tab} onChange={(v) => v && setTab(v)} mb="md">
         <Tabs.List>
           {TABS.map((t) => (

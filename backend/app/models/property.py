@@ -21,6 +21,13 @@ class Property(IdMixin, CreatedMixin, Base):
     company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
     name: Mapped[str] = mapped_column(Text)
     location: Mapped[str | None] = mapped_column(Text)
+    # Place details (0021): all optional; latitude/longitude are the pin picked on the map.
+    county: Mapped[str | None] = mapped_column(Text)
+    sub_county: Mapped[str | None] = mapped_column(Text)
+    estate: Mapped[str | None] = mapped_column(Text)
+    notes: Mapped[str | None] = mapped_column(Text)
+    latitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
+    longitude: Mapped[Decimal | None] = mapped_column(Numeric(9, 6))
     water_rate_override: Mapped[Decimal | None] = mapped_column(Numeric(12, 2))
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
 

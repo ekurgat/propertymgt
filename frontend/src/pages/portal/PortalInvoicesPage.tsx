@@ -39,16 +39,10 @@ const lineColumns: DataColumn<Line>[] = [
   {
     key: 'line',
     label: 'Charge',
-    render: (l) => (
-      <Stack gap={0}>
-        <span>{l.description}</span>
-        <Text size="xs" c="dimmed">
-          {lineCategoryLabel(l.category)}
-          {l.quantity && l.rate ? ` · ${l.quantity}${l.category === 'water' ? ' m³' : ''} × ${formatKsh(l.rate)}` : ''}
-        </Text>
-      </Stack>
-    ),
+    render: (l) => l.description,
   },
+  { key: 'category', label: 'Category', render: (l) => lineCategoryLabel(l.category) },
+  { key: 'detail', label: 'Quantity', render: (l) => (l.quantity && l.rate ? `${l.quantity}${l.category === 'water' ? ' m³' : ''} × ${formatKsh(l.rate)}` : <Dash />) },
   { key: 'amount', label: 'Amount', numeric: true, render: (l) => <Money value={l.amount} /> },
 ]
 
@@ -154,7 +148,7 @@ export function PortalInvoicesPage() {
 
   return (
     <>
-      <PageHeader title="Invoices" description="Every invoice issued to you, newest first. Open one to see its charges and download the PDF." />
+      <PageHeader title="Invoices" />
       <Stack gap="lg">
         {isError && (
           <Alert color="red" variant="light">

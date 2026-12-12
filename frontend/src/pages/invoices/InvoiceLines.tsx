@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { ActionIcon, Box, Button, Group, Modal, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { modals } from '@mantine/modals'
@@ -9,6 +10,7 @@ import type { InvoiceLine, LineCategory } from '../../api/types'
 import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, Money, StatusBadge, type DataColumn } from '../../ui'
 import { effectiveAmount, emptyLine, LINE_CATEGORIES, lineCategoryLabel, lineCreateBody, lineErrors, linePatchBody, lineToDraft, type LineDraft } from './lines'
+import { usePermissions } from '../../auth/permissions'
 
 const KSH = (
   <Text size="xs" c="dimmed">
@@ -52,7 +54,7 @@ function LineModal({ invoiceId, editing, onClose }: { invoiceId: number; editing
   })
   const computed = !form.values.amount.trim() ? effectiveAmount(form.values) : null
   return (
-    <form onSubmit={form.onSubmit((v) => save.mutate(v))} noValidate>
+    <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save this invoice line?', confirm: 'Save line', onConfirm: () => save.mutate(v) }))} noValidate>
       <Stack gap="md">
         <Select
           label="Category"
@@ -98,6 +100,7 @@ function LineModal({ invoiceId, editing, onClose }: { invoiceId: number; editing
 
 /** An invoice's lines. Draft invoices (`editable`) get add, edit and delete. */
 export function InvoiceLines({ invoiceId, lines, editable, caption = 'Invoice lines' }: { invoiceId: number; lines: InvoiceLine[]; editable: boolean; caption?: string }) {
+  const { can } = usePermissions()
   const [editing, setEditing] = useState<Editing>(null)
   const invalidate = useInvalidateInvoice(invoiceId)
   const remove = useMutation({
@@ -125,25 +128,26 @@ export function InvoiceLines({ invoiceId, lines, editable, caption = 'Invoice li
     {
       key: 'description',
       label: 'Line',
+      render: (l) => l.description,
+    },
+    {
+      key: 'category',
+      label: 'Category',
       render: (l) => (
-        <Stack gap={2}>
-          <span>{l.description}</span>
-          <Group gap={6}>
-            <Text size="xs" c="dimmed">
-              {lineCategoryLabel(l.category)}
-            </Text>
-            {l.flags.map((f) => (
-              <StatusBadge key={f} status={f} />
-            ))}
-          </Group>
-        </Stack>
+        <Group gap={6} wrap="nowrap">
+          <span>{lineCategoryLabel(l.category)}</span>
+          {l.flags.map((f) => (
+            <StatusBadge key={f} status={f} />
+          ))}
+        </Group>
       ),
     },
     { key: 'quantity', label: 'Qty', numeric: true, hideOnMobile: true, render: (l) => l.quantity ?? <Dash /> },
     { key: 'rate', label: 'Rate', numeric: true, hideOnMobile: true, render: (l) => (l.rate ? <Money value={l.rate} /> : <Dash />) },
     { key: 'amount', label: 'Amount', numeric: true, render: (l) => <Money value={l.amount} /> },
   ]
-  if (editable)
+  const canEdit = editable && can('invoices.edit')
+  if (canEdit)
     columns.push({
       key: 'actions',
       label: 'Actions',
@@ -170,7 +174,7 @@ export function InvoiceLines({ invoiceId, lines, editable, caption = 'Invoice li
           No lines on this invoice.
         </Text>
       )}
-      {editable && (
+      {canEdit && (
         <Box px="md" py="sm">
           <Button variant="default" size="xs" leftSection={<IconPlus size={14} stroke={2} />} onClick={() => setEditing({ mode: 'add' })}>
             Add line

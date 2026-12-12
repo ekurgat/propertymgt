@@ -38,7 +38,6 @@ export function PlatformDashboardPage() {
     <>
       <PageHeader
         title="Platform overview"
-        description={data ? `Every company on TenMS, as at ${formatDate(data.as_at)}.` : 'Every company on TenMS.'}
         actions={
           <Button component={Link} to="/platform/companies" variant="default">
             Manage companies
@@ -91,11 +90,11 @@ export function PlatformDashboardPage() {
                   data={data.signups_by_month.map((m) => ({ month: formatMonth(m.month).slice(0, 3), signups: m.signups }))}
                   dataKey="month"
                   series={[{ name: 'signups', label: 'Sign-ups', color: 'var(--tenms-chart-collected)' }]}
-                  barProps={{ radius: [3, 3, 0, 0], maxBarSize: 28 }}
+                  barProps={{ radius: [5, 5, 0, 0], maxBarSize: 28 }}
                   barChartProps={{ accessibilityLayer: false }}
                   yAxisProps={{ allowDecimals: false, width: 28 }}
-                  gridAxis="y"
-                  strokeDasharray="0"
+                  gridAxis="x"
+                  strokeDasharray="3 4"
                   tickLine="none"
                 />
               </div>

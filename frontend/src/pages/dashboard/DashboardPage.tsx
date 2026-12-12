@@ -7,19 +7,19 @@ import {
   Button,
   Group,
   SegmentedControl,
+  Select,
   SimpleGrid,
   Skeleton,
   Stack,
-  Table,
   Text,
   TextInput,
   Tooltip,
   VisuallyHidden,
 } from '@mantine/core'
-import { BarChart } from '@mantine/charts'
 import {
   IconAlertCircle,
   IconArrowRight,
+  IconBuilding,
   IconCalendar,
   IconCash,
   IconChartBar,
@@ -35,14 +35,15 @@ import {
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { useState, type ReactNode } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
-import type { BillingRunSummary, CollectedTrend, Dashboard, PaymentRow } from '../../api/types'
+import type { BillingRunSummary, CollectedTrend, Dashboard, PaymentRow, Property } from '../../api/types'
 import { formatDate, formatMonth, todayISO } from '../../dates'
-import { formatKsh, fromCents, toCents } from '../../format'
+import { fromCents, toCents } from '../../format'
 import { CardLink, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, SuggestedMatch, type DataColumn } from '../../ui'
 import { InvoiceLink } from '../payments/PaymentsPage'
 import { methodLabel, plural } from '../payments/payments'
+import { CollectionsChart, shortMonth } from './CollectionsChart'
 import { DASHBOARD_MONTHS, dashboardQuery, type DashboardMonths } from './dashboard'
 
 const METHODOLOGY = 'Collected counts every payment received in the month, including deposits and arrears; billed counts new charges.'
@@ -98,18 +99,7 @@ function percent(part: number, whole: number): number | null {
   return whole > 0 ? Math.round((part * 100) / whole) : null
 }
 
-/** Compact axis tick from cents: "KSh 120k", "KSh 1.2M". Display only. */
-function tick(cents: number): string {
-  const ksh = Math.round(cents / 100)
-  if (ksh >= 1_000_000) {
-    const tenths = Math.round(ksh / 100_000)
-    return `${Math.floor(tenths / 10)}${tenths % 10 ? `.${tenths % 10}` : ''}M`
-  }
-  if (ksh >= 1_000) return `${Math.round(ksh / 1_000)}k`
-  return String(ksh)
-}
 
-const shortMonth = (iso: string) => formatMonth(iso).replace(/^(\w{3})\w*/, '$1')
 
 /** "+12% vs last month" in teal, a fall in amber; nothing when there is no comparison. */
 function TrendChip({ trend }: { trend: CollectedTrend | undefined }) {
@@ -125,115 +115,6 @@ function TrendChip({ trend }: { trend: CollectedTrend | undefined }) {
   )
 }
 
-interface ChartRow {
-  month: string
-  label: string
-  billed: number
-  collected: number
-}
-
-interface TooltipEntry {
-  payload?: ChartRow
-}
-
-function ChartTooltip({ active, payload }: { active?: boolean; payload?: readonly TooltipEntry[] }) {
-  const row = payload?.[0]?.payload
-  if (!active || !row) return null
-  const net = row.collected - row.billed
-  return (
-    <div className="tenms-chart-tip">
-      <Group className="tenms-chart-tip-head" justify="space-between" gap="sm" wrap="nowrap">
-        <Text size="xs" fw={700}>
-          {row.label}
-        </Text>
-        <Badge size="sm" color={net >= 0 ? 'teal' : 'amber'}>
-          {net >= 0 ? '+' : ''}
-          {formatKsh(fromCents(net))} net
-        </Badge>
-      </Group>
-      <Group justify="space-between" gap="md" wrap="nowrap">
-        <Text size="xs" c="dimmed">
-          Billed
-        </Text>
-        <Text size="xs" fw={600}>
-          {formatKsh(fromCents(row.billed))}
-        </Text>
-      </Group>
-      <Group justify="space-between" gap="md" wrap="nowrap" mt={2}>
-        <Text size="xs" c="dimmed">
-          Collected
-        </Text>
-        <Text size="xs" fw={600} c="var(--tenms-collected)">
-          {formatKsh(fromCents(row.collected))}
-        </Text>
-      </Group>
-    </div>
-  )
-}
-
-function CollectionsChart({ months }: { months: Dashboard['collections_by_month'] }) {
-  // Bars are plotted in cents (integers); labels are formatted from cents, never from floats.
-  const data: ChartRow[] = months.map((m) => ({ month: shortMonth(m.month), label: formatMonth(m.month), billed: toCents(m.billed), collected: toCents(m.collected) }))
-  return (
-    <>
-      <Group justify="flex-end" gap="lg" mb="xs" aria-hidden>
-        <Group gap={8}>
-          <span className="tenms-swatch" style={{ background: 'var(--tenms-chart-billed)' }} />
-          <Text size="xs" fw={550}>
-            Billed
-          </Text>
-        </Group>
-        <Group gap={8}>
-          <span className="tenms-swatch" style={{ background: 'var(--tenms-chart-collected)' }} />
-          <Text size="xs" fw={550}>
-            Collected
-          </Text>
-        </Group>
-      </Group>
-      <Box aria-hidden data-testid="collections-chart">
-        <BarChart
-          h={220}
-          data={data}
-          dataKey="month"
-          series={[
-            { name: 'billed', label: 'Billed', color: 'var(--tenms-chart-billed)' },
-            { name: 'collected', label: 'Collected', color: 'var(--tenms-chart-collected)' },
-          ]}
-          barProps={{ radius: [3, 3, 0, 0], maxBarSize: 36 }}
-          // No keyboard layer: the chart is aria-hidden; the hidden table carries the figures.
-          barChartProps={{ barGap: 4, accessibilityLayer: false }}
-          tooltipProps={{ content: (props) => <ChartTooltip active={props.active} payload={props.payload as readonly TooltipEntry[] | undefined} />, cursor: { fill: 'var(--tenms-subtle)' } }}
-          valueFormatter={(v) => formatKsh(fromCents(v))}
-          yAxisProps={{ tickFormatter: tick, width: 48 }}
-          gridAxis="y"
-          strokeDasharray="0"
-          tickLine="none"
-        />
-      </Box>
-      <VisuallyHidden>
-        <Table>
-          <caption>Billed and collected by month</caption>
-          <Table.Thead>
-            <Table.Tr>
-              <Table.Th>Month</Table.Th>
-              <Table.Th>Billed</Table.Th>
-              <Table.Th>Collected</Table.Th>
-            </Table.Tr>
-          </Table.Thead>
-          <Table.Tbody>
-            {months.map((m) => (
-              <Table.Tr key={m.month}>
-                <Table.Td>{formatMonth(m.month)}</Table.Td>
-                <Table.Td>{formatKsh(m.billed)}</Table.Td>
-                <Table.Td>{formatKsh(m.collected)}</Table.Td>
-              </Table.Tr>
-            ))}
-          </Table.Tbody>
-        </Table>
-      </VisuallyHidden>
-    </>
-  )
-}
 
 function Summary({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -299,7 +180,7 @@ function CollectionsCard({ d, months, setMonths, fetching }: { d: Dashboard; mon
 
 type PaymentFilter = 'all' | 'unmatched' | 'matched'
 
-function RecentPayments({ payments }: { payments: PaymentRow[] }) {
+function RecentPayments({ payments, propertyName }: { payments: PaymentRow[]; propertyName?: string }) {
   const [filter, setFilter] = useState<PaymentFilter>('all')
   const [q, setQ] = useState('')
   const counts = {
@@ -328,6 +209,7 @@ function RecentPayments({ payments }: { payments: PaymentRow[] }) {
     <SectionCard
       flush
       title="Recent payments"
+      description={propertyName ? `Payments from tenants of ${propertyName}.` : undefined}
       actions={
         <Group gap="sm" wrap="wrap">
           <SegmentedControl
@@ -393,16 +275,42 @@ function inDays(n: number): string {
 
 export function DashboardPage() {
   const [months, setMonths] = useState<DashboardMonths>(DASHBOARD_MONTHS)
-  const { data: d, isLoading, isError, isPlaceholderData } = useQuery({ ...dashboardQuery(months), placeholderData: keepPreviousData })
+  // The view: the whole company, or one property (?property=<id>, so the view can be linked and survives a reload).
+  const [params, setParams] = useSearchParams()
+  const { data: properties } = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties') })
+  const property = properties?.find((p) => String(p.id) === params.get('property'))
+  const propertyId = property?.id ?? null
+  const { data: d, isLoading, isError, isPlaceholderData } = useQuery({ ...dashboardQuery(months, propertyId), placeholderData: keepPreviousData })
+  const choose = (value: string | null) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (value && value !== 'all') next.set('property', value)
+        else next.delete('property')
+        return next
+      },
+      { replace: true },
+    )
   // The draft run waiting to be issued, if any: the dashboard points at the next step of the cycle.
   const { data: runs } = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs') })
   const draftRun = runs?.find((r) => r.status === 'draft')
   const header = (
     <PageHeader
       title="Dashboard"
-      description="This month's collections, what is owed and what needs attention, in Nairobi dates."
       actions={
         <>
+          {properties && properties.length > 1 && (
+            <Select
+              aria-label="Dashboard view"
+              data={[{ value: 'all', label: 'All properties' }, ...properties.map((p) => ({ value: String(p.id), label: p.name }))]}
+              value={property ? String(property.id) : 'all'}
+              onChange={choose}
+              allowDeselect={false}
+              leftSection={<IconBuilding size={16} stroke={1.75} aria-hidden />}
+              w={{ base: '100%', xs: 220 }}
+              comboboxProps={{ withinPortal: true }}
+            />
+          )}
           <Button component={Link} to="/reports?tab=executive" variant="default" leftSection={<IconChartBar size={16} stroke={1.75} aria-hidden />}>
             Executive report
           </Button>
@@ -475,7 +383,7 @@ export function DashboardPage() {
             value={<Money value={d.arrears_total} />}
             tone={arrears > 0 ? 'debit' : 'default'}
             badge={<Badge color="red">Active tenants</Badge>}
-            hint="Owed by active tenants, by age"
+            hint={property ? `Owed by active tenants of ${property.name}` : 'Owed by active tenants, by age'}
             action={
               <CardLink to="/reports?tab=arrears" tone="debit">
                 View aging breakdown
@@ -488,10 +396,11 @@ export function DashboardPage() {
             badge={occupancyPct === null ? null : <Badge color="blue">{occupancyPct}% let</Badge>}
             progress={occupancyPct === null ? undefined : { value: occupancyPct, color: 'blue', label: `${occupancyPct}% of units let` }}
             hint={occupancyPct === null ? 'No active units yet' : `${plural(vacant, 'unit')} vacant`}
-            action={<CardLink to="/properties">Manage units</CardLink>}
+            action={<CardLink to={property ? `/properties/${property.id}` : '/properties'}>Manage units</CardLink>}
           />
           <StatCard
-            label="Unmatched payments"
+            // Suspense payments matched no account, so they belong to no property.
+            label={property ? 'Unmatched payments, all properties' : 'Unmatched payments'}
             value={unmatched}
             accent={unmatched > 0 ? 'orange' : undefined}
             badge={
@@ -530,12 +439,12 @@ export function DashboardPage() {
                 {inDays(days)}
               </Badge>
             }
-            hint="Generate the run from Billing"
+            hint={property ? 'One run bills every property: generate it from Billing' : 'Generate the run from Billing'}
             action={<CardLink to="/billing">Open Billing</CardLink>}
           />
         </SimpleGrid>
         <CollectionsCard d={d} months={months} setMonths={setMonths} fetching={isPlaceholderData} />
-        <RecentPayments payments={d.recent_payments} />
+        <RecentPayments payments={d.recent_payments} propertyName={property?.name} />
       </Stack>
     </>
   )

@@ -13,3 +13,12 @@ export function reportPath(base: string, params: Record<string, string | null | 
   const s = q.toString()
   return s ? `${base}?${s}` : base
 }
+
+/** Whether any of `values` contains the search text (case ignored; empty text matches everything). */
+export const matches = (text: string, ...values: (string | null | undefined)[]) => {
+  const needle = text.trim().toLowerCase()
+  return !needle || values.some((v) => v?.toLowerCase().includes(needle))
+}
+
+/** Whole percent of part / whole with integers; null when the whole is zero. */
+export const pct = (part: number, whole: number) => (whole > 0 ? Math.round((part * 100) / whole) : null)

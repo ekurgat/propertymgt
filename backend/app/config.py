@@ -32,8 +32,27 @@ class Settings(BaseSettings):
     # Public https base URL Safaricom calls back (M-Pesa confirmation/validation URLs).
     public_base_url: str = "http://localhost:8000"
 
+    # The platform owner: the issuer on the invoices TenMS sends to companies
+    # (app/platform/invoice_pdf.py). Details = optional lines under the name (address,
+    # phone, email, PIN); payment instructions = optional lines under the payment terms.
+    platform_owner_name: str = "Double KG Technologies LTD"
+    platform_owner_details: str | None = None
+    platform_payment_instructions: str | None = None
+
     # Hourly background jobs (late rent penalties); never started when ENV=test.
     jobs_enabled: bool = True
+
+    # Seeded demo accounts offered on the login page (a modal that fills the sign-in form).
+    # Served to the browser, passwords included, only when ENV=dev (app.auth.demo); ignored
+    # everywhere else. Never point these at real accounts.
+    demo_platform_admin_email: str | None = None
+    demo_platform_admin_password: str | None = None
+    demo_admin_email: str | None = None
+    demo_admin_password: str | None = None
+    demo_staff_email: str | None = None
+    demo_staff_password: str | None = None
+    demo_tenant_email: str | None = None
+    demo_tenant_password: str | None = None
 
     # Test database URLs (used by tests/conftest.py only)
     test_database_url: str | None = None

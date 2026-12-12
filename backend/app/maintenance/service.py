@@ -65,13 +65,14 @@ def created_between(first: date, last: date):
             < datetime.combine(last + timedelta(days=1), time.min, tzinfo=clock.TZ))
 
 
-def open_counts(db: Session) -> tuple[int, int]:
-    """(open + in_progress, of which urgent)."""
-    total, urgent = db.execute(
-        select(func.count(),
-               func.count().filter(MaintenanceRequest.priority == "urgent"))
-        .where(MaintenanceRequest.status.in_(OPEN_STATUSES))
-    ).one()
+def open_counts(db: Session, property_id: int | None = None) -> tuple[int, int]:
+    """(open + in_progress, of which urgent), company-wide or for one property."""
+    stmt = (select(func.count(),
+                   func.count().filter(MaintenanceRequest.priority == "urgent"))
+            .where(MaintenanceRequest.status.in_(OPEN_STATUSES)))
+    if property_id is not None:
+        stmt = stmt.where(MaintenanceRequest.property_id == property_id)
+    total, urgent = db.execute(stmt).one()
     return total, urgent
 
 

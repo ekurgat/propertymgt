@@ -10,7 +10,7 @@ from pydantic import BaseModel, Field, field_serializer, field_validator
 
 from app import clock
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.config import get_settings
 from app.errors import DomainError
 from app.models import Company
@@ -19,6 +19,7 @@ router = APIRouter(prefix="/api/company", tags=["company"])
 
 AnyStaff = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
 AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
+CanSettingsCompany = Annotated[CompanyContext, Depends(require_perm("settings.company"))]
 
 MAX_LOGO_BYTES = 1024 * 1024
 # `{n}` exactly once, surrounded only by printable, CSV/PDF-safe characters.
@@ -107,7 +108,7 @@ def get_company(ctx: AnyStaff) -> CompanyOut:
 
 
 @router.put("", response_model=CompanyOut)
-def update_company(body: CompanySettingsIn, ctx: AdminOnly) -> CompanyOut:
+def update_company(body: CompanySettingsIn, ctx: CanSettingsCompany) -> CompanyOut:
     c = ctx.db.get(Company, ctx.company_id)
     changed: dict[str, dict] = {}
     for field, new in body.model_dump().items():
@@ -156,7 +157,7 @@ def _sniff(data: bytes) -> str | None:
 
 
 @router.post("/logo")
-async def upload_logo(file: UploadFile, ctx: AdminOnly) -> dict[str, str]:
+async def upload_logo(file: UploadFile, ctx: CanSettingsCompany) -> dict[str, str]:
     data = await file.read(MAX_LOGO_BYTES + 1)
     if len(data) > MAX_LOGO_BYTES:
         raise DomainError(422, "invalid_logo")

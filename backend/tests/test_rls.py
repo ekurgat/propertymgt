@@ -245,7 +245,9 @@ def test_every_company_scoped_table_has_rls(owner_engine):
         # ...and every company-scoped table is covered by the per-table isolation test
         # (companies and properties have their own tests above; the insert-only email_outbox
         # by test_email_outbox_is_insert_only_for_own_company_or_none).
-        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | {"email_outbox"}
+        # platform_plans / platform_invoices: tests/test_platform_billing.py
+        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | {
+            "email_outbox", "platform_plans", "platform_invoices"}
         for t in sorted(tables):
             rls = c.execute(
                 text("select relrowsecurity from pg_class where oid = to_regclass(:t)"),
@@ -284,6 +286,10 @@ def two_tenants(owner_engine):
             )
             c.execute(
                 text("insert into audit_log (company_id, action) values (:c, 'test')"), {"c": cid}
+            )
+            c.execute(
+                text("insert into company_roles (company_id, name) values (:c, 'Clerk')"),
+                {"c": cid},
             )
             pid = c.execute(
                 text("insert into properties (company_id, name) values (:c, :n) returning id"),
@@ -326,7 +332,8 @@ OPERATIONS_TABLES = [
     "daraja_callbacks",
 ]  # fmt: skip
 SCOPED_TABLES = ["memberships", "invitations", "audit_log", "units", *OPERATIONS_TABLES,
-                 "imports", "maintenance_requests", "late_penalties", "move_out_charges", "tenancy_documents"]
+                 "imports", "maintenance_requests", "late_penalties", "move_out_charges", "tenancy_documents",
+                 "company_roles"]
 
 
 @pytest.mark.parametrize("table", SCOPED_TABLES)
@@ -348,6 +355,7 @@ def test_app_role_isolation_per_table(app_engine_t, two_tenants, table):
             {},
         ),
         "audit_log": ("insert into audit_log (company_id, action) values (:b, 'evil')", {}),
+        "company_roles": ("insert into company_roles (company_id, name) values (:b, 'Evil')", {}),
         "units": (
             ("insert into units (company_id, property_id, label, unit_type, default_rent) "
              "values (:b, :p, 'X', 'shop', 1)"),
@@ -503,6 +511,7 @@ def two_tenants_one_company(owner_engine):
         _ins(c, "insert into statement_imports (company_id, filename) values (:c, 's')", c=cid)
         _ins(c, "insert into imports (company_id, filename) values (:c, 'p')", c=cid)
         _ins(c, "insert into audit_log (company_id, action) values (:c, 'x')", c=cid)
+        _ins(c, "insert into company_roles (company_id, name) values (:c, 'Clerk')", c=cid)
         _ins(c, "insert into invitations (company_id, email, full_name, role, token_hash, "
                 "expires_at) values (:c, 'i@x.com', 'I', 'tenant', 'h-a', now())", c=cid)
     return {"company": cid, "a1": a1, "a2": a2}
@@ -539,13 +548,13 @@ def test_staff_context_sees_all_tenants(app_engine_t, two_tenants_one_company, t
 
 STAFF_ONLY_TABLES = ["billing_runs", "statement_imports", "daraja_configs", "daraja_callbacks",
                      "imports", "audit_log", "invitations", "move_out_charges",
-                     "tenancy_documents"]
+                     "tenancy_documents", "company_roles"]
 
 
 @pytest.mark.parametrize("table", STAFF_ONLY_TABLES)
 def test_tenant_context_sees_no_staff_only_rows(app_engine_t, two_tenants_one_company, table):
     w = two_tenants_one_company
-    if table in ("audit_log", "invitations"):  # rows exist: staff see them
+    if table in ("audit_log", "invitations", "company_roles"):  # rows exist: staff see them
         with _db(app_engine_t, company_id=w["company"], user_id=None) as db:
             assert db.execute(text(f"select count(*) from {table}")).scalar() >= 1
     with _db(app_engine_t, company_id=w["company"], user_id=None, tenant_id=w["a1"]["tenant"]) as db:

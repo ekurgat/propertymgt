@@ -1,4 +1,5 @@
-import { Alert, Badge, Button, Group, Select, Stack, Text, TextInput, VisuallyHidden } from '@mantine/core'
+import { confirmAction } from '../../ui/confirm'
+import { Alert, Badge, Button, Group, Select, Text, TextInput, VisuallyHidden } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { modals } from '@mantine/modals'
 import { IconBuildingCommunity, IconGauge } from '@tabler/icons-react'
@@ -12,6 +13,7 @@ import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { friendlyError } from '../auth/errors'
 import { changedReadings, liveRow } from './readings'
+import { usePermissions } from '../../auth/permissions'
 
 const FORM_ID = 'readings-form'
 
@@ -29,6 +31,7 @@ interface GridState {
 const initialValues = (rows: ReadingsGridRow[]) => Object.fromEntries(rows.map((r) => [r.unit_id, r.current?.value ?? '']))
 
 export function ReadingsPage() {
+  const { can } = usePermissions()
   const qc = useQueryClient()
   const properties = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties') })
   const [picked, setPicked] = useState<string | null>(null)
@@ -118,7 +121,7 @@ export function ReadingsPage() {
     if (!rows || changed.length === 0 || invalid) return
     const lower = rows.filter((r) => changed.some((c) => c.unit_id === r.unit_id) && liveRow(r, values[r.unit_id]).flags.includes('lower_than_previous'))
     const body: BulkReadingsIn = { reading_date: date, readings: changed }
-    if (lower.length === 0) return save.mutate(body)
+    if (lower.length === 0) return confirmAction({ title: `Save ${changed.length} reading${changed.length === 1 ? '' : 's'}?`, confirm: 'Save readings', onConfirm: () => save.mutate(body) })
     modals.openConfirmModal({
       title: 'Save readings lower than before?',
       children: (
@@ -136,32 +139,26 @@ export function ReadingsPage() {
     {
       key: 'unit',
       label: 'Unit',
-      render: (r) => (
-        <Stack gap={0}>
-          <RowKey>{r.unit_label}</RowKey>
-          <Text size="xs" c="dimmed">
-            {r.tenant_name ?? 'Vacant'}
-            {r.meter_number ? ` · Meter ${r.meter_number}` : ''}
-          </Text>
-        </Stack>
-      ),
+      render: (r) => <RowKey>{r.unit_label}</RowKey>,
     },
+    {
+      key: 'tenant',
+      label: 'Tenant',
+      render: (r) =>
+        r.tenant_name ?? (
+          <Text span c="dimmed" inherit>
+            Vacant
+          </Text>
+        ),
+    },
+    { key: 'meter', label: 'Meter', hideOnMobile: true, render: (r) => r.meter_number ?? <Dash /> },
     {
       key: 'previous',
       label: 'Previous',
       numeric: true,
-      render: (r) =>
-        r.previous ? (
-          <Stack gap={0} align="flex-end">
-            <span>{r.previous.value} m³</span>
-            <Text size="xs" c="dimmed">
-              {formatDate(r.previous.reading_date)}
-            </Text>
-          </Stack>
-        ) : (
-          <Dash />
-        ),
+      render: (r) => (r.previous ? `${r.previous.value} m³` : <Dash />),
     },
+    { key: 'previous_date', label: 'Read on', hideOnMobile: true, render: (r) => (r.previous ? formatDate(r.previous.reading_date) : <Dash />) },
     {
       key: 'reading',
       label: 'Reading',
@@ -221,7 +218,6 @@ export function ReadingsPage() {
     <>
       <PageHeader
         title="Meter readings"
-        description="Enter this month's water meter readings for a property. Consumption is worked out as you type; saving updates any draft invoices."
         actions={
           <>
             {dirty && (
@@ -229,9 +225,11 @@ export function ReadingsPage() {
                 Unsaved readings
               </Badge>
             )}
-            <Button type="submit" form={FORM_ID} loading={save.isPending} disabled={changed.length === 0 || invalid}>
-              {changed.length > 1 ? `Save ${changed.length} readings` : 'Save readings'}
-            </Button>
+            {can('readings.manage') && (
+              <Button type="submit" form={FORM_ID} loading={save.isPending} disabled={changed.length === 0 || invalid}>
+                {changed.length > 1 ? `Save ${changed.length} readings` : 'Save readings'}
+              </Button>
+            )}
           </>
         }
       />

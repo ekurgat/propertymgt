@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.errors import DomainError
 from app.maintenance import service
 from app.maintenance.schemas import (
@@ -21,10 +21,12 @@ from app.models import MaintenanceRequest, Property, Tenancy, Unit
 router = APIRouter(prefix="/api", tags=["maintenance"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanMaintenanceView = Annotated[CompanyContext, Depends(require_perm("maintenance.view"))]
+CanMaintenanceManage = Annotated[CompanyContext, Depends(require_perm("maintenance.manage"))]
 
 
 @router.get("/maintenance", response_model=list[MaintenanceOut])
-def list_requests(ctx: Ctx, status: Status | None = None, property_id: int | None = None,
+def list_requests(ctx: CanMaintenanceView, status: Status | None = None, property_id: int | None = None,
                   kind: Kind | None = None) -> list[dict]:
     conds = []
     if status is not None:
@@ -37,7 +39,7 @@ def list_requests(ctx: Ctx, status: Status | None = None, property_id: int | Non
 
 
 @router.post("/maintenance", response_model=MaintenanceOut, status_code=201)
-def create_request(body: MaintenanceIn, ctx: Ctx) -> dict:
+def create_request(body: MaintenanceIn, ctx: CanMaintenanceManage) -> dict:
     """404 property_not_found / unit_not_found; 422 unit_not_in_property. tenancy_id is the
     unit's active tenancy (none for a vacant unit or a common area)."""
     db = ctx.db
@@ -66,7 +68,7 @@ def create_request(body: MaintenanceIn, ctx: Ctx) -> dict:
 
 
 @router.patch("/maintenance/{request_id}", response_model=MaintenanceOut)
-def update_request(request_id: int, body: MaintenancePatch, ctx: Ctx) -> dict:
+def update_request(request_id: int, body: MaintenancePatch, ctx: CanMaintenanceManage) -> dict:
     db = ctx.db
     m = db.get(MaintenanceRequest, request_id, with_for_update=True)  # RLS: own company
     if m is None:

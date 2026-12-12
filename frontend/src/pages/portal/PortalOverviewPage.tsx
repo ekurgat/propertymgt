@@ -97,7 +97,6 @@ export function PortalOverviewPage() {
     <>
       <PageHeader
         title={`Welcome, ${firstName}`}
-        description={`Your tenancy with ${company.name}: what you owe, your invoices and the payments that reached your account.`}
         actions={active.length > 0 ? <PdfPreviewButton path="/portal/statement" title="Statement of account" label="Statement (PDF)" size="sm" /> : undefined}
       />
       <Stack gap="lg">

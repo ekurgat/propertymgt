@@ -60,18 +60,19 @@ def or_ilike(pat: str, *cols):
 
 @router.get("/search", response_model=SearchOut)
 def search(ctx: Ctx, q: str = "") -> SearchOut:
-    """Global search over tenants, invoices, payments and properties (≤ 5 each)."""
+    """Global search over tenants, invoices, payments and properties (≤ 5 each). Tenants,
+    invoices and payments are searched only when the user may view them."""
     q = q.strip()
     if len(q) < MIN_CHARS:
         return SearchOut(results=[])
     db, pat = ctx.db, like(q)
-    out = _tenants(db, pat)
+    out = _tenants(db, pat) if ctx.can("tenants.view") else []
     for inv, tenant in db.execute(
         select(Invoice, Tenant).join(Tenancy, Tenancy.id == Invoice.tenancy_id)
         .join(Tenant, Tenant.id == Tenancy.tenant_id)
         .where(or_ilike(pat, Invoice.number)).order_by(Invoice.period.desc(), Invoice.id.desc())
         .limit(PER_KIND)
-    ):
+    ) if ctx.can("billing.view") else ():
         out.append(SearchResult(kind="invoice", id=inv.id, title=inv.number or "",
                                 subtitle=_join(tenant.full_name, f"{inv.period:%b %Y}"),
                                 url=f"/invoices/{inv.id}"))
@@ -80,7 +81,7 @@ def search(ctx: Ctx, q: str = "") -> SearchOut:
         .outerjoin(Tenant, Tenant.id == Tenancy.tenant_id)
         .where(or_ilike(pat, Payment.reference))
         .order_by(Payment.paid_at.desc(), Payment.id.desc()).limit(PER_KIND)
-    ):
+    ) if ctx.can("payments.view") else ():
         out.append(SearchResult(
             kind="payment", id=pay.id, title=pay.reference or "",
             subtitle=f"{tenant.full_name if tenant else 'Suspense'} · KSh {pay.amount:,.2f}",

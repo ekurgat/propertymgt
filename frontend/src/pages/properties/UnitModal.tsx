@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Button, Group, Modal, NumberInput, SegmentedControl, Select, SimpleGrid, Stack, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
@@ -82,7 +83,7 @@ export function UnitModal({ propertyId, unit, opened, onClose }: Props) {
 
   return (
     <Modal opened={opened} onClose={onClose} title={unit ? 'Edit unit' : 'Add unit'}>
-      <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: unit ? 'Save changes to this unit?' : 'Add this unit?', confirm: unit ? 'Save changes' : 'Add unit', onConfirm: () => save.mutate(v) }))}>
         <Stack gap="md">
           {unit ? (
             <Group grow align="flex-start">

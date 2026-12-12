@@ -29,10 +29,10 @@ describe('TenantsPage', () => {
     const steve = link.closest('tr')!
     expect(within(steve).getByText('A1001')).toBeInTheDocument()
     expect(within(steve).getByText('Active')).toBeInTheDocument()
-    expect(within(steve).getByText('KSh 10,300.00')).toHaveAttribute('data-tone', 'debit')
+    expect(within(steve).getByText('10,300.00')).toHaveAttribute('data-tone', 'debit')
     const mary = screen.getByRole('link', { name: 'Mary Wanjiru' }).closest('tr')!
     expect(within(mary).getByText('Ended')).toBeInTheDocument()
-    expect(within(mary).getByText('KSh 500.00 CR')).toHaveAttribute('data-tone', 'credit')
+    expect(within(mary).getByText('500.00 CR')).toHaveAttribute('data-tone', 'credit')
     expect(mocked).toHaveBeenCalledWith('/tenants?status=active')
   })
 

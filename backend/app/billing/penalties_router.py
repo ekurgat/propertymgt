@@ -6,7 +6,7 @@ from typing import Annotated
 from fastapi import APIRouter, Depends
 from pydantic import BaseModel, field_validator
 
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.billing import penalties
 from app.billing.service import money
 from app.errors import DomainError
@@ -16,6 +16,7 @@ from app.tenants.schemas import MoneyOut
 router = APIRouter(prefix="/api/penalties", tags=["penalties"])
 
 AdminOnly = Annotated[CompanyContext, Depends(require_role("company_admin"))]
+CanPenaltiesWaive = Annotated[CompanyContext, Depends(require_perm("penalties.waive"))]
 
 
 class WaiveIn(BaseModel):
@@ -38,7 +39,7 @@ class WaivedOut(BaseModel):
 
 
 @router.post("/{penalty_id}/waive", response_model=WaivedOut)
-def waive(penalty_id: int, body: WaiveIn, ctx: AdminOnly) -> WaivedOut:
+def waive(penalty_id: int, body: WaiveIn, ctx: CanPenaltiesWaive) -> WaivedOut:
     p = ctx.db.get(LatePenalty, penalty_id)
     if p is None:
         raise DomainError(404, "not_found")

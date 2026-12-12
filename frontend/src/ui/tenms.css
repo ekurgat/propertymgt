@@ -13,8 +13,8 @@ body {
 }
 
 ::selection {
-  background: var(--mantine-color-slate-1);
-  color: var(--mantine-color-slate-9);
+  background: var(--mantine-color-brand-1);
+  color: var(--mantine-color-brand-9);
 }
 
 :focus-visible {
@@ -29,7 +29,17 @@ body {
 
 /* Headings: tight tracking; run-in keys share the width token. */
 .tenms-heading {
-  letter-spacing: -0.02em;
+  letter-spacing: -0.022em;
+}
+.tenms-page-title {
+  font-size: 1.5rem;
+  line-height: 1.2;
+  letter-spacing: -0.028em;
+}
+@media (max-width: 36em) {
+  .tenms-page-title {
+    font-size: 1.3125rem;
+  }
 }
 .tenms-condensed {
   font-stretch: var(--tenms-wdth-condensed);
@@ -38,6 +48,18 @@ body {
 .tenms-button {
   font-weight: 600;
   letter-spacing: 0;
+  transition: background-color 150ms ease-out, border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+/* Filled buttons sit a hair above the page; outlined ones carry the card hairline and shadow. */
+.tenms-button[data-variant='filled']:not([data-disabled]) {
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(8 63 56 / 0.22);
+}
+.tenms-button[data-variant='default'] {
+  border-color: var(--tenms-rule-strong);
+  box-shadow: var(--mantine-shadow-xs);
+}
+.tenms-button[data-variant='default']:not([data-disabled]):hover {
+  border-color: var(--mantine-color-default-border);
 }
 
 .tenms-anchor {
@@ -56,6 +78,10 @@ body {
   font-size: 0.75rem;
   letter-spacing: 0;
 }
+/* Tinted pills carry a hairline of their own hue so they stay crisp on white and on tints. */
+.tenms-badge[data-variant='light'] {
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 16%, transparent);
+}
 
 /* Neutral (grey, light) states are tinted like the newsprint ground: a hairline keeps them
    visible when they sit on the ground (stat cards) rather than on a white panel. */
@@ -64,9 +90,163 @@ body {
 }
 
 .tenms-modal-title {
-  letter-spacing: -0.015em;
+  letter-spacing: -0.02em;
   font-weight: 650;
   font-size: var(--mantine-font-size-lg);
+}
+/* Modals: a ruled header over the body, like a SectionCard head. */
+.tenms-modal-header {
+  padding: 0.875rem 1.25rem;
+  border-bottom: 1px solid var(--tenms-rule);
+  min-height: 0;
+}
+.tenms-modal-body:not(:only-child) {
+  padding: 1.125rem 1.25rem 1.25rem;
+}
+.tenms-modal-close {
+  border-radius: var(--mantine-radius-md);
+  color: var(--mantine-color-dimmed);
+}
+
+/* Menus and select lists: a soft floating panel; rows are rounded and tint on hover. */
+.tenms-menu {
+  padding: 6px;
+  border-color: var(--tenms-rule);
+}
+.tenms-menu-item {
+  border-radius: var(--mantine-radius-sm);
+  padding: 0.4375rem 0.625rem;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 500;
+}
+.tenms-menu-label {
+  font-size: 0.6875rem;
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  padding: 0.375rem 0.625rem 0.25rem;
+}
+.mantine-Combobox-dropdown,
+.mantine-Select-dropdown,
+.mantine-Popover-dropdown {
+  border-color: var(--tenms-rule);
+}
+.mantine-Select-dropdown,
+.mantine-Autocomplete-dropdown,
+.mantine-MultiSelect-dropdown {
+  padding: 6px;
+  border-radius: var(--mantine-radius-lg);
+  box-shadow: var(--mantine-shadow-lg);
+}
+[data-combobox-option] {
+  border-radius: var(--mantine-radius-sm);
+  padding: 0.4375rem 0.625rem;
+  font-size: var(--mantine-font-size-sm);
+}
+[data-combobox-option][data-combobox-selected] {
+  background: var(--tenms-subtle);
+  color: var(--mantine-color-text);
+}
+[data-combobox-option][aria-selected='true'],
+[data-combobox-option][data-combobox-active] {
+  background: var(--tenms-rail-active);
+  color: var(--tenms-rail-active-text);
+  font-weight: 600;
+}
+
+.tenms-tooltip {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 500;
+  padding: 0.3125rem 0.5625rem;
+  box-shadow: var(--mantine-shadow-md);
+}
+
+/* Notifications: the state colour is a dot beside the message, not a bar down the edge. */
+.tenms-notification {
+  box-shadow: var(--mantine-shadow-lg);
+  border-color: var(--tenms-rule);
+  padding-inline-start: 2.125rem;
+}
+.tenms-notification::before {
+  top: 50%;
+  bottom: auto;
+  inset-inline-start: 0.875rem;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  transform: translateY(-50%);
+}
+.tenms-notification:has(.mantine-Notification-icon),
+.tenms-notification:has(.mantine-Notification-loader) {
+  padding-inline-start: 0.75rem;
+}
+
+/* Alerts: a tint held by a hairline of the same hue. */
+.tenms-alert {
+  border: 1px solid color-mix(in srgb, var(--alert-color) 22%, transparent);
+}
+.tenms-alert-title {
+  font-weight: 650;
+}
+
+/* Pager: quiet outlined pages; the current page takes the accent. */
+.tenms-page-control {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  border-color: var(--tenms-rule-strong);
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.tenms-page-control:not([data-active]):not(:disabled):hover {
+  background: var(--tenms-subtle);
+}
+.tenms-page-control[data-active] {
+  border-color: transparent;
+  box-shadow: 0 1px 2px rgb(8 63 56 / 0.22);
+}
+
+/* Stepper: thin connectors, 1px rings; done and current steps take the accent. */
+.tenms-step-icon {
+  border-width: 1px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.tenms-step-icon:not([data-progress]):not([data-completed]) {
+  background: var(--tenms-subtle);
+  border-color: var(--tenms-rule);
+  color: var(--mantine-color-dimmed);
+}
+.tenms-step-icon[data-progress] {
+  background: var(--tenms-rail-active);
+  border-color: var(--mantine-primary-color-filled);
+  color: var(--tenms-rail-active-text);
+}
+.tenms-step-separator {
+  height: 1px;
+}
+.tenms-step-label {
+  font-weight: 600;
+}
+
+/* Calendars (date and month pickers). */
+[class*='Input-day'],
+[class*='Picker-day'],
+[class*='-monthsListControl'],
+[class*='-yearsListControl'] {
+  border-radius: var(--mantine-radius-sm);
+  font-variant-numeric: tabular-nums;
+}
+[class*='Input-day'][data-today]:not([data-selected]),
+[class*='Picker-day'][data-today]:not([data-selected]) {
+  box-shadow: inset 0 0 0 1px var(--mantine-primary-color-filled);
+  color: var(--tenms-rail-active-text);
+  font-weight: 600;
+}
+[class*='-calendarHeaderLevel'] {
+  font-weight: 600;
+  border-radius: var(--mantine-radius-sm);
+}
+[class*='-weekday'] {
+  font-size: 0.6875rem;
+  font-weight: 600;
 }
 
 /* Tabs: pill segments on a subtle track, the current tab raised on white (as SegmentedControl). */
@@ -80,6 +260,7 @@ body {
   max-width: 100%;
 }
 .mantine-Tabs-tab.tenms-tab {
+  transition: background-color 150ms ease-out, color 150ms ease-out;
   height: 32px;
   padding: 0 14px;
   font-weight: 600;
@@ -95,8 +276,8 @@ body {
 .mantine-Tabs-tab.tenms-tab[data-active],
 .mantine-Tabs-tab.tenms-tab[data-active]:hover {
   background: var(--tenms-panel);
-  color: var(--mantine-color-text);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  color: var(--tenms-rail-active-text);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 0 0 1px var(--tenms-rule);
 }
 [data-mantine-color-scheme='dark'] .mantine-Tabs-tab.tenms-tab[data-active] {
   background: var(--mantine-color-dark-4);
@@ -108,8 +289,42 @@ body {
 }
 
 /* Inputs: a soft primary halo on focus, on top of the focus border. */
+/* Form fields: a white well with a soft inset, a medium label and quiet help text. */
 .mantine-Input-input {
   transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+}
+.mantine-Input-input:where(:not([data-variant='unstyled']):not(:disabled)) {
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.04);
+}
+.mantine-Input-input:disabled,
+.mantine-Input-input[data-disabled] {
+  background: var(--tenms-subtle);
+  color: var(--mantine-color-dimmed);
+  opacity: 1;
+}
+.mantine-InputWrapper-label {
+  font-weight: 550;
+  margin-bottom: 4px;
+}
+.mantine-InputWrapper-description {
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+.mantine-InputWrapper-error {
+  font-weight: 500;
+}
+.mantine-Switch-track {
+  transition: background-color 150ms ease-out, border-color 150ms ease-out;
+}
+.mantine-Switch-label,
+.mantine-Checkbox-label {
+  font-weight: 500;
+}
+.mantine-Input-input:not(:focus):not(:focus-within):not([data-error]):not(:disabled):hover {
+  border-color: var(--mantine-color-gray-5);
+}
+[data-mantine-color-scheme='dark'] .mantine-Input-input:not(:focus):not(:focus-within):not([data-error]):not(:disabled):hover {
+  border-color: var(--mantine-color-dark-2);
 }
 .mantine-Input-input:focus,
 .mantine-Input-input:focus-within {
@@ -153,9 +368,28 @@ body {
 
 .tenms-main {
   background: var(--tenms-ground);
+  display: flex;
+  flex-direction: column;
+}
+/* The content column fills the main area so the copyright line rests at the bottom right. */
+.tenms-main-col {
+  flex: 1;
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+}
+.tenms-main-col > .tenms-page {
+  flex: 1;
+}
+.tenms-copyright {
+  margin: 1.5rem 0 0;
+  align-self: flex-end;
+  text-align: right;
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
 }
 
-/* Tables: a header row on the subtle surface, roomy hairline rows with a hover tint, figures on a
+/* Tables: a header row on the subtle surface, compact hairline rows with a hover tint, figures on a
    tabular grid. Rows can carry a state tint (data-tint), e.g. unmatched payments in orange. */
 .tenms-table {
   --table-border-color: var(--tenms-rule);
@@ -171,12 +405,17 @@ body {
   color: var(--mantine-color-dimmed);
   background: var(--tenms-table-head);
   border-bottom: 1px solid var(--tenms-rule);
-  padding-block: 0.4375rem;
+  padding-block: 0.375rem;
   white-space: nowrap;
 }
 .tenms-table tbody td {
   padding-block: 0.3125rem;
   line-height: 1.35;
+}
+@media (max-width: 48em) {
+  .tenms-table tbody td {
+    padding-block: 0.25rem;
+  }
 }
 .tenms-table th:first-child,
 .tenms-table td:first-child {
@@ -274,24 +513,21 @@ body {
   }
 }
 
-/* Back-office rail: slate, reversed type. */
+/* Back-office rail: a white panel with ink type; the current item is a solid brand block. */
 .tenms-rail {
   background: var(--tenms-rail);
   color: var(--tenms-rail-text);
-  border-right: 1px solid var(--tenms-rail);
-  --tenms-focus: #ffffff;
-}
-[data-mantine-color-scheme='dark'] .tenms-rail {
-  border-right-color: var(--tenms-rule);
+  border-right: 1px solid var(--tenms-rail-line);
 }
 .tenms-rail-brand {
-  border-bottom: 1px solid rgb(255 255 255 / 0.1);
+  border-bottom: 1px solid var(--tenms-rail-line);
 }
 .tenms-wordmark {
-  font-weight: 800;
+  font-weight: 750;
   font-size: 1.375rem;
-  letter-spacing: -0.035em;
+  letter-spacing: -0.04em;
   line-height: 1;
+  color: var(--tenms-rail-strong);
 }
 .tenms-rail-group {
   font-weight: 600;
@@ -299,37 +535,45 @@ body {
   color: var(--tenms-rail-dim);
   margin: 1.25rem 0.75rem 0.375rem;
   padding-top: 1rem;
-  border-top: 1px solid rgb(255 255 255 / 0.1);
+  border-top: 1px solid var(--tenms-rail-line);
 }
 .tenms-navlink {
   border-radius: var(--mantine-radius-md);
   color: var(--tenms-rail-text);
-  padding-block: 0.625rem;
-  margin-bottom: 4px;
+  padding-block: 0.5rem;
+  margin-bottom: 2px;
   transition: background-color 150ms ease-out, color 150ms ease-out;
 }
 .tenms-navlink .mantine-NavLink-section[data-position='left'] {
   color: var(--tenms-rail-dim);
 }
 .tenms-navlink:hover {
-  background: rgb(255 255 255 / 0.1);
-  color: #ffffff;
+  background: var(--tenms-rail-hover);
+  color: var(--tenms-rail-strong);
 }
+/* The current item is a solid brand block, the same fill as the primary button. */
 .tenms-navlink[data-active],
 .tenms-navlink[data-active]:hover {
-  background: var(--tenms-rail-active);
-  color: #ffffff;
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15), 0 1px 2px rgb(15 23 42 / 0.2);
+  background: var(--mantine-primary-color-filled);
+  color: var(--mantine-primary-color-contrast);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.16), 0 1px 2px rgb(8 63 56 / 0.22);
+  --tenms-focus: var(--mantine-color-text);
 }
 .tenms-navlink[data-active] .mantine-NavLink-section[data-position='left'] {
-  color: #ffffff;
+  color: var(--mantine-primary-color-contrast);
+}
+/* On the solid block the amber "Draft" tag needs an opaque plate to stay readable. */
+.tenms-navlink[data-active] .tenms-nav-badge[data-tone='draft'] {
+  background: var(--mantine-color-amber-1);
+  color: var(--mantine-color-amber-7);
+  border-color: transparent;
 }
 .tenms-navlink .mantine-NavLink-label {
-  font-weight: 550;
+  font-weight: 500;
   font-size: 0.875rem;
 }
 .tenms-navlink[data-active] .mantine-NavLink-label {
-  font-weight: 650;
+  font-weight: 600;
 }
 .tenms-navlink .mantine-NavLink-section {
   color: inherit;
@@ -346,16 +590,16 @@ body {
   font-variant-numeric: tabular-nums;
 }
 .tenms-nav-badge[data-tone='draft'] {
-  background: rgb(251 191 36 / 0.2);
-  color: #fde68a;
-  border: 1px solid rgb(252 211 77 / 0.3);
+  background: var(--mantine-color-amber-light);
+  color: var(--mantine-color-amber-light-color);
+  border: 1px solid color-mix(in srgb, var(--mantine-color-amber-5) 28%, transparent);
 }
 .tenms-nav-badge[data-tone='count'] {
   background: #c2410c;
   color: #ffffff;
 }
 
-/* Company switcher: a 10%-white button carrying the label and the active company. */
+/* Company switcher: a quiet well carrying the label and the active company. */
 .tenms-switcher {
   display: flex;
   width: 100%;
@@ -364,14 +608,14 @@ body {
   gap: 0.5rem;
   padding: 0.5rem 0.75rem;
   border-radius: var(--mantine-radius-md);
-  background: rgb(255 255 255 / 0.1);
-  border: 1px solid rgb(255 255 255 / 0.1);
+  background: var(--tenms-rail-well);
+  border: 1px solid var(--tenms-rail-line);
   color: var(--tenms-rail-text);
   text-align: left;
   transition: background-color 150ms ease-out;
 }
 .tenms-switcher:hover {
-  background: rgb(255 255 255 / 0.15);
+  background: var(--tenms-rail-hover);
 }
 .tenms-switcher-label {
   font-size: 0.6875rem;
@@ -381,7 +625,7 @@ body {
 .tenms-switcher-name {
   font-size: 0.875rem;
   font-weight: 600;
-  color: #ffffff;
+  color: var(--tenms-rail-strong);
 }
 
 /* M-Pesa status at the foot of the rail. */
@@ -390,21 +634,21 @@ body {
   margin: 0.75rem;
   padding: 0.75rem;
   border-radius: var(--mantine-radius-md);
-  background: rgb(0 0 0 / 0.2);
-  border: 1px solid rgb(255 255 255 / 0.1);
+  background: var(--tenms-rail-well);
+  border: 1px solid var(--tenms-rail-line);
   color: var(--tenms-rail-text);
   font-size: var(--mantine-font-size-xs);
   text-decoration: none;
 }
 a.tenms-rail-status:hover {
-  background: rgb(0 0 0 / 0.28);
+  background: var(--tenms-rail-hover);
 }
 .tenms-status-dot {
   display: inline-block;
   width: 8px;
   height: 8px;
   border-radius: 50%;
-  background: #34d399;
+  background: var(--mantine-color-brand-5);
   flex: none;
 }
 .tenms-status-dot[data-off] {
@@ -413,8 +657,8 @@ a.tenms-rail-status:hover {
 }
 
 .tenms-topbar {
-  background: color-mix(in srgb, var(--tenms-panel) 95%, transparent);
-  backdrop-filter: saturate(1.4) blur(10px);
+  background: color-mix(in srgb, var(--tenms-panel) 86%, transparent);
+  backdrop-filter: saturate(1.6) blur(14px);
   border-bottom: 1px solid var(--tenms-rule);
 }
 [data-mantine-color-scheme='dark'] .tenms-topbar {
@@ -494,11 +738,14 @@ a.tenms-rail-status:hover {
   width: 28px;
   height: 28px;
   border-radius: 50%;
-  background: var(--mantine-color-slate-5);
+  background: var(--mantine-color-slate-6);
   color: #ffffff;
   font-size: 0.6875rem;
   font-weight: 700;
   flex: none;
+}
+[data-mantine-color-scheme='dark'] .tenms-avatar {
+  background: var(--mantine-color-slate-4);
 }
 
 /* Quick search (Spotlight). */
@@ -521,7 +768,7 @@ a.tenms-rail-status:hover {
 }
 .tenms-segmented .mantine-SegmentedControl-indicator {
   background: var(--tenms-panel);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 0 0 1px var(--tenms-rule);
 }
 [data-mantine-color-scheme='dark'] .tenms-segmented .mantine-SegmentedControl-indicator {
   background: var(--mantine-color-dark-4);
@@ -530,9 +777,12 @@ a.tenms-rail-status:hover {
   font-weight: 600;
   color: var(--mantine-color-dimmed);
 }
-.tenms-segmented .mantine-SegmentedControl-label[data-active],
 .tenms-segmented .mantine-SegmentedControl-label:hover {
   color: var(--mantine-color-text);
+}
+.tenms-segmented .mantine-SegmentedControl-label[data-active],
+.tenms-segmented .mantine-SegmentedControl-label[data-active]:hover {
+  color: var(--tenms-rail-active-text);
 }
 .tenms-seg-count {
   display: inline-block;
@@ -562,15 +812,17 @@ a.tenms-rail-status:hover {
   border: 1px solid var(--tenms-rule);
   border-radius: var(--mantine-radius-lg);
   box-shadow: var(--mantine-shadow-xs);
-  padding: 1rem 1.125rem;
+  padding: 1.125rem 1.25rem;
   height: 100%;
 }
+/* A card that needs action now: a full orange hairline and the faintest tint (no side bar). */
 .tenms-stat[data-accent='orange'] {
-  border-left: 4px solid var(--mantine-color-orange-5);
+  border-color: color-mix(in srgb, var(--mantine-color-orange-5) 45%, var(--tenms-rule));
+  background: color-mix(in srgb, var(--tenms-tint-orange) 60%, var(--tenms-panel));
 }
 .tenms-stat-figure {
-  font-size: 1.5rem;
-  letter-spacing: -0.02em;
+  font-size: 1.625rem;
+  letter-spacing: -0.028em;
   font-variant-numeric: tabular-nums lining-nums;
 }
 .tenms-stat-footer {
@@ -588,7 +840,7 @@ a.tenms-rail-status:hover {
   background: var(--mantine-color-dark-4);
 }
 
-/* In-card action link: blue (or a state colour), semibold, with a trailing arrow. */
+/* In-card action link: brand teal (or a state colour), semibold, with a trailing arrow. */
 .tenms-card-link {
   display: inline-flex;
   align-items: center;
@@ -712,14 +964,37 @@ a.tenms-rowkey:focus-visible {
   display: grid;
   grid-template-columns: minmax(320px, 5fr) 7fr;
 }
+/* The aside is a deep ink panel in both schemes: brand-teal light falls from the top corner over a
+   faint drafting grid, with the colour logo and reversed type. */
 .tenms-auth-aside {
-  background: var(--tenms-rail);
-  color: var(--tenms-rail-text);
+  --tenms-rail-strong: #ffffff;
+  --tenms-rail-line: rgb(255 255 255 / 0.12);
+  --tenms-focus: #ffffff;
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  background:
+    radial-gradient(85% 55% at 0% 0%, rgb(20 168 141 / 0.3), transparent 62%),
+    radial-gradient(70% 45% at 100% 100%, rgb(20 168 141 / 0.14), transparent 60%),
+    linear-gradient(180deg, #16213a 0%, #0b1120 100%);
+  color: #ffffff;
   padding: 2.5rem 3rem;
   display: flex;
   flex-direction: column;
   justify-content: space-between;
   gap: 2rem;
+}
+.tenms-auth-aside::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image:
+    linear-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px),
+    linear-gradient(90deg, rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 48px 48px;
+  mask-image: radial-gradient(120% 90% at 0% 0%, #000 0%, transparent 70%);
+  pointer-events: none;
 }
 .tenms-auth-statement {
   max-width: 26rem;
@@ -735,37 +1010,42 @@ a.tenms-rowkey:focus-visible {
   list-style: none;
   margin: 1.75rem 0 0;
   padding: 0;
-  border-top: 1px solid rgb(255 255 255 / 0.3);
+  border-top: 1px solid var(--tenms-rail-line);
 }
 .tenms-auth-features li {
   display: flex;
   align-items: center;
   gap: 0.625rem;
   padding: 0.625rem 0;
-  border-bottom: 1px solid rgb(255 255 255 / 0.14);
+  border-bottom: 1px solid var(--tenms-rail-line);
   font-weight: 550;
   font-size: 1.0625rem;
 }
 .tenms-auth-features svg {
-  color: var(--tenms-rail-dim);
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: rgb(56 194 166 / 0.16);
+  color: var(--mantine-color-brand-3);
   flex: none;
 }
 .tenms-auth-main {
   display: flex;
+  flex-direction: column;
   align-items: center;
-  justify-content: center;
-  padding: 2.5rem 1.5rem;
+  padding: 2.5rem 1.5rem 1rem;
   background: var(--tenms-ground);
 }
 /* The form sits on a white card on the page grey, like every other surface. */
 .tenms-auth-card {
+  margin-block: auto;
   width: 100%;
   max-width: 420px;
-  padding: 1.75rem;
+  padding: 2rem;
   background: var(--tenms-panel);
   border: 1px solid var(--tenms-rule);
-  border-radius: var(--mantine-radius-lg);
-  box-shadow: var(--mantine-shadow-xs);
+  border-radius: var(--mantine-radius-xl);
+  box-shadow: var(--mantine-shadow-md);
 }
 .tenms-auth-brand {
   display: inline-flex;
@@ -773,6 +1053,13 @@ a.tenms-rowkey:focus-visible {
   gap: 10px;
   color: inherit;
   text-decoration: none;
+}
+/* Sign-in and sign-up fields: the placeholder steps aside as soon as the field is active. */
+.tenms-auth-card input::placeholder {
+  transition: color 120ms ease-out;
+}
+.tenms-auth-card input:focus::placeholder {
+  color: transparent;
 }
 @media (max-width: 48em) {
   .tenms-auth {
@@ -783,10 +1070,10 @@ a.tenms-rowkey:focus-visible {
     padding: 1rem 1.25rem;
   }
   .tenms-auth-main {
-    align-items: flex-start;
-    padding: 1rem 0.75rem 2rem;
+    padding: 1rem 0.75rem 1rem;
   }
   .tenms-auth-card {
+    margin-block: 0 auto;
     padding: 1.25rem 1rem;
   }
 }
@@ -818,19 +1105,13 @@ a.tenms-rowkey:focus-visible {
   padding: 0;
 }
 
-/* Tenant portal: the back office's translucent top bar and, on phones, a slate tab bar. */
+/* Tenant portal: the back office's translucent top bar and, on phones, a white tab bar. */
 .tenms-tabbar {
   background: var(--tenms-rail);
   color: var(--tenms-rail-text);
-  --tenms-focus: #ffffff;
-}
-.tenms-tabbar {
-  border-top: 1px solid var(--tenms-rail);
+  border-top: 1px solid var(--tenms-rail-line);
   /* The AppShell footer height adds the same inset, so main content clears the bar. */
   padding: 7px 6px calc(7px + env(safe-area-inset-bottom, 0px));
-}
-[data-mantine-color-scheme='dark'] .tenms-tabbar {
-  border-top-color: var(--tenms-rule);
 }
 .tenms-portal-company {
   display: inline-flex;
@@ -872,7 +1153,7 @@ a.tenms-rowkey:focus-visible {
   color: var(--tenms-rail-text);
 }
 .tenms-tabbar-link:hover {
-  background: rgb(255 255 255 / 0.1);
+  background: var(--tenms-rail-hover);
 }
 .tenms-tabbar-nav {
   display: grid;
@@ -894,8 +1175,8 @@ a.tenms-rowkey:focus-visible {
 .tenms-portal-link[aria-current='page'],
 .tenms-portal-link[aria-current='page']:hover {
   background: var(--tenms-panel);
-  color: var(--mantine-color-text);
-  box-shadow: 0 1px 2px rgb(15 23 42 / 0.08);
+  color: var(--tenms-rail-active-text);
+  box-shadow: 0 1px 2px rgb(15 23 42 / 0.1), 0 0 0 1px var(--tenms-rule);
 }
 [data-mantine-color-scheme='dark'] .tenms-portal-link[aria-current='page'] {
   background: var(--mantine-color-dark-4);
@@ -903,14 +1184,22 @@ a.tenms-rowkey:focus-visible {
 .tenms-tabbar-link[aria-current='page'],
 .tenms-tabbar-link[aria-current='page']:hover {
   background: var(--tenms-rail-active);
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.15);
-  color: #ffffff;
+  box-shadow: inset 0 0 0 1px var(--tenms-rail-active-line);
+  color: var(--tenms-rail-active-text);
   font-weight: 700;
 }
 .tenms-portal-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
   margin-top: 2rem;
   padding-top: 0.75rem;
   border-top: 1px solid var(--tenms-rule);
+}
+
+.tenms-portal-footer .tenms-copyright {
+  margin: 0;
 }
 
 .tenms-portal-logo {
@@ -941,7 +1230,7 @@ a.tenms-rowkey:focus-visible {
 
 /* On the light top bar the brand tile is filled slate with a white glyph. */
 .tenms-logomark-filled {
-  background: var(--mantine-color-slate-5);
+  background: var(--mantine-color-slate-6);
   color: #ffffff;
 }
 
@@ -963,4 +1252,459 @@ a.tenms-rowkey:focus-visible {
   .tenms-span-2 {
     grid-column: span 2;
   }
+}
+
+/* Property map (OpenStreetMap): a framed tile map with one brand pin. */
+.tenms-map {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+  border: 1px solid var(--tenms-rule-strong);
+  border-radius: var(--mantine-radius-md);
+  background: var(--tenms-subtle);
+}
+.tenms-map[data-pickable] .leaflet-container {
+  cursor: crosshair;
+}
+.tenms-map .leaflet-container {
+  font-family: inherit;
+  background: var(--tenms-subtle);
+}
+.tenms-map-pin {
+  background: none;
+  border: 0;
+  filter: drop-shadow(0 2px 3px rgb(15 23 42 / 0.35));
+}
+.tenms-map-pin path {
+  fill: var(--mantine-primary-color-filled);
+  stroke: #ffffff;
+  stroke-width: 1.5;
+}
+.tenms-map-pin circle {
+  fill: #ffffff;
+}
+.tenms-map .leaflet-control-attribution {
+  font-size: 0.625rem;
+}
+.tenms-map .leaflet-bar a {
+  color: var(--mantine-color-gray-9);
+}
+.tenms-map-hit {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: var(--mantine-radius-sm);
+  font-size: var(--mantine-font-size-sm);
+  line-height: 1.35;
+}
+.tenms-map-hit svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--tenms-link);
+}
+.tenms-map-hit:hover {
+  background: var(--tenms-subtle);
+}
+.tenms-map-views {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  z-index: 1000;
+  display: flex;
+  padding: 2px;
+  gap: 2px;
+  border-radius: var(--mantine-radius-sm);
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(15 23 42 / 0.3);
+}
+.tenms-map-views button {
+  padding: 4px 10px;
+  border: 0;
+  border-radius: calc(var(--mantine-radius-sm) - 2px);
+  background: transparent;
+  color: #334155;
+  font: inherit;
+  font-size: 0.75rem;
+  font-weight: 600;
+  cursor: pointer;
+}
+.tenms-map-views button[aria-pressed='true'] {
+  background: var(--mantine-primary-color-filled);
+  color: #ffffff;
+}
+.tenms-map-views button:focus-visible {
+  outline: 2px solid var(--tenms-focus);
+  outline-offset: 1px;
+}
+
+/* Executive summary: a list of labelled facts on hairlines, and a two-thirds column. */
+.tenms-fact {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+  padding-block: 9px;
+}
+.tenms-fact + .tenms-fact {
+  border-top: 1px solid var(--tenms-rule);
+}
+.tenms-facts .tenms-fact:first-child {
+  padding-top: 0;
+}
+@media (min-width: 62em) {
+  .tenms-span-2 {
+    grid-column: span 2;
+  }
+}
+.tenms-span-2 > .tenms-section {
+  height: 100%;
+}
+
+/* Ageing bar: the four age bands side by side, sized by amount. */
+.tenms-agebar {
+  display: flex;
+  gap: 2px;
+  overflow: hidden;
+  border-radius: 999px;
+  background: var(--tenms-subtle);
+}
+.tenms-agebar span {
+  min-width: 3px;
+  border-radius: 2px;
+}
+
+/* Report tabs: one full-width bar; icon tabs in groups split by hairlines; counts on the tabs that need attention. */
+.tenms-tabs-list.tenms-report-tabs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  padding: 6px;
+  border: 1px solid var(--tenms-rule);
+  border-radius: var(--mantine-radius-lg);
+}
+.tenms-report-tabs .mantine-Tabs-tab.tenms-tab {
+  height: 34px;
+  padding: 0 12px;
+  border-radius: var(--mantine-radius-sm);
+}
+.tenms-report-tabs .mantine-Tabs-tabSection {
+  margin-inline: 0;
+}
+.tenms-report-tabs .mantine-Tabs-tabSection[data-position='left'] {
+  margin-inline-end: 7px;
+}
+.tenms-report-tabs .mantine-Tabs-tabSection[data-position='right'] {
+  margin-inline-start: 7px;
+}
+.tenms-report-tabs-rule {
+  flex: none;
+  align-self: center;
+  width: 1px;
+  height: 20px;
+  margin-inline: 6px;
+  background: var(--tenms-rule-strong);
+}
+.tenms-tab-count {
+  display: inline-grid;
+  place-items: center;
+  min-width: 20px;
+  height: 18px;
+  padding: 0 6px;
+  border-radius: 6px;
+  font-size: 0.6875rem;
+  font-weight: 650;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.tenms-tab-count[data-tone='red'] {
+  background: var(--mantine-color-red-1);
+  color: var(--mantine-color-red-8);
+}
+.tenms-tab-count[data-tone='amber'] {
+  background: var(--mantine-color-amber-1);
+  color: var(--mantine-color-amber-9);
+}
+[data-mantine-color-scheme='dark'] .tenms-tab-count[data-tone='red'] {
+  background: color-mix(in srgb, var(--mantine-color-red-6) 22%, transparent);
+  color: var(--mantine-color-red-3);
+}
+[data-mantine-color-scheme='dark'] .tenms-tab-count[data-tone='amber'] {
+  background: color-mix(in srgb, var(--mantine-color-amber-5) 22%, transparent);
+  color: var(--mantine-color-amber-3);
+}
+@media (max-width: 48em) {
+  .tenms-report-tabs-rule {
+    display: none;
+  }
+}
+
+/* Roles & permissions matrix: permissions down the side, one narrow column per role. The card
+   hugs the table, rows are one line high, and the first column and head row stay put while
+   the rest scrolls. */
+.tenms-matrix-card {
+  width: fit-content;
+  max-width: 100%;
+}
+.tenms-matrix-wrap {
+  overflow: auto;
+  max-height: calc(100vh - 12rem);
+  border-radius: inherit;
+}
+.tenms-matrix {
+  width: auto;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.tenms-matrix thead th {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  vertical-align: middle;
+  padding-block: 0.375rem;
+}
+.tenms-matrix th:first-child {
+  position: sticky;
+  left: 0;
+  z-index: 1;
+  width: 17.5rem;
+  min-width: 14rem;
+  text-align: start;
+  font-weight: 400;
+  white-space: nowrap;
+  background: var(--tenms-panel);
+  border-inline-end: 1px solid var(--tenms-rule);
+}
+.tenms-matrix thead th:first-child {
+  z-index: 3;
+  font-weight: 600;
+  background: var(--tenms-table-head);
+}
+.tenms-matrix tbody th,
+.tenms-matrix tbody td {
+  border-bottom: 1px solid var(--tenms-rule);
+  padding-block: 0.25rem;
+}
+.tenms-matrix tbody th {
+  padding-inline-end: 1.25rem;
+}
+.tenms-matrix tbody:last-child tr:last-child > * {
+  border-bottom: 0;
+}
+.tenms-matrix tbody tr:hover th:first-child {
+  background: color-mix(in srgb, var(--table-highlight-on-hover-color) 100%, var(--tenms-panel));
+}
+.tenms-matrix td,
+.tenms-matrix .tenms-matrix-role {
+  width: 7.25rem;
+  min-width: 7.25rem;
+  padding-inline: 0.5rem;
+  text-align: center;
+}
+.tenms-matrix td:last-child,
+.tenms-matrix th:last-child {
+  padding-inline-end: 0.5rem;
+}
+.tenms-matrix td .mantine-Checkbox-root,
+.tenms-matrix td > span {
+  display: inline-flex;
+  vertical-align: middle;
+}
+.tenms-matrix td[data-changed] {
+  background: var(--tenms-subtle);
+  box-shadow: inset 0 0 0 1px var(--tenms-rule);
+}
+/* The permission's number, in a fixed gutter so the names line up. */
+.tenms-matrix-no {
+  display: inline-block;
+  width: 1.75rem;
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dimmed);
+}
+.tenms-matrix-label {
+  font-weight: 500;
+  color: var(--mantine-color-text);
+  cursor: help;
+}
+.tenms-matrix-role-name {
+  display: inline-block;
+  max-width: 5.5rem;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--mantine-font-size-sm);
+  font-weight: 600;
+  color: var(--mantine-color-text);
+}
+.tenms-matrix .tenms-matrix-group > * {
+  background: var(--tenms-table-head);
+  padding-block: 0.1875rem;
+}
+.tenms-matrix .tenms-matrix-group th:first-child {
+  font-size: var(--mantine-font-size-xs);
+  font-weight: 600;
+  color: var(--mantine-color-dimmed);
+  background: var(--tenms-table-head);
+}
+.tenms-perm-group {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+/* Row numbers: a narrow dimmed "#" column leading every list (a run-in number on phones). */
+.tenms-table td.tenms-rownum,
+.tenms-stack-lead .tenms-rownum {
+  font-size: var(--mantine-font-size-xs);
+  font-variant-numeric: tabular-nums;
+  color: var(--mantine-color-dimmed);
+}
+.tenms-table .tenms-rownum {
+  width: 2.75rem;
+  padding-inline-end: 0;
+  white-space: nowrap;
+}
+.tenms-stack-lead .tenms-rownum {
+  margin-inline-end: 0.375rem;
+}
+
+/* The Download button: a slim strip at the top right of a list. */
+.tenms-table-tools {
+  padding: 0.375rem 1rem;
+  border-bottom: 1px solid var(--tenms-rule);
+}
+
+/* Download control: a quiet bordered button whose chevron turns while its menu is open. */
+.tenms-download {
+  font-weight: 600;
+  box-shadow: var(--mantine-shadow-xs);
+}
+.tenms-download-chevron {
+  opacity: 0.6;
+  transition: transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
+}
+.tenms-download[aria-expanded='true'] .tenms-download-chevron {
+  transform: rotate(180deg);
+}
+.tenms-download-item {
+  font-weight: 600;
+}
+.tenms-download-item .mantine-Menu-itemSection {
+  color: var(--mantine-color-dimmed);
+}
+@media (prefers-reduced-motion: reduce) {
+  .tenms-download-chevron {
+    transition: none;
+  }
+}
+
+/* One-line rows: nothing wraps, the table scrolls sideways inside its card when it is too wide. */
+.tenms-table[data-nowrap] td {
+  white-space: nowrap;
+}
+.tenms-table[data-nowrap] .mantine-Badge-root {
+  min-width: max-content;
+}
+.tenms-table[data-nowrap] th:not(:first-child):not(:last-child),
+.tenms-table[data-nowrap] td:not(:first-child):not(:last-child) {
+  padding-inline: 0.4375rem;
+}
+
+/* A record's identity at the head of its page: a larger initials avatar and a row of icon-led facts. */
+.tenms-avatar.tenms-avatar-lg {
+  width: 3rem;
+  height: 3rem;
+  font-size: 1.0625rem;
+  flex: none;
+}
+.tenms-meta {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.125rem 1rem;
+}
+.tenms-meta > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3125rem;
+  white-space: nowrap;
+}
+.tenms-meta svg {
+  flex: none;
+  opacity: 0.75;
+}
+@media (max-width: 36em) {
+  .tenms-avatar.tenms-avatar-lg {
+    width: 2.5rem;
+    height: 2.5rem;
+    font-size: 0.9375rem;
+  }
+}
+
+/* A record page packed tighter: smaller figure cards, slimmer section heads and bodies. */
+.tenms-dense > header {
+  margin-bottom: var(--mantine-spacing-md);
+}
+.tenms-dense .tenms-stat {
+  padding: 0.75rem 1rem;
+}
+.tenms-dense .tenms-stat-figure {
+  font-size: 1.375rem;
+}
+.tenms-dense .tenms-stat-footer {
+  margin-top: 0.5rem;
+  padding-top: 0.4375rem;
+}
+.tenms-dense .tenms-stat-bar {
+  margin-top: 0.5rem;
+}
+.tenms-dense .tenms-section-head {
+  padding-block: 0.5rem;
+}
+.tenms-dense .tenms-section > div:last-child:not(.tenms-section-head) {
+  padding-block: 0.75rem;
+}
+/* Facts of a record side by side: a dimmed label over each value. */
+.tenms-facts {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9.5rem, 1fr));
+  gap: 0.625rem 1.5rem;
+  margin: 0;
+}
+.tenms-facts > .tenms-stack-pair {
+  display: block;
+}
+.tenms-facts dt {
+  font-size: var(--mantine-font-size-xs);
+  color: var(--mantine-color-dimmed);
+  font-weight: 500;
+}
+.tenms-facts dd {
+  margin: 0.0625rem 0 0;
+  font-weight: 600;
+  text-align: left;
+  font-variant-numeric: tabular-nums;
+}
+
+/* Inbox: an unread invoice is led by a small dot */
+.tenms-inbox-key[data-unread]::before {
+  content: '';
+  display: inline-block;
+  width: 0.4375rem;
+  height: 0.4375rem;
+  margin-right: 0.5rem;
+  border-radius: 50%;
+  background: var(--mantine-color-brand-filled);
+  vertical-align: middle;
+}
+
+/* An email's text as it was sent: line breaks kept, in a quiet inset panel */
+.tenms-email-body {
+  margin: 0;
+  padding: 0.875rem 1rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  border: 1px solid var(--mantine-color-default-border);
+  border-radius: var(--mantine-radius-md);
+  background: var(--mantine-color-default-hover);
 }

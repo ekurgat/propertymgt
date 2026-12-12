@@ -10,14 +10,16 @@ export interface PageHeaderProps {
   description?: ReactNode
   /** Right-aligned controls. Put the page's one primary (filled) action last. */
   actions?: ReactNode
+  /** Something leading the title block: a record's initials avatar. */
+  lead?: ReactNode
   /** Optional link back to the parent list, shown above the title. */
   back?: { to: string; label: string }
 }
 
 /** Top of every back-office page: optional back link, title, description, actions. */
-export function PageHeader({ title, description, actions, back }: PageHeaderProps) {
+export function PageHeader({ title, description, actions, back, lead }: PageHeaderProps) {
   return (
-    <Box component="header" mb="md">
+    <Box component="header" mb="lg">
       {back && (
         <Anchor component={Link} to={back.to} size="sm" underline="hover" c="dimmed" mb={6} display="inline-flex" style={{ alignItems: 'center', gap: 4 }}>
           <IconArrowLeft size={14} stroke={1.75} aria-hidden />
@@ -25,16 +27,19 @@ export function PageHeader({ title, description, actions, back }: PageHeaderProp
         </Anchor>
       )}
       <Group justify="space-between" align="center" gap="sm" wrap="wrap">
-        <Box miw={0} style={{ flex: '1 1 260px' }}>
-          <Title order={1} fz="h3">
-            {title}
-          </Title>
-          {description && (
-            <Text c="dimmed" size="sm" mt={2} maw="110ch">
-              {description}
-            </Text>
-          )}
-        </Box>
+        <Group gap="md" wrap="nowrap" align="center" miw={0} style={{ flex: '1 1 260px' }}>
+          {lead}
+          <Box miw={0}>
+            <Title order={1} className="tenms-heading tenms-page-title">
+              {title}
+            </Title>
+            {description && (
+              <Text component="div" c="dimmed" size="sm" mt={2} maw="110ch">
+                {description}
+              </Text>
+            )}
+          </Box>
+        </Group>
         {actions && (
           <Group gap="sm" wrap="wrap">
             {actions}

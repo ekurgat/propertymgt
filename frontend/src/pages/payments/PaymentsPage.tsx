@@ -10,6 +10,7 @@ import { formatDate } from '../../dates'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, SuggestedMatch, TableSkeleton, type DataColumn } from '../../ui'
 import { AssignModal, RecordPaymentModal, ReverseModal, UploadStatementModal } from './PaymentModals'
 import { SOURCE_LABELS, methodLabel } from './payments'
+import { usePermissions } from '../../auth/permissions'
 
 const STATUS_OPTIONS: { value: PaymentStatus; label: string }[] = [
   { value: 'matched', label: 'Matched' },
@@ -20,25 +21,23 @@ const STATUS_OPTIONS: { value: PaymentStatus; label: string }[] = [
 const reference = (p: PaymentRow) => <RowKey>{p.reference ?? methodLabel(p.method)}</RowKey>
 
 function TenantCell({ p }: { p: PaymentRow }) {
-  if (p.tenant_id === null) {
-    return (
-      <Stack gap={0}>
-        <span>{p.payer_name ?? <Dash />}</span>
-        <Text size="xs" c="dimmed">
-          {p.account_ref ? `Typed account ${p.account_ref}` : 'No account typed'}
-        </Text>
-      </Stack>
-    )
-  }
+  if (p.tenant_id === null) return <span>{p.payer_name ?? <Dash />}</span>
   return (
-    <Stack gap={0}>
-      <Anchor component={Link} to={`/tenants/${p.tenant_id}`} inherit>
-        {p.tenant_name}
-      </Anchor>
-      <Text size="xs" c="dimmed">
-        {p.account_number} · {p.unit_label}
-      </Text>
-    </Stack>
+    <Anchor component={Link} to={`/tenants/${p.tenant_id}`} inherit>
+      {p.tenant_name}
+    </Anchor>
+  )
+}
+
+/** The tenant's account; for a payment not yet assigned, what the payer typed. */
+function AccountCell({ p }: { p: PaymentRow }) {
+  if (p.tenant_id !== null) return <>{p.account_number ?? <Dash />}</>
+  return p.account_ref ? (
+    <Text span c="dimmed" inherit>
+      Typed {p.account_ref}
+    </Text>
+  ) : (
+    <Dash />
   )
 }
 
@@ -83,6 +82,7 @@ function SearchBar({ q, setQ, children }: { q: string; setQ: (v: string) => void
 }
 
 function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
+  const { can } = usePermissions()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<string | null>(null)
   const [debounced] = useDebouncedValue(q.trim(), 250)
@@ -92,6 +92,8 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
     { key: 'reference', label: 'Reference', render: reference },
     { key: 'date', label: 'Paid', render: (p) => formatDate(p.paid_at) },
     { key: 'tenant', label: 'Tenant', render: (p) => <TenantCell p={p} /> },
+    { key: 'account', label: 'Account', render: (p) => <AccountCell p={p} /> },
+    { key: 'unit', label: 'Unit', render: (p) => (p.tenant_id !== null && p.unit_label ? p.unit_label : <Dash />) },
     { key: 'invoice', label: 'Invoice', hideOnMobile: true, render: (p) => <InvoiceLink p={p} /> },
     { key: 'method', label: 'Method', hideOnMobile: true, render: (p) => `${methodLabel(p.method)} · ${SOURCE_LABELS[p.source] ?? p.source}` },
     {
@@ -114,7 +116,7 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
       label: 'Actions',
       hideLabel: true,
       render: (p) =>
-        p.status === 'matched' ? (
+        p.status === 'matched' && can('payments.reverse') ? (
           <Button size="xs" variant="subtle" color="gray" c="dimmed" onClick={() => onReverse(p)} aria-label={`Reverse ${p.reference ?? 'payment'}`}>
             Reverse
           </Button>
@@ -157,26 +159,15 @@ function AllPayments({ onReverse }: { onReverse: (p: PaymentRow) => void }) {
 }
 
 function SuspenseTab({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
+  const { can } = usePermissions()
   const [q, setQ] = useState('')
   const [debounced] = useDebouncedValue(q.trim(), 250)
   const { data, isLoading, isError, isPlaceholderData } = usePayments('unmatched', debounced)
   const columns: DataColumn<PaymentRow>[] = [
     { key: 'reference', label: 'Reference', render: reference },
     { key: 'date', label: 'Paid', render: (p) => formatDate(p.paid_at) },
-    {
-      key: 'payer',
-      label: 'Payer',
-      render: (p) => (
-        <Stack gap={0}>
-          <span>{p.payer_name ?? <Dash />}</span>
-          {p.payer_phone && (
-            <Text size="xs" c="dimmed">
-              {p.payer_phone}
-            </Text>
-          )}
-        </Stack>
-      ),
-    },
+    { key: 'payer', label: 'Payer', render: (p) => p.payer_name ?? <Dash /> },
+    { key: 'phone', label: 'Phone', render: (p) => p.payer_phone ?? <Dash /> },
     {
       key: 'account',
       label: 'Account typed',
@@ -192,7 +183,8 @@ function SuspenseTab({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
       key: 'actions',
       label: 'Actions',
       hideLabel: true,
-      render: (p) => (
+      render: (p) =>
+        can('payments.record') && (
         <Button size="xs" variant="default" onClick={() => onAssign(p)} aria-label={`Assign ${p.reference ?? 'payment'}`}>
           Assign
         </Button>
@@ -227,6 +219,7 @@ function SuspenseTab({ onAssign }: { onAssign: (p: PaymentRow) => void }) {
 type Dialog = { kind: 'record' } | { kind: 'upload' } | { kind: 'assign'; payment: PaymentRow } | { kind: 'reverse'; payment: PaymentRow } | null
 
 export function PaymentsPage() {
+  const { can } = usePermissions()
   const [params, setParams] = useSearchParams()
   const tab = params.get('tab') === 'suspense' ? 'suspense' : 'all'
   // ?record=1 (the dashboard's "Record payment") opens the record dialog on arrival.
@@ -244,8 +237,8 @@ export function PaymentsPage() {
     <>
       <PageHeader
         title="Payments"
-        description="Every payment received, matched to a tenant's open invoice. Payments that matched no account wait in Suspense."
         actions={
+          can('payments.record') && (
           <>
             <Button variant="default" leftSection={<IconUpload size={16} stroke={2} />} onClick={() => setDialog({ kind: 'upload' })}>
               Upload statement
@@ -254,6 +247,7 @@ export function PaymentsPage() {
               Record payment
             </Button>
           </>
+          )
         }
       />
       <Tabs value={tab} onChange={(v) => setParams(v === 'suspense' ? { tab: 'suspense' } : {}, { replace: true })} keepMounted={false}>

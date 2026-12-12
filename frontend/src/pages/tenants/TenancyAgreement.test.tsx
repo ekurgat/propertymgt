@@ -3,10 +3,11 @@ import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, ApiError, apiBlob } from '../../api/client'
 import type { TenancyAgreement, TenancyOut, TenantDetail } from '../../api/types'
-import { renderPage } from '../../test/render'
+import { makeMe, renderPage } from '../../test/render'
 import { TenancyTab } from './TenancyTab'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
 
 const mocked = vi.mocked(api)
 const mockedBlob = vi.mocked(apiBlob)

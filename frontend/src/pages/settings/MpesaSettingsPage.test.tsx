@@ -113,11 +113,11 @@ describe('MpesaSettingsPage', () => {
     await waitFor(() => expect(screen.getByRole('textbox', { name: /^confirmation url/i })).toHaveValue(rotated.confirmation_url))
   })
 
-  it('is admin only', async () => {
+  it('is for those whose role includes the M-Pesa settings', async () => {
     role = 'company_staff'
-    serve(saved)
+    mocked.mockImplementation(async (path: string) => (path === '/roles/mine' ? { permissions: ['payments.view'] } : undefined))
     renderPage(<MpesaSettingsPage />)
-    expect(await screen.findByText(/only company admins/i)).toBeInTheDocument()
-    expect(mocked).not.toHaveBeenCalled()
+    expect(await screen.findByText(/does not include the M-Pesa connection/i)).toBeInTheDocument()
+    expect(mocked.mock.calls.map((c) => c[0])).toEqual(['/roles/mine'])
   })
 })

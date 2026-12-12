@@ -8,7 +8,7 @@ from sqlalchemy import select
 
 from app import clock
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.errors import DomainError
 from app.models import Invoice, InvoiceLine, MeterReading, Property, Tenancy, Tenant, Unit
 from app.readings import service
@@ -23,6 +23,8 @@ from app.readings.schemas import (
 router = APIRouter(prefix="/api", tags=["readings"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanReadingsView = Annotated[CompanyContext, Depends(require_perm("readings.view"))]
+CanReadingsManage = Annotated[CompanyContext, Depends(require_perm("readings.manage"))]
 
 JUMP_FACTOR = 3  # flag consumption above 3× the unit's recent average (spec §8.1)
 
@@ -65,7 +67,7 @@ def _grid_row(ctx: CompanyContext, unit: Unit, on: date,
 
 
 @router.get("/properties/{pid}/readings-grid", response_model=list[GridRow])
-def readings_grid(pid: int, ctx: Ctx,
+def readings_grid(pid: int, ctx: CanReadingsView,
                   on: Annotated[date | None, Query(alias="date")] = None) -> list[GridRow]:
     """Bulk-entry grid: every active unit of the property with its previous reading (before
     `date`, default today), the reading on `date` if entered, and flags."""
@@ -87,7 +89,7 @@ def readings_grid(pid: int, ctx: Ctx,
 
 
 @router.post("/readings/bulk", response_model=list[SavedReading])
-def bulk_readings(body: BulkReadingsIn, ctx: Ctx) -> list[SavedReading]:
+def bulk_readings(body: BulkReadingsIn, ctx: CanReadingsManage) -> list[SavedReading]:
     """Upsert one reading per unit on `reading_date` (all or nothing). Errors carry the
     offending `unit_id`: 404 unit_not_found, 422 reading_below_previous / reading_above_next,
     409 reading_already_billed / reading_conflict, 422 duplicate_unit. Draft invoices' water
@@ -121,7 +123,7 @@ def bulk_readings(body: BulkReadingsIn, ctx: Ctx) -> list[SavedReading]:
 
 
 @router.get("/units/{uid}/readings", response_model=list[UnitReadingOut])
-def unit_readings(uid: int, ctx: Ctx) -> list[UnitReadingOut]:
+def unit_readings(uid: int, ctx: CanReadingsView) -> list[UnitReadingOut]:
     """All readings of the unit, oldest first, with consumption and whether each is billed
     (on an issued invoice)."""
     if ctx.db.get(Unit, uid) is None:

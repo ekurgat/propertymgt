@@ -28,3 +28,18 @@ export function arrearsTotals(rows: ArrearsRow[]) {
     movedOutCount: rows.filter((r) => r.tenancy_status !== 'active').length,
   }
 }
+
+/** The age bands, youngest first, with the colour each takes in the ageing bars. */
+export const AGE_BANDS = [
+  { key: 'days_0_30', label: '0–30 days', color: 'var(--mantine-color-slate-4)' },
+  { key: 'days_31_60', label: '31–60 days', color: 'var(--mantine-color-amber-5)' },
+  { key: 'days_61_90', label: '61–90 days', color: 'var(--mantine-color-orange-6)' },
+  { key: 'days_90_plus', label: 'Over 90 days', color: 'var(--mantine-color-red-7)' },
+] as const
+
+/** Each band's total over `rows` in cents, with its whole-percent share of the sum (integer maths). */
+export function ageing(rows: ArrearsRow[]) {
+  const cents = AGE_BANDS.map((b) => rows.reduce((s, r) => s + toCents(r[b.key]), 0))
+  const total = cents.reduce((s, c) => s + c, 0)
+  return { total, bands: AGE_BANDS.map((b, i) => ({ ...b, cents: cents[i], share: total > 0 ? Math.round((cents[i] * 100) / total) : 0 })) }
+}

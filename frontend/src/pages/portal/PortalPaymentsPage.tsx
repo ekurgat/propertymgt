@@ -39,7 +39,7 @@ export function PortalPaymentsPage() {
 
   return (
     <>
-      <PageHeader title="Payments" description="Every payment that reached your account, newest first." />
+      <PageHeader title="Payments" />
       <Stack gap="lg">
         {isError && (
           <Alert color="red" variant="light">

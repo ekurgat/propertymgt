@@ -15,7 +15,7 @@ from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
 from app.audit import write_audit
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.config import get_settings
 from app.db import on_commit, on_rollback
 from app.errors import DomainError
@@ -25,6 +25,8 @@ from app.tenants.schemas import AgreementOut
 router = APIRouter(prefix="/api", tags=["tenants"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanTenantsManage = Annotated[CompanyContext, Depends(require_perm("tenants.manage"))]
+CanTenantsView = Annotated[CompanyContext, Depends(require_perm("tenants.view"))]
 
 MAX_AGREEMENT_BYTES = 10 * 1024 * 1024
 AGREEMENT = "agreement"
@@ -96,7 +98,7 @@ def _audit(ctx: CompanyContext, action: str, tenancy_id: int, doc: TenancyDocume
 
 
 @router.put("/tenancies/{tenancy_id}/agreement", response_model=AgreementOut)
-def upload_agreement(tenancy_id: int, file: UploadFile, ctx: Ctx) -> AgreementOut:
+def upload_agreement(tenancy_id: int, file: UploadFile, ctx: CanTenantsManage) -> AgreementOut:
     """Attach or replace the agreement. 415 unsupported_file_type, 413 file_too_large."""
     t = _tenancy(ctx, tenancy_id, lock=True)  # one upload/remove per tenancy at a time
     data = file.file.read(MAX_AGREEMENT_BYTES + 1)
@@ -135,7 +137,7 @@ def upload_agreement(tenancy_id: int, file: UploadFile, ctx: Ctx) -> AgreementOu
 
 
 @router.get("/tenancies/{tenancy_id}/agreement")
-def download_agreement(tenancy_id: int, ctx: Ctx) -> FileResponse:
+def download_agreement(tenancy_id: int, ctx: CanTenantsView) -> FileResponse:
     """The agreement file, shown inline, named as uploaded. 404 no_agreement."""
     t = _tenancy(ctx, tenancy_id)
     doc = find_agreement(ctx, t.id)
@@ -151,7 +153,7 @@ def download_agreement(tenancy_id: int, ctx: Ctx) -> FileResponse:
 
 
 @router.delete("/tenancies/{tenancy_id}/agreement", status_code=204)
-def remove_agreement(tenancy_id: int, ctx: Ctx) -> Response:
+def remove_agreement(tenancy_id: int, ctx: CanTenantsManage) -> Response:
     """Remove the agreement (the file is deleted after commit). 404 no_agreement."""
     t = _tenancy(ctx, tenancy_id, lock=True)
     doc = find_agreement(ctx, t.id)

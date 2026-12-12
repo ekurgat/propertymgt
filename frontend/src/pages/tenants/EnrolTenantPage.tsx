@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Box, Button, Checkbox, FileInput, Group, Select, SimpleGrid, Stack, Stepper, Text, TextInput, Title } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
@@ -182,7 +183,6 @@ export function EnrolTenantPage() {
       <PageHeader
         back={{ to: '/tenants', label: 'Tenants' }}
         title="Enrol tenant"
-        description="Moves a tenant into a vacant unit, opens their account and issues the move-in invoice."
       />
       <SectionCard>
         <form
@@ -190,7 +190,7 @@ export function EnrolTenantPage() {
           onSubmit={(e) => {
             e.preventDefault()
             if (active < STEPS.length - 1) next()
-            else if (!agreementError) enrol.mutate(form.values)
+            else if (!agreementError) confirmAction({ title: 'Enrol this tenant?', confirm: 'Enrol tenant', onConfirm: () => enrol.mutate(form.values) })
           }}
         >
           <Stepper active={active} onStepClick={(s) => s < active && setActive(s)} allowNextStepsSelect={false} color="control" size="sm" mb="lg">

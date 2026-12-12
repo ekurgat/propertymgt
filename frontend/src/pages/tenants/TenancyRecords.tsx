@@ -1,3 +1,4 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Anchor, Badge, Button, Group, Modal, Stack, Textarea } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconDroplet, IconFileInvoice, IconReceipt, IconReportMoney } from '@tabler/icons-react'
@@ -6,7 +7,7 @@ import { useState, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { LedgerEntry, TenancyInvoice, TenancyPayment, TenancyReading } from '../../api/types'
-import { useAuth } from '../../auth/AuthProvider'
+import { usePermissions } from '../../auth/permissions'
 import { formatDate, formatMonth } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PdfPreviewButton, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
@@ -94,7 +95,7 @@ function WaiveModal({ entry, tenancyId, onClose }: { entry: LedgerEntry | null; 
   })
   return (
     <Modal opened={entry !== null} onClose={close} title="Waive late penalty">
-      <form onSubmit={form.onSubmit((v) => waive.mutate(v.reason.trim()))}>
+      <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Waive this late penalty?', confirm: 'Waive penalty', onConfirm: () => waive.mutate(v.reason.trim()) }))}>
         <Stack gap="md">
           <Textarea label="Reason" description="Kept on the audit trail." required maxLength={200} data-autofocus {...form.getInputProps('reason')} />
           <Group justify="flex-end" gap="sm">
@@ -112,8 +113,8 @@ function WaiveModal({ entry, tenancyId, onClose }: { entry: LedgerEntry | null; 
 }
 
 export function StatementTab({ tenancyId }: { tenancyId: number }) {
-  const { me } = useAuth()
-  const isAdmin = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
+  const { can } = usePermissions()
+  const isAdmin = can('penalties.waive')
   const [target, setTarget] = useState<LedgerEntry | null>(null)
   return (
     <>

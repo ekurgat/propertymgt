@@ -11,6 +11,7 @@ from app.config import get_settings
 from app.db import platform_engine
 from app.jobs.email_outbox import drain_outbox
 from app.jobs.late_penalties import run_late_penalties
+from app.platform.billing import run_platform_billing
 
 logger = logging.getLogger(__name__)
 
@@ -33,7 +34,8 @@ PENALTIES = Job(run_late_penalties, 3600, 7351001)
 EMAIL_OUTBOX = Job(drain_outbox, 60, 7351002)
 # Jobs must be idempotent: every worker process runs the loop and may run each job once per
 # interval (the advisory lock only stops two running at the same instant).
-JOBS: list[Job] = [PENALTIES, EMAIL_OUTBOX]
+PLATFORM_BILLING = Job(run_platform_billing, 3600, 7351004)
+JOBS: list[Job] = [PENALTIES, EMAIL_OUTBOX, PLATFORM_BILLING]
 
 # monotonic time of each job's last run in this process
 _last_run: dict[Job, float] = {}

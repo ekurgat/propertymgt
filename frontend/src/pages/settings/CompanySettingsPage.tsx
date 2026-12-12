@@ -1,10 +1,11 @@
+import { confirmAction } from '../../ui/confirm'
 import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Company } from '../../api/types'
-import { useAuth } from '../../auth/AuthProvider'
+import { usePermissions } from '../../auth/permissions'
 import { formatDate } from '../../dates'
 import { ordinal, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
@@ -64,7 +65,7 @@ function Logo({ version, canEdit }: { version: number; canEdit: boolean }) {
         </Text>
       )}
       {canEdit && (
-        <FileButton accept="image/png,image/jpeg" onChange={(f) => f && upload.mutate(f)}>
+        <FileButton accept="image/png,image/jpeg" onChange={(f) => f && confirmAction({ title: 'Use this file as the company logo?', confirm: 'Upload logo', onConfirm: () => upload.mutate(f) })}>
           {(props) => (
             <Button variant="default" loading={upload.isPending} {...props}>
               Upload logo
@@ -77,9 +78,9 @@ function Logo({ version, canEdit }: { version: number; canEdit: boolean }) {
 }
 
 export function CompanySettingsPage() {
-  const { me } = useAuth()
+  const { can } = usePermissions()
   const qc = useQueryClient()
-  const canEdit = me?.companies.find((c) => c.id === me.active_company_id)?.role === 'company_admin'
+  const canEdit = can('settings.company')
   const { data, isLoading, isError } = useQuery({ queryKey: ['company'], queryFn: () => api<Company>('/company') })
   const logoVersion = useQuery({ queryKey: ['company-logo'], queryFn: () => Date.now(), staleTime: Infinity })
   const form = useForm({
@@ -138,7 +139,7 @@ export function CompanySettingsPage() {
   })
 
   const header = (
-    <PageHeader title="Company settings" description="Your details as they print on invoices and the tenant portal, and the rules for each month's billing." />
+    <PageHeader title="Company settings" />
   )
   if (isError)
     return (
@@ -169,7 +170,7 @@ export function CompanySettingsPage() {
         <SectionCard title="Logo" description="Printed on invoices and shown in the tenant portal. PNG or JPEG.">
           <Logo version={logoVersion.data ?? 0} canEdit={canEdit} />
         </SectionCard>
-        <form onSubmit={form.onSubmit((v) => save.mutate(v))}>
+        <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save company settings?', confirm: 'Save settings', onConfirm: () => save.mutate(v) }))}>
           <Stack gap="lg">
             <SectionCard title="Contact details">
               <Stack gap="md">

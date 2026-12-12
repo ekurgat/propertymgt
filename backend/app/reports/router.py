@@ -6,14 +6,15 @@ from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
 from pydantic import BaseModel
+from sqlalchemy import select
 
 from app import clock
-from app.auth.deps import CompanyContext, require_role
+from app.auth.deps import CompanyContext, require_perm, require_role
 from app.errors import DomainError
 from app.maintenance import service as maintenance
 from app.maintenance.schemas import MaintenanceReportRow
 from app.maintenance.schemas import Status as MaintenanceStatus
-from app.models import Company, MaintenanceRequest, Tenancy
+from app.models import Company, MaintenanceRequest, Payment, Property, Tenancy, Unit
 from app.payments.router import payment_rows
 from app.payments.schemas import PaymentRow
 from app.reports import pdf, service
@@ -23,6 +24,9 @@ from app.tenants.schemas import LedgerEntryOut, MoneyOut
 router = APIRouter(prefix="/api", tags=["reports"])
 
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
+CanDashboardView = Annotated[CompanyContext, Depends(require_perm("dashboard.view"))]
+CanReportsView = Annotated[CompanyContext, Depends(require_perm("reports.view"))]
+CanTenantsView = Annotated[CompanyContext, Depends(require_perm("tenants.view"))]
 Format = Literal["json", "csv", "pdf"]
 StatementFormat = Literal["json", "pdf"]
 TenancyFilter = Literal["active", "ended", "all"]
@@ -132,18 +136,44 @@ def _company_name(ctx: CompanyContext) -> str:
     return ctx.db.get(Company, ctx.company_id).name
 
 
+def _scope(ctx: CompanyContext, property_id: int | None) -> list[str]:
+    """Checks a report's ?property_id (404 when unknown or another company's: RLS hides it)
+    and returns the PDF subtitle line naming the property; [] for the whole company."""
+    if property_id is None:
+        return []
+    prop = ctx.db.get(Property, property_id)
+    if prop is None:
+        raise DomainError(404, "not_found")
+    return [f"Property: {prop.name}"]
+
+
+def _of(rows: list, property_id: int | None) -> list:
+    """`rows` (dicts with a property_id) for one property, or all of them."""
+    return rows if property_id is None else [r for r in rows if r["property_id"] == property_id]
+
+
 def _report(ctx: CompanyContext, title: str, subtitle: list[str], *blocks) -> pdf.Report:
     return pdf.Report(company_name=_company_name(ctx), title=title, subtitle=subtitle,
                       blocks=list(blocks))
 
 
 @router.get("/dashboard", response_model=Dashboard)
-def dashboard(ctx: Ctx, months: int = 6) -> Dashboard:
+def dashboard(ctx: CanDashboardView, months: int = 6, property_id: int | None = None) -> Dashboard:
+    """The company's dashboard, or one property's with ?property_id. Suspense, the next
+    billing date and the open-maintenance count (sidebar badge) stay company-wide."""
     if months not in (6, 12):
         raise DomainError(422, "invalid_months")
+    conds = []
+    if property_id is not None:
+        if ctx.db.get(Property, property_id) is None:  # RLS: another company's is unseen
+            raise DomainError(404, "not_found")
+        conds.append(Payment.tenancy_id.in_(
+            select(Tenancy.id).join(Unit, Unit.id == Tenancy.unit_id)
+            .where(Unit.property_id == property_id)))
     company = ctx.db.get(Company, ctx.company_id)
-    data = service.dashboard(ctx.db, billing_day=company.billing_day, months_back=months)
-    return Dashboard(**data, recent_payments=payment_rows(ctx.db, limit=5),
+    data = service.dashboard(ctx.db, billing_day=company.billing_day, months_back=months,
+                             property_id=property_id)
+    return Dashboard(**data, recent_payments=payment_rows(ctx.db, *conds, limit=5),
                      open_maintenance=maintenance.open_counts(ctx.db)[0])
 
 
@@ -153,9 +183,10 @@ ARREARS_MONEY = ("balance", *service.BUCKETS, "deposit_outstanding")
 
 
 @router.get("/reports/arrears", response_model=list[ArrearsRow])
-def arrears_report(ctx: Ctx, format: Format = "json"):
+def arrears_report(ctx: CanReportsView, property_id: int | None = None, format: Format = "json"):
     """Tenancies owing money, with aging buckets (oldest-unpaid-first, deposit excluded)."""
-    rows = [ArrearsRow(**r) for r in service.arrears(ctx.db)]
+    scope = _scope(ctx, property_id)
+    rows = [ArrearsRow(**r) for r in _of(service.arrears(ctx.db), property_id)]
 
     def report():
         cols = [pdf.Col("tenant_name", "Tenant", width=2), pdf.Col("account_number", "Account"),
@@ -168,7 +199,7 @@ def arrears_report(ctx: Ctx, format: Format = "json"):
                 pdf.Col("days_61_90", "61-90 days", "money"),
                 pdf.Col("days_90_plus", "90+ days", "money"),
                 pdf.Col("deposit_outstanding", "Deposit due", "money")]
-        return _report(ctx, "Tenant arrears and ageing", [pdf.as_at_label()],
+        return _report(ctx, "Tenant arrears and ageing", [*scope, pdf.as_at_label()],
                        pdf.table_from(rows, cols, totals=pdf.sum_fields(rows, ARREARS_MONEY)))
 
     return _out(rows, format, "arrears", ArrearsRow, report)
@@ -176,22 +207,24 @@ def arrears_report(ctx: Ctx, format: Format = "json"):
 
 @router.get("/reports/collections", response_model=list[CollectionsRow])
 def collections_report(
-    ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
-    to: date | None = None, format: Format = "json",
+    ctx: CanReportsView, from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None, property_id: int | None = None, format: Format = "json",
 ):
     """Month × property: billed and collected. Default: the last 6 months."""
+    scope = _scope(ctx, property_id)
     last = (to or clock.today()).replace(day=1)
     first = (from_ or service.add_months(last, -5)).replace(day=1)
     if first > last:
         raise DomainError(422, "invalid_date_range")
-    rows = [CollectionsRow(**r) for r in service.collections(ctx.db, first, last)]
+    rows = [CollectionsRow(**r)
+            for r in _of(service.collections(ctx.db, first, last), property_id)]
 
     def report():
         cols = [pdf.Col("month", "Month", "month"),
                 pdf.Col("property_name", "Property", width=2.5),
                 pdf.Col("billed", "Billed", "money"), pdf.Col("collected", "Collected", "money")]
         sub = f"{pdf.fmt_month(first)} to {pdf.fmt_month(last)}"
-        return _report(ctx, "Rent collection", [sub],
+        return _report(ctx, "Rent collection", [*scope, sub],
                        pdf.table_from(rows, cols,
                                       totals=pdf.sum_fields(rows, ("billed", "collected"))))
 
@@ -199,8 +232,9 @@ def collections_report(
 
 
 @router.get("/reports/occupancy", response_model=list[OccupancyRow])
-def occupancy_report(ctx: Ctx, format: Format = "json"):
-    rows = [OccupancyRow(**r) for r in service.occupancy(ctx.db)]
+def occupancy_report(ctx: CanReportsView, property_id: int | None = None, format: Format = "json"):
+    scope = _scope(ctx, property_id)
+    rows = [OccupancyRow(**r) for r in _of(service.occupancy(ctx.db), property_id)]
 
     def report():
         cols = [pdf.Col("property_name", "Property", width=3),
@@ -210,7 +244,7 @@ def occupancy_report(ctx: Ctx, format: Format = "json"):
         occupied = sum(r.occupied for r in rows)
         totals = {"total_units": units, "occupied": occupied, "vacant": units - occupied,
                   "occupancy_rate": service.percent(occupied, units) or service.ZERO}
-        return _report(ctx, "Occupancy and vacancy", [pdf.as_at_label()],
+        return _report(ctx, "Occupancy and vacancy", [*scope, pdf.as_at_label()],
                        pdf.table_from(rows, cols, totals=totals))
 
     return _out(rows, format, "occupancy", OccupancyRow, report)
@@ -240,9 +274,13 @@ class TenantRegisterRow(BaseModel):
 
 
 @router.get("/reports/tenant-register", response_model=list[TenantRegisterRow])
-def tenant_register_report(ctx: Ctx, status: TenancyFilter = "active", format: Format = "json"):
-    """One row per tenancy; with status=all also tenants without any tenancy."""
-    rows = [TenantRegisterRow(**r) for r in service.tenant_register(ctx.db, status)]
+def tenant_register_report(ctx: CanReportsView, status: TenancyFilter = "active",
+                           property_id: int | None = None, format: Format = "json"):
+    """One row per tenancy; with status=all also tenants without any tenancy (those belong
+    to no property, so a property filter leaves them out)."""
+    scope = _scope(ctx, property_id)
+    rows = [TenantRegisterRow(**r)
+            for r in _of(service.tenant_register(ctx.db, status), property_id)]
 
     def report():
         cols = [pdf.Col("tenant_name", "Tenant", width=1.8), pdf.Col("phone", "Phone", width=1.2),
@@ -258,7 +296,7 @@ def tenant_register_report(ctx: Ctx, status: TenancyFilter = "active", format: F
                 pdf.Col("balance", "Balance", "money")]
         sub = f"{len(rows)} records · tenancies: {status} · {pdf.as_at_label()}"
         rent = sum((r.monthly_rent or service.ZERO for r in rows), service.ZERO)
-        return _report(ctx, "Tenant register", [sub], pdf.table_from(
+        return _report(ctx, "Tenant register", [*scope, sub], pdf.table_from(
             rows, cols, totals={"monthly_rent": rent, **pdf.sum_fields(rows, ("balance",))}))
 
     return _out(rows, format, "tenant-register", TenantRegisterRow, report)
@@ -286,8 +324,9 @@ ROLL_MONEY = ("monthly_rent", "recurring_charges", "expected_monthly", "balance"
 
 
 @router.get("/reports/rent-roll", response_model=list[RentRollRow])
-def rent_roll_report(ctx: Ctx, property_id: int | None = None, format: Format = "json"):
+def rent_roll_report(ctx: CanReportsView, property_id: int | None = None, format: Format = "json"):
     """One row per active unit of an active property, vacant units included."""
+    scope = _scope(ctx, property_id)
     rows = [RentRollRow(**r) for r in service.rent_roll(ctx.db, property_id)]
 
     def report():
@@ -305,8 +344,7 @@ def rent_roll_report(ctx: Ctx, property_id: int | None = None, format: Format = 
         sub = [(f"{pdf.as_at_label()} · {len(rows)} units, {len(rows) - len(vacant)} occupied,"
                f" {len(vacant)} vacant"),
                f"Vacant-unit potential (asking rent): KSh {pdf.fmt_money(potential)} a month"]
-        if property_id is not None and rows:
-            sub.insert(0, f"Property: {rows[0].property_name}")
+        sub[:0] = scope
         return _report(ctx, "Rent roll", sub, pdf.table_from(
             rows, cols, totals=pdf.sum_fields(rows, ROLL_MONEY)))
 
@@ -330,9 +368,11 @@ class DepositRow(BaseModel):
 
 
 @router.get("/reports/deposits", response_model=list[DepositRow])
-def deposits_report(ctx: Ctx, status: TenancyFilter = "all", format: Format = "json"):
+def deposits_report(ctx: CanReportsView, status: TenancyFilter = "all", property_id: int | None = None,
+                    format: Format = "json"):
     """Security deposits (derivation: `service.deposits`)."""
-    rows = [DepositRow(**r) for r in service.deposits(ctx.db, status)]
+    scope = _scope(ctx, property_id)
+    rows = [DepositRow(**r) for r in _of(service.deposits(ctx.db, status), property_id)]
 
     def report():
         cols = [pdf.Col("tenant_name", "Tenant", width=1.8),
@@ -347,7 +387,7 @@ def deposits_report(ctx: Ctx, status: TenancyFilter = "all", format: Format = "j
                 pdf.Col("deposit_refunded", "Refunded", "money"),
                 pdf.Col("deposit_held", "Held", "money")]
         sub = f"Tenancies: {status} · {pdf.as_at_label()}"
-        return _report(ctx, "Security deposits", [sub], pdf.table_from(
+        return _report(ctx, "Security deposits", [*scope, sub], pdf.table_from(
             rows, cols, totals=pdf.sum_fields(rows, service.DEPOSIT_TOTALS)))
 
     return _out(rows, format, "deposits", DepositRow, report)
@@ -392,7 +432,7 @@ class Executive(BaseModel):
 EXEC_MONEY = ("expected_monthly", "billed_this_month", "collected_this_month", "arrears")
 
 
-def _executive_pdf(ctx: CompanyContext, data: Executive) -> pdf.Report:
+def _executive_pdf(ctx: CompanyContext, data: Executive, scope: list[str]) -> pdf.Report:
     p = data.portfolio
     rate = "-" if p.collection_rate is None else f"{p.collection_rate:.2f}%"
     kpis = pdf.Kpis(title="Portfolio", per_row=4, items=[
@@ -428,26 +468,29 @@ def _executive_pdf(ctx: CompanyContext, data: Executive) -> pdf.Report:
     month_table = pdf.table_from(
         data.collections_by_month, month_cols, title="Last 6 months",
         totals=pdf.sum_fields(data.collections_by_month, ("billed", "collected")))
-    return _report(ctx, "Executive summary", [pdf.as_at_label(data.as_at)], kpis, prop_table,
-                   month_table)
+    return _report(ctx, "Executive summary", [*scope, pdf.as_at_label(data.as_at)], kpis,
+                   prop_table, month_table)
 
 
 @router.get("/reports/executive", response_model=Executive)
-def executive_report(ctx: Ctx, format: Format = "json"):
-    """Executive summary (`service.executive`). csv = the per-property table."""
-    open_n, urgent_n = maintenance.open_counts(ctx.db)
+def executive_report(ctx: CanReportsView, property_id: int | None = None, format: Format = "json"):
+    """Executive summary (`service.executive`), for the company or one property.
+    csv = the per-property table."""
+    scope = _scope(ctx, property_id)
+    open_n, urgent_n = maintenance.open_counts(ctx.db, property_id)
     data = Executive(**service.executive(ctx.db, open_maintenance=open_n,
-                                         urgent_maintenance=urgent_n))
+                                         urgent_maintenance=urgent_n, property_id=property_id))
     if format == "json":
         return data
     return _out(data.properties, format, "executive", ExecutiveProperty,
-                lambda: _executive_pdf(ctx, data))
+                lambda: _executive_pdf(ctx, data, scope))
 
 
 @router.get("/reports/maintenance", response_model=list[MaintenanceReportRow])
 def maintenance_report(
-    ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
-    to: date | None = None, status: MaintenanceStatus | None = None, format: Format = "json",
+    ctx: CanReportsView, from_: Annotated[date | None, Query(alias="from")] = None,
+    to: date | None = None, status: MaintenanceStatus | None = None,
+    property_id: int | None = None, format: Format = "json",
 ):
     """Requests created on Nairobi dates from..to (default: the 90 days up to today), newest
     first, with days_open (to resolved_at, or to today while unresolved)."""
@@ -455,7 +498,10 @@ def maintenance_report(
     first = from_ or last - timedelta(days=90)
     if first > last:
         raise DomainError(422, "invalid_date_range")
+    scope = _scope(ctx, property_id)
     conds = list(maintenance.created_between(first, last))
+    if property_id is not None:
+        conds.append(MaintenanceRequest.property_id == property_id)
     if status is not None:
         conds.append(MaintenanceRequest.status == status)
     rows = [MaintenanceReportRow(**r) for r in maintenance.rows(ctx.db, *conds)]
@@ -471,7 +517,7 @@ def maintenance_report(
                 pdf.Col("assigned_to", "Assigned to", width=1.1),
                 pdf.Col("days_open", "Days open", "int", 0.7)]
         period = f"{pdf.fmt_day(first)} to {pdf.fmt_day(last)}"
-        sub = [period + (f" · status: {status}" if status else ""),
+        sub = [*scope, period + (f" · status: {status}" if status else ""),
                *maintenance.summary([r.model_dump() for r in rows])]
         return _report(ctx, "Complaints and maintenance", sub, pdf.table_from(rows, cols))
 
@@ -482,7 +528,7 @@ def maintenance_report(
 
 @router.get("/tenancies/{tenancy_id}/statement", response_model=list[LedgerEntryOut])
 def tenancy_statement(
-    tenancy_id: int, ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = None,
+    tenancy_id: int, ctx: CanTenantsView, from_: Annotated[date | None, Query(alias="from")] = None,
     to: date | None = None, format: StatementFormat = "json",
 ):
     """Ledger rows dated from..to after an opening-balance row (`app.reports.statement`)."""

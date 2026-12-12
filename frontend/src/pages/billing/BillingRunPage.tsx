@@ -1,6 +1,7 @@
+import { confirmAction } from '../../ui/confirm'
 import { Accordion, Alert, Anchor, Button, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconRefresh, IconSend } from '@tabler/icons-react'
+import { IconCalendarDollar, IconCalendarEvent, IconFileInvoice, IconRefresh, IconSend } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { api } from '../../api/client'
@@ -10,6 +11,7 @@ import { formatKsh, fromCents, toCents } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { InvoiceLines, InvoiceSummary } from '../invoices/InvoiceLines'
+import { usePermissions } from '../../auth/permissions'
 
 type PropertyTotal = BillingRunDetail['properties'][number]
 
@@ -60,6 +62,7 @@ function InvoiceItem({ inv, editable }: { inv: BillingRunInvoice; editable: bool
 }
 
 export function BillingRunPage() {
+  const { can } = usePermissions()
   const id = Number(useParams().id)
   const qc = useQueryClient()
   const { data: run, isLoading, isError } = useQuery({ queryKey: ['billing-run', id], queryFn: () => api<BillingRunDetail>(`/billing-runs/${id}`) })
@@ -132,25 +135,38 @@ export function BillingRunPage() {
     })
 
   return (
-    <>
+    <div className="tenms-dense">
       <PageHeader
         back={{ to: '/billing', label: 'Billing' }}
         title={run ? `${formatMonth(run.period)} billing run` : <Skeleton height={28} width={280} radius="sm" />}
+        lead={
+          <span className="tenms-avatar tenms-avatar-lg" aria-hidden>
+            <IconCalendarDollar size={22} stroke={1.6} />
+          </span>
+        }
         description={
-          run &&
-          (run.status === 'issued'
-            ? `Issued ${run.issued_at ? formatDate(run.issued_at) : ''}. Every invoice in this run is numbered and on the tenants' statements.`
-            : 'Check each draft, fix any flagged water lines, then issue. Draft balances brought forward are provisional until issue.')
+          run && (
+            <span className="tenms-meta">
+            <span>
+                <IconCalendarEvent size={14} stroke={1.75} aria-hidden />
+                Generated {formatDate(run.created_at)}
+              </span>
+            <span>
+                <IconFileInvoice size={14} stroke={1.75} aria-hidden />
+                {plural(run.invoice_count, 'invoice')}
+              </span>
+          </span>
+          )
         }
         actions={
           run && (
             <>
-              {run.is_latest && (
-                <Button variant="default" leftSection={<IconRefresh size={16} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
+              {run.is_latest && can('billing.manage') && (
+                <Button variant="default" leftSection={<IconRefresh size={16} stroke={2} />} loading={refresh.isPending} onClick={() => confirmAction({ title: 'Refresh the draft invoices in this run?', confirm: 'Refresh', onConfirm: () => refresh.mutate() })}>
                   Refresh
                 </Button>
               )}
-              {run.status === 'draft' && drafts.length > 0 && (
+              {run.status === 'draft' && drafts.length > 0 && can('billing.manage') && (
                 <Button leftSection={<IconSend size={16} stroke={2} />} loading={issue.isPending} disabled={blockedIssue} onClick={confirmIssue}>
                   Issue invoices
                 </Button>
@@ -159,9 +175,9 @@ export function BillingRunPage() {
           )
         }
       />
-      {isLoading && <Skeleton height={88} mb="lg" />}
+      {isLoading && <Skeleton height={88} mb="md" />}
       {run && (
-        <Stack gap="lg">
+        <Stack gap="md">
           {run.missing_count > 0 && (
             <Alert
               color="orange"
@@ -182,15 +198,15 @@ export function BillingRunPage() {
                     </Anchor>
                   </>
                 )}
-                {run.is_latest && (
-                  <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => refresh.mutate()}>
+                {run.is_latest && can('billing.manage') && (
+                  <Button size="xs" leftSection={<IconRefresh size={14} stroke={2} />} loading={refresh.isPending} onClick={() => confirmAction({ title: 'Refresh the draft invoices in this run?', confirm: 'Refresh', onConfirm: () => refresh.mutate() })}>
                     Refresh run
                   </Button>
                 )}
               </Stack>
             </Alert>
           )}
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
             <StatCard label="Status" value={<StatusBadge status={run.status} />} hint={`Generated ${formatDate(run.created_at)}`} />
             <StatCard label="Invoices" value={run.invoice_count} hint={run.status === 'draft' ? `${drafts.length} draft` : 'Void invoices excluded'} />
             <StatCard label="New charges" value={<Money value={run.charges} />} hint="Excludes balances brought forward" />
@@ -214,6 +230,6 @@ export function BillingRunPage() {
           )}
         </Stack>
       )}
-    </>
+    </div>
   )
 }

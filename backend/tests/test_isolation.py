@@ -39,6 +39,9 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("PATCH", "/api/units/{unit_id}", {"label": "Hijacked"}),
     ("POST", "/api/units/{unit_id}/archive", None),
     ("POST", "/api/staff/{membership_id}/deactivate", None),
+    ("PUT", "/api/staff/{membership_id}/role", {"role_id": None}),
+    ("PATCH", "/api/roles/{role_id}", {"name": "Hijacked"}),
+    ("DELETE", "/api/roles/{role_id}", None),
     ("GET", "/api/tenants/{tenant_id}", None),
     ("PATCH", "/api/tenants/{tenant_id}", {"full_name": "Hijacked"}),
     ("POST", "/api/tenants/{tenant_id}/invite", None),
@@ -112,6 +115,11 @@ def world(owner_engine, client):
             admin_m = add_membership(c, co, admin, "company_admin")
             staff = make_user(c, f"staff@{key}.co.ke", full_name=f"{name} Staffer")
             staff_m = add_membership(c, co, staff, "company_staff")
+            role = c.execute(
+                text("insert into company_roles (company_id, name) values (:c, 'Clerk') "
+                     "returning id"), {"c": co}).scalar_one()
+            c.execute(text("update memberships set role_id = :r where id = :m"),
+                      {"r": role, "m": staff_m})
             prop = c.execute(
                 text(
                     "insert into properties (company_id, name, location) "
@@ -223,7 +231,7 @@ def world(owner_engine, client):
             )
             ids[key] = {
                 "move_out_charge": move_out_charge,
-                "penalty": penalty, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
+                "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
                 "run": run, "invoice": invoice, "line": line, "payment": payment,
                 "unmatched": unmatched, "import": imp, "portfolio_import": pimp,
@@ -242,7 +250,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
-                      "statement_imports", "imports", "maintenance_requests")
+                      "statement_imports", "imports", "maintenance_requests", "company_roles")
         }
 
 
@@ -338,6 +346,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
         penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
+        role_id=b["role"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

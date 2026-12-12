@@ -1,5 +1,5 @@
-import { Alert, Button } from '@mantine/core'
-import { IconDownload } from '@tabler/icons-react'
+import { Alert, Button, TextInput } from '@mantine/core'
+import { IconDownload, IconSearch } from '@tabler/icons-react'
 import type { ReactNode } from 'react'
 import { PdfPreviewButton, TableSkeleton } from '../../ui'
 import { withFormat } from './paths'
@@ -34,4 +34,19 @@ export function ReportBody<T>({ query, cols, empty, children }: { query: { data?
     )
   if (!query.data?.length) return <>{empty}</>
   return <>{children(query.data)}</>
+}
+
+/** The small search box in a report's filter bar. It narrows the table on screen only. */
+export function TableSearch({ value, onChange, label, placeholder }: { value: string; onChange: (v: string) => void; label: string; placeholder: string }) {
+  return (
+    <TextInput
+      size="xs"
+      aria-label={label}
+      placeholder={placeholder}
+      leftSection={<IconSearch size={14} stroke={1.75} />}
+      value={value}
+      onChange={(e) => onChange(e.currentTarget.value)}
+      w={{ base: '100%', xs: 240 }}
+    />
+  )
 }

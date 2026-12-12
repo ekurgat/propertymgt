@@ -12,7 +12,8 @@ when a company with the name already exists it does nothing (pass --name for ano
 removing a company is not offered because the ledger is append-only by design).
 
 The demo logins are written to backend/.env (gitignored) as DEMO_ADMIN_EMAIL /
-DEMO_ADMIN_PASSWORD / DEMO_TENANT_EMAIL / DEMO_TENANT_PASSWORD. Passwords are never printed.
+DEMO_ADMIN_PASSWORD, DEMO_STAFF_EMAIL / DEMO_STAFF_PASSWORD and DEMO_TENANT_EMAIL /
+DEMO_TENANT_PASSWORD. Passwords are never printed.
 """
 
 import argparse
@@ -71,6 +72,7 @@ TENANTS = [
      [("garbage", "Garbage collection", 300)], [1, 1, "stmt"]),
 ]
 PORTAL_TENANT = "Wanjiru Kamau"
+STAFF_USER = "Naliaka Wekesa"
 MOVED_OUT = "Esther Chebet"
 METHODS = ["mpesa"] * 7 + ["bank", "cash"]
 
@@ -273,12 +275,30 @@ class Seeder:
             tenant.close()
         return email, password
 
+    def staff_user(self) -> tuple[str, str]:
+        """Invite a company_staff user and accept the invitation."""
+        email = email_for(STAFF_USER, self.domain)
+        password = secrets.token_urlsafe(14)
+        mark = outbox_mark()
+        self.staff.post("/staff/invitations", {"email": email, "full_name": STAFF_USER,
+                                               "role": "company_staff"}, expect=201)
+        token = invitation_token(email, mark)
+        member = Api(self.base)
+        try:
+            member.post(f"/invitations/{token}/accept", {"password": password})
+        finally:
+            member.close()
+        return email, password
+
     def run(self) -> None:
         periods = [add_months(self.current, n) for n in (-3, -2, -1)]
         # Logins go to .env as soon as each user exists, so a later failure keeps them.
         admin_email, admin_pw = self.company()
         set_env_values({"DEMO_ADMIN_EMAIL": admin_email, "DEMO_ADMIN_PASSWORD": admin_pw})
         print(f"company '{self.name}' created and approved (DEMO_ADMIN_* in backend/.env)")
+        staff_email, staff_pw = self.staff_user()
+        set_env_values({"DEMO_STAFF_EMAIL": staff_email, "DEMO_STAFF_PASSWORD": staff_pw})
+        print(f"staff login for {STAFF_USER} (DEMO_STAFF_* in backend/.env)")
         self.properties()
         print(f"{len(PROPERTIES)} properties, {len(self.units)} units")
         self.enrol(add_months(self.current, -4))

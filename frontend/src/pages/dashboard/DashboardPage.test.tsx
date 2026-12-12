@@ -2,7 +2,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import dayjs from 'dayjs'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
-import type { BillingRunSummary, Dashboard } from '../../api/types'
+import type { BillingRunSummary, Dashboard, Property } from '../../api/types'
 import { todayISO } from '../../dates'
 import { makeMe, renderPage } from '../../test/render'
 import { payment, unmatched } from '../payments/fixtures'
@@ -37,8 +37,21 @@ const twelve: Dashboard = {
 }
 const draftRun: BillingRunSummary = { id: 9, period: '2026-12-01', status: 'draft', created_at: '2026-12-05T08:00:00Z', issued_at: null, invoice_count: 11, charges: '330781.00' }
 
-function serve(d: Dashboard = dashboard, runs: BillingRunSummary[] = []) {
+const prop = (id: number, name: string): Property => ({ id, name, location: null, water_rate_override: null, is_active: true, unit_count: 6, occupied_count: 5 })
+const kilimaCourt: Dashboard = {
+  ...dashboard,
+  collected_this_month: '40000.00',
+  billed_this_month: '55000.00',
+  arrears_total: '12000.00',
+  occupancy: { occupied: 5, total: 6 },
+  recent_payments: [payment()],
+  collected_trend: { this_month_to_date: '40000.00', last_month_same_period: '0.00', change_pct: null },
+}
+
+function serve(d: Dashboard = dashboard, runs: BillingRunSummary[] = [], properties: Property[] = []) {
   mocked.mockImplementation(async (path: string) => {
+    if (path === '/properties') return properties
+    if (path === '/dashboard?months=6&property_id=2') return kilimaCourt
     if (path === '/dashboard?months=6') return d
     if (path === '/dashboard?months=12') return twelve
     if (path === '/billing-runs') return runs
@@ -174,5 +187,35 @@ describe('DashboardPage', () => {
     renderPage(<DashboardPage />)
     await screen.findByText('Billed this month')
     await waitFor(() => expect(stat('Billed this month')).toHaveTextContent('Issued'))
+  })
+
+  it('has no property picker for a company with a single property', async () => {
+    serve(dashboard, [], [prop(1, 'Mvule Gardens')])
+    renderPage(<DashboardPage />)
+    expect(await screen.findByText('Collected this month')).toBeInTheDocument()
+    expect(screen.queryByRole('combobox', { name: 'Dashboard view' })).not.toBeInTheDocument()
+  })
+
+  it('shows one property when the view is ?property=<id>', async () => {
+    serve(dashboard, [], [prop(1, 'Mvule Gardens'), prop(2, 'Kilima Court')])
+    renderPage(<DashboardPage />, '/dashboard?property=2')
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/dashboard?months=6&property_id=2'))
+    await waitFor(() => expect(stat('Collected this month')).toHaveTextContent('KSh 40,000.00'))
+    expect(screen.getByRole('combobox', { name: 'Dashboard view' })).toHaveValue('Kilima Court')
+    expect(stat('Arrears')).toHaveTextContent('KSh 12,000.00')
+    expect(stat('Arrears')).toHaveTextContent('Owed by active tenants of Kilima Court')
+    expect(stat('Occupancy')).toHaveTextContent('5 of 6')
+    expect(within(stat('Occupancy')).getByRole('link', { name: 'Manage units' })).toHaveAttribute('href', '/properties/2')
+    // suspense belongs to no property: the card says so and keeps the company figure
+    expect(stat('Unmatched payments, all properties')).toHaveTextContent('KSh 7,500.00 in Suspense to assign')
+    expect(screen.getByText('Payments from tenants of Kilima Court.')).toBeInTheDocument()
+  })
+
+  it('stays on the company view and offers the picker when no property is chosen', async () => {
+    serve(dashboard, [], [prop(1, 'Mvule Gardens'), prop(2, 'Kilima Court')])
+    renderPage(<DashboardPage />)
+    expect(await screen.findByRole('combobox', { name: 'Dashboard view' })).toHaveValue('All properties')
+    expect(stat('Collected this month')).toHaveTextContent('KSh 153,000.50')
+    expect(mocked).not.toHaveBeenCalledWith('/dashboard?months=6&property_id=2')
   })
 })

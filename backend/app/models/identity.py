@@ -1,6 +1,7 @@
 from datetime import datetime
 
 from sqlalchemy import BigInteger, DateTime, ForeignKey, Text, UniqueConstraint, text
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedMixin, IdMixin
@@ -24,7 +25,20 @@ class Membership(IdMixin, CreatedMixin, Base):
     company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
     user_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("users.id"))
     role: Mapped[str] = mapped_column(Text)
+    # company_staff only: the staff role (NULL = the company's default role)
+    role_id: Mapped[int | None] = mapped_column(BigInteger)
     is_active: Mapped[bool] = mapped_column(server_default=text("true"))
+
+
+class CompanyRole(IdMixin, CreatedMixin, Base):
+    """A company's staff role: a named list of permission keys (app.auth.permissions)."""
+
+    __tablename__ = "company_roles"
+
+    company_id: Mapped[int] = mapped_column(BigInteger, ForeignKey("companies.id"))
+    name: Mapped[str] = mapped_column(Text)
+    is_default: Mapped[bool] = mapped_column(server_default=text("false"))
+    permissions: Mapped[list[str]] = mapped_column(ARRAY(Text), server_default=text("'{}'"))
 
 
 class Invitation(IdMixin, CreatedMixin, Base):
@@ -34,6 +48,8 @@ class Invitation(IdMixin, CreatedMixin, Base):
     email: Mapped[str] = mapped_column(Text)
     full_name: Mapped[str] = mapped_column(Text)
     role: Mapped[str] = mapped_column(Text)
+    # company_staff only: the staff role given on accept (NULL = the default role)
+    role_id: Mapped[int | None] = mapped_column(BigInteger)
     token_hash: Mapped[str] = mapped_column(Text, unique=True)
     expires_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     accepted_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

@@ -1,4 +1,4 @@
-import { Alert, Button, Group, SegmentedControl, Stack, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Group, SegmentedControl, Text, TextInput } from '@mantine/core'
 import { useDebouncedValue } from '@mantine/hooks'
 import { IconSearch, IconUserPlus, IconUsers } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { TenantListItem } from '../../api/types'
 import { Dash, DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
+import { usePermissions } from '../../auth/permissions'
 
 type StatusFilter = 'active' | 'ended' | 'all'
 
@@ -14,17 +15,10 @@ const columns: DataColumn<TenantListItem>[] = [
   {
     key: 'tenant',
     label: 'Tenant',
-    render: (t) => (
-      <Stack gap={0}>
-        <RowKey to={`/tenants/${t.id}`}>{t.full_name}</RowKey>
-        {t.phone && (
-          <Text size="xs" c="dimmed">
-            {t.phone}
-          </Text>
-        )}
-      </Stack>
-    ),
+    render: (t) => <RowKey to={`/tenants/${t.id}`}>{t.full_name}</RowKey>,
   },
+  { key: 'phone', label: 'Phone', render: (t) => t.phone ?? <Dash /> },
+  { key: 'email', label: 'Email', render: (t) => t.email ?? <Dash /> },
   { key: 'account', label: 'Account', render: (t) => t.account_number ?? <Dash /> },
   {
     key: 'unit',
@@ -51,6 +45,7 @@ const columns: DataColumn<TenantListItem>[] = [
 ]
 
 export function TenantsPage() {
+  const { can } = usePermissions()
   const [q, setQ] = useState('')
   const [status, setStatus] = useState<StatusFilter>('active')
   const [debounced] = useDebouncedValue(q.trim(), 250)
@@ -69,11 +64,12 @@ export function TenantsPage() {
     <>
       <PageHeader
         title="Tenants"
-        description="Everyone renting from this company, with their unit, account number and balance owed."
         actions={
-          <Button component={Link} to="/tenants/new" leftSection={<IconUserPlus size={16} stroke={2} />}>
-            Enrol tenant
-          </Button>
+          can('tenants.manage') && (
+            <Button component={Link} to="/tenants/new" leftSection={<IconUserPlus size={16} stroke={2} />}>
+              Enrol tenant
+            </Button>
+          )
         }
       />
       <SectionCard flush>
@@ -109,9 +105,11 @@ export function TenantsPage() {
             title="No tenants yet"
             description="Enrol a tenant into a vacant unit. TenMS issues the move-in invoice and starts their statement."
             action={
-              <Button component={Link} to="/tenants/new" variant="default">
-                Enrol tenant
-              </Button>
+              can('tenants.manage') && (
+                <Button component={Link} to="/tenants/new" variant="default">
+                  Enrol tenant
+                </Button>
+              )
             }
           />
         )}
@@ -120,7 +118,7 @@ export function TenantsPage() {
         )}
         {data && data.length > 0 && (
           <div style={{ opacity: isPlaceholderData ? 0.6 : 1, transition: 'opacity 150ms ease-out' }}>
-            <DataTable caption="Tenants" minWidth={720} rows={data} rowKey={(t) => t.id} columns={columns} />
+            <DataTable caption="Tenants" minWidth={960} rows={data} rowKey={(t) => t.id} columns={columns} />
           </div>
         )}
       </SectionCard>

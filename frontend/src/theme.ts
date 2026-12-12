@@ -1,5 +1,6 @@
 import {
   ActionIcon,
+  Alert,
   alpha,
   Anchor,
   AppShell,
@@ -13,9 +14,11 @@ import {
   Menu,
   Modal,
   Notification,
+  Pagination,
   Paper,
   Popover,
   SegmentedControl,
+  Stepper,
   Switch,
   Table,
   Tabs,
@@ -24,10 +27,11 @@ import {
 } from '@mantine/core'
 
 /*
- * TenMS visual system, "The Slate Ledger".
- * Modern SaaS: a slate (#334155) sidebar and primary colour on a pale grey
- * page (#f8f9fa), white cards with a 1px #e9ecef border, 12px corners and the
- * faintest shadow, pill badges. DESIGN.md documents it.
+ * TenMS visual system, "The Slate Ledger", light by default.
+ * A white sidebar and top bar around a cool pale page (#f7f8fa); white cards with a 1px #e6e9ee
+ * border, 14px corners and the faintest shadow; pill badges. One brand accent, the teal of the
+ * TenMS logo, marks what can be pressed and where you are; text is the logo's navy ink. Type is
+ * Geist. DESIGN.md documents it.
  */
 
 // Shade 5 is the filled shade in both schemes (primaryShade below).
@@ -35,17 +39,23 @@ const marigold: MantineColorsTuple = [
   '#FFF8E1', '#FFEFB8', '#FFE48A', '#FFD85A', '#FCCB2E',
   '#F2B705', '#D49E00', '#A87C00', '#7A5A00', '#4D3900',
 ]
-// The main theme colour. Shade 5 (#334155) is the light-scheme filled shade, shade 6 (#1e293b) its
-// hover; the dark scheme fills with shade 4 (#64748b) so controls stay visible on the dark panels.
+// The brand accent: the teal line of the TenMS logo. Shade 7 (#0a6f5f, 6:1 under white text) is
+// the light-scheme filled shade and shade 8 its hover; the dark scheme fills with shade 5.
+const brand: MantineColorsTuple = [
+  '#EDFAF6', '#D5F4EB', '#A9E8D8', '#72D8C1', '#38C2A6',
+  '#14A88D', '#0B8A74', '#0A6F5F', '#0B584D', '#083F38',
+]
+// Slate: the ink family behind avatars, neutral bars and the dark-scheme surfaces. Shade 6 (#1e293b) is its
+// usual solid.
 const slate: MantineColorsTuple = [
   '#F1F5F9', '#E2E8F0', '#CBD5E1', '#94A3B8', '#64748B',
   '#334155', '#1E293B', '#172033', '#0F172A', '#0B1120',
 ]
-// Light-scheme neutrals: page #f8f9fa (0), subtle surface #f1f3f5 (1), card border #e9ecef (2),
-// muted text #6c757d (6), text #212529 (9).
+// Light-scheme neutrals, tinted toward slate: page #f7f8fa (0), subtle surface #f1f3f6 (1), card
+// border #e6e9ee (2), muted text #5f6b7c (6), text #0f172a (9).
 const gray: MantineColorsTuple = [
-  '#F8F9FA', '#F1F3F5', '#E9ECEF', '#DEE2E6', '#CED4DA',
-  '#ADB5BD', '#6C757D', '#495057', '#343A40', '#212529',
+  '#F7F8FA', '#F1F3F6', '#E6E9EE', '#D9DEE5', '#C5CCD6',
+  '#9AA4B2', '#5F6B7C', '#465263', '#2E3948', '#0F172A',
 ]
 // Dark-scheme neutrals: text #c1c2c5 (0), muted #909296 (2), border #373a40 (4), subtle #2c2e33 (5),
 // cards #25262b (6), page #1a1b1e (7).
@@ -81,21 +91,21 @@ const blue: MantineColorsTuple = [
   '#2563EB', '#1D4ED8', '#1E40AF', '#1E3A8A', '#172554',
 ]
 
-const sans = "'Archivo Variable', Archivo, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
+const sans = "'Geist Variable', Geist, system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif"
 
-export const INK = '#212529'
+export const INK = '#0F172A'
 
 export const theme = createTheme({
-  primaryColor: 'slate',
-  primaryShade: { light: 5, dark: 4 },
+  primaryColor: 'brand',
+  primaryShade: { light: 7, dark: 5 },
   autoContrast: true,
   luminanceThreshold: 0.3,
   black: INK,
   white: '#FFFFFF',
   colors: {
-    slate, marigold, gray, dark, red, green, orange, teal, amber, blue,
+    brand, slate, marigold, gray, dark, red, green, orange, teal, amber, blue,
     // Selection controls follow the primary colour in both schemes.
-    control: virtualColor({ name: 'control', light: 'slate', dark: 'slate' }),
+    control: virtualColor({ name: 'control', light: 'brand', dark: 'brand' }),
   },
   fontFamily: sans,
   fontFamilyMonospace: "ui-monospace, 'Cascadia Mono', Consolas, monospace",
@@ -103,7 +113,7 @@ export const theme = createTheme({
   fontSizes: { xs: '0.75rem', sm: '0.8125rem', md: '0.9375rem', lg: '1.0625rem', xl: '1.25rem' },
   lineHeights: { xs: '1.4', sm: '1.45', md: '1.5', lg: '1.5', xl: '1.4' },
   spacing: { xs: '0.5rem', sm: '0.75rem', md: '1rem', lg: '1.25rem', xl: '1.75rem' },
-  radius: { xs: '4px', sm: '6px', md: '8px', lg: '12px', xl: '16px' },
+  radius: { xs: '4px', sm: '6px', md: '8px', lg: '14px', xl: '18px' },
   defaultRadius: 'md',
   shadows: {
     xs: '0 1px 2px rgb(15 23 42 / 0.04)',
@@ -114,7 +124,7 @@ export const theme = createTheme({
   },
   headings: {
     fontFamily: sans,
-    fontWeight: '650',
+    fontWeight: '680',
     textWrap: 'balance',
     sizes: {
       h1: { fontSize: '1.875rem', lineHeight: '1.2' },
@@ -135,14 +145,17 @@ export const theme = createTheme({
     Badge: Badge.extend({ defaultProps: { radius: 'xl', variant: 'light', tt: 'none' }, classNames: { root: 'tenms-badge' } }),
     Paper: Paper.extend({ defaultProps: { withBorder: true, radius: 'lg', shadow: 'xs' } }),
     Modal: Modal.extend({
-      defaultProps: { radius: 'lg', shadow: 'xl', overlayProps: { backgroundOpacity: 0.35, blur: 3 } },
-      classNames: { title: 'tenms-modal-title' },
+      defaultProps: { radius: 'xl', shadow: 'xl', overlayProps: { backgroundOpacity: 0.4, blur: 4 } },
+      classNames: { title: 'tenms-modal-title', header: 'tenms-modal-header', body: 'tenms-modal-body', close: 'tenms-modal-close' },
     }),
-    Menu: Menu.extend({ defaultProps: { shadow: 'md', radius: 'md', transitionProps: { transition: 'pop-top-right', duration: 150 } } }),
-    Popover: Popover.extend({ defaultProps: { shadow: 'md', radius: 'md', transitionProps: { transition: 'pop', duration: 150 } } }),
-    Tooltip: Tooltip.extend({ defaultProps: { color: 'dark', radius: 'md', openDelay: 300, withArrow: true } }),
+    Menu: Menu.extend({
+      defaultProps: { shadow: 'lg', radius: 'lg', transitionProps: { transition: 'pop-top-right', duration: 150 } },
+      classNames: { dropdown: 'tenms-menu', item: 'tenms-menu-item', label: 'tenms-menu-label' },
+    }),
+    Popover: Popover.extend({ defaultProps: { shadow: 'lg', radius: 'lg', transitionProps: { transition: 'pop', duration: 150 } } }),
+    Tooltip: Tooltip.extend({ defaultProps: { color: 'dark', radius: 'sm', openDelay: 300, withArrow: true }, classNames: { tooltip: 'tenms-tooltip' } }),
     Switch: Switch.extend({ defaultProps: { color: 'control' } }),
-    Checkbox: Checkbox.extend({ defaultProps: { color: 'control', autoContrast: true } }),
+    Checkbox: Checkbox.extend({ defaultProps: { color: 'control', autoContrast: true, radius: 'sm' } }),
     SegmentedControl: SegmentedControl.extend({ defaultProps: { radius: 'md' }, classNames: { root: 'tenms-segmented' } }),
     // Tabs read as the mockup's pill segments: a subtle track with the current tab raised on white.
     Tabs: Tabs.extend({ defaultProps: { color: 'control', variant: 'pills' }, classNames: { list: 'tenms-tabs-list', tab: 'tenms-tab' } }),
@@ -150,13 +163,16 @@ export const theme = createTheme({
       defaultProps: { verticalSpacing: 'xs', horizontalSpacing: 'sm', highlightOnHover: true },
       classNames: { table: 'tenms-table' },
     }),
-    Notification: Notification.extend({ defaultProps: { radius: 'lg', withBorder: true } }),
+    Notification: Notification.extend({ defaultProps: { radius: 'lg', withBorder: true }, classNames: { root: 'tenms-notification' } }),
+    Alert: Alert.extend({ defaultProps: { radius: 'md', variant: 'light' }, classNames: { root: 'tenms-alert', title: 'tenms-alert-title' } }),
+    Pagination: Pagination.extend({ defaultProps: { radius: 'md' }, classNames: { control: 'tenms-page-control' } }),
+    Stepper: Stepper.extend({ classNames: { stepIcon: 'tenms-step-icon', separator: 'tenms-step-separator', stepLabel: 'tenms-step-label' } }),
     AppShell: AppShell.extend({ classNames: { main: 'tenms-main' } }),
   },
 })
 
 /** Scheme-specific roles the stock resolver gets wrong for this palette. */
-const TINTED = ['slate', 'marigold', 'gray', 'red', 'green', 'orange', 'teal', 'amber', 'blue'] as const
+const TINTED = ['brand', 'slate', 'marigold', 'gray', 'red', 'green', 'orange', 'teal', 'amber', 'blue'] as const
 
 /** Dark-scheme light variants: a translucent tint of the colour, not Mantine's near-black default. */
 function darkTints(t: Parameters<CSSVariablesResolver>[0]) {
@@ -181,21 +197,28 @@ export const cssVariablesResolver: CSSVariablesResolver = (t) => ({
     '--tenms-ground': t.colors.gray[0],
     '--tenms-panel': '#FFFFFF',
     '--tenms-subtle': t.colors.gray[1],
-    '--tenms-table-head': t.colors.gray[1],
+    '--tenms-table-head': '#FAFBFC',
     '--tenms-rule': t.colors.gray[2],
     '--tenms-rule-strong': t.colors.gray[3],
-    '--tenms-rail': t.colors.slate[5],
-    '--tenms-rail-active': '#475569',
-    '--tenms-rail-text': '#F1F5F9',
-    '--tenms-rail-dim': t.colors.slate[2],
-    '--tenms-focus': t.colors.slate[5],
+    // The rail (sidebar, auth aside, phone tab bar) is a white panel with ink type.
+    '--tenms-rail': '#FFFFFF',
+    '--tenms-rail-text': t.colors.gray[8],
+    '--tenms-rail-strong': t.colors.gray[9],
+    '--tenms-rail-dim': t.colors.gray[6],
+    '--tenms-rail-line': t.colors.gray[2],
+    '--tenms-rail-hover': t.colors.gray[1],
+    '--tenms-rail-well': t.colors.gray[0],
+    '--tenms-rail-active': t.colors.brand[0],
+    '--tenms-rail-active-text': t.colors.brand[8],
+    '--tenms-rail-active-line': t.colors.brand[2],
+    '--tenms-focus': t.colors.brand[7],
     '--tenms-credit': t.colors.green[6],
     '--tenms-debit': t.colors.red[6],
     '--tenms-collected': t.colors.teal[6],
-    '--tenms-link': t.colors.blue[5],
+    '--tenms-link': t.colors.brand[7],
     '--tenms-tint-orange': '#FFF7ED',
-    '--tenms-chart-billed': '#B8C4D4',
-    '--tenms-chart-collected': '#3C4D61',
+    '--tenms-chart-billed': '#C9D3E0',
+    '--tenms-chart-collected': t.colors.brand[6],
     '--tenms-chart-ink': INK,
     '--mantine-color-anchor': INK,
     '--mantine-color-error': t.colors.red[5],
@@ -212,18 +235,24 @@ export const cssVariablesResolver: CSSVariablesResolver = (t) => ({
     '--tenms-table-head': t.colors.dark[5],
     '--tenms-rule': t.colors.dark[4],
     '--tenms-rule-strong': t.colors.dark[3],
-    '--tenms-rail': t.colors.slate[5],
-    '--tenms-rail-active': '#475569',
-    '--tenms-rail-text': '#F1F5F9',
-    '--tenms-rail-dim': t.colors.slate[2],
-    '--tenms-focus': t.colors.slate[3],
+    '--tenms-rail': t.colors.dark[7],
+    '--tenms-rail-text': t.colors.dark[0],
+    '--tenms-rail-strong': '#FFFFFF',
+    '--tenms-rail-dim': t.colors.dark[2],
+    '--tenms-rail-line': t.colors.dark[4],
+    '--tenms-rail-hover': 'rgb(255 255 255 / 0.05)',
+    '--tenms-rail-well': 'rgb(255 255 255 / 0.03)',
+    '--tenms-rail-active': alpha(t.colors.brand[5], 0.18),
+    '--tenms-rail-active-text': t.colors.brand[2],
+    '--tenms-rail-active-line': alpha(t.colors.brand[5], 0.35),
+    '--tenms-focus': t.colors.brand[3],
     '--tenms-credit': t.colors.green[3],
     '--tenms-debit': t.colors.red[3],
     '--tenms-collected': t.colors.teal[3],
-    '--tenms-link': t.colors.blue[4],
+    '--tenms-link': t.colors.brand[3],
     '--tenms-tint-orange': 'rgb(67 20 7 / 0.2)',
     '--tenms-chart-billed': '#55657A',
-    '--tenms-chart-collected': '#B8C4D4',
+    '--tenms-chart-collected': t.colors.brand[4],
     '--tenms-chart-ink': t.colors.dark[0],
     '--mantine-color-body': t.colors.dark[6],
     '--mantine-color-default': t.colors.dark[7],

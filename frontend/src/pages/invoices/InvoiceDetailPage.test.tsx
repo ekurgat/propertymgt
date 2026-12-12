@@ -58,7 +58,7 @@ describe('InvoiceDetailPage', () => {
     expect(within(stat('Total')).getByText('KSh 20,660.00')).toBeInTheDocument()
     expect(within(stat('Paid')).getByText('KSh 10,000.00')).toBeInTheDocument()
     expect(within(stat('Balance due')).getByText('KSh 10,660.00')).toBeInTheDocument()
-    expect(screen.getByRole('table', { name: 'Invoice lines' })).toHaveTextContent('KSh 2,160.00')
+    expect(screen.getByRole('table', { name: 'Invoice lines' })).toHaveTextContent('2,160.00')
     expect(screen.getByRole('table', { name: 'Payments' })).toHaveTextContent('QKX12ABC')
     // the PDF opens in the preview modal first; downloading happens from there
     vi.mocked(apiBlob).mockResolvedValue({ blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'INV1005KE.pdf' })

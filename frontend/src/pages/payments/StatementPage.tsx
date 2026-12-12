@@ -1,6 +1,6 @@
 import { Alert, Anchor, Button, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { modals } from '@mantine/modals'
-import { IconFileImport } from '@tabler/icons-react'
+import { IconCalendarEvent, IconCircleCheck, IconFile, IconFileImport, IconFileSpreadsheet } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
 import { ApiError, api } from '../../api/client'
@@ -27,21 +27,9 @@ const columns: DataColumn<StatementRow>[] = [
     ),
   },
   { key: 'date', label: 'Paid', render: (r) => (r.paid_at ? formatDate(r.paid_at) : <Dash />) },
-  {
-    key: 'account',
-    label: 'Account',
-    render: (r) => (
-      <Stack gap={0}>
-        <span>{r.account_ref ?? <Dash />}</span>
-        {r.tenant_name && (
-          <Text size="xs" c="dimmed">
-            {r.tenant_name}
-            {r.unit_label && ` · ${r.unit_label}`}
-          </Text>
-        )}
-      </Stack>
-    ),
-  },
+  { key: 'account', label: 'Account', render: (r) => r.account_ref ?? <Dash /> },
+  { key: 'tenant', label: 'Tenant', render: (r) => r.tenant_name ?? <Dash /> },
+  { key: 'unit', label: 'Unit', render: (r) => r.unit_label ?? <Dash /> },
   { key: 'payer', label: 'Payer', hideOnMobile: true, render: (r) => r.payer_name ?? r.payer_phone ?? <Dash /> },
   { key: 'line', label: 'Row', numeric: true, hideOnMobile: true, render: (r) => r.line },
   { key: 'amount', label: 'Amount', numeric: true, render: (r) => (r.amount ? <Money value={r.amount} /> : <Dash />) },
@@ -93,11 +81,35 @@ export function StatementPage() {
     })
 
   return (
-    <>
+    <div className="tenms-dense">
       <PageHeader
         back={back}
         title={imp ? (preview ? 'Check statement' : 'Statement imported') : <Skeleton height={28} width={240} radius="sm" />}
-        description={imp && `${imp.filename} · uploaded ${formatDate(imp.created_at)}${imp.committed_at ? ` · imported ${formatDate(imp.committed_at)}` : ''}`}
+        lead={
+          <span className="tenms-avatar tenms-avatar-lg" aria-hidden>
+            <IconFileSpreadsheet size={22} stroke={1.6} />
+          </span>
+        }
+        description={
+          imp && (
+            <span className="tenms-meta">
+            <span>
+                <IconFile size={14} stroke={1.75} aria-hidden />
+                {imp.filename}
+              </span>
+            <span>
+                <IconCalendarEvent size={14} stroke={1.75} aria-hidden />
+                Uploaded {formatDate(imp.created_at)}
+              </span>
+            {imp.committed_at && (
+              <span>
+                <IconCircleCheck size={14} stroke={1.75} aria-hidden />
+                Imported {formatDate(imp.committed_at)}
+              </span>
+            )}
+          </span>
+          )
+        }
         actions={
           preview && (
             <Button leftSection={<IconFileImport size={16} stroke={2} />} onClick={confirmCommit} disabled={importable === 0} loading={commit.isPending}>
@@ -106,10 +118,10 @@ export function StatementPage() {
           )
         }
       />
-      {isLoading && <Skeleton height={88} mb="lg" />}
+      {isLoading && <Skeleton height={88} mb="md" />}
       {imp && c && (
-        <Stack gap="lg">
-          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing={{ base: 'md', sm: 'lg' }}>
+        <Stack gap="md">
+          <SimpleGrid cols={{ base: 1, xs: 2, md: 4 }} spacing="md">
             <StatCard label="Matched" value={c.matched} hint="Account number found: posted to the tenant" />
             <StatCard label="Unmatched" value={c.unmatched} hint="No tenant with that account: goes to Suspense" />
             <StatCard label="Duplicates" value={c.duplicate} hint="Receipt already recorded: skipped" />
@@ -139,6 +151,6 @@ export function StatementPage() {
           </SectionCard>
         </Stack>
       )}
-    </>
+    </div>
   )
 }
