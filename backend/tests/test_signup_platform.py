@@ -1,6 +1,18 @@
+import pytest
 from sqlalchemy import text
 
+from app.config import get_settings
+from app.emailer import ConsoleEmailSender, get_email_sender
+from app.main import app
 from tests.factories import add_membership, login, make_company, make_user
+
+
+@pytest.fixture
+def sender():
+    s = ConsoleEmailSender()
+    app.dependency_overrides[get_email_sender] = lambda: s
+    yield s
+    app.dependency_overrides.pop(get_email_sender, None)
 
 SIGNUP = {
     "company_name": "Acme Properties",
@@ -146,3 +158,21 @@ def test_platform_dashboard_counts_every_company(client, owner_engine):
 def test_platform_dashboard_is_platform_admin_only(client, owner_engine):
     client.post("/api/signup", json=SIGNUP)  # signed in as a company admin, not platform
     assert client.get("/api/platform/dashboard").status_code in (401, 403)
+
+def test_approval_emails_the_company_admins(client, owner_engine, sender):
+    client.post("/api/signup", json=SIGNUP)
+    cid = _company_id(owner_engine)
+    client.cookies.clear()
+    _platform_admin(owner_engine, client)
+    assert client.post(f"/api/platform/companies/{cid}/approve").status_code == 200
+    [mail] = sender.sent
+    assert mail.to == "jane@acme.co.ke"
+    assert mail.subject == "Acme Properties is approved on TenMS"
+    assert "Acme Properties" in mail.body and "approved" in mail.body
+    assert f"{get_settings().frontend_base_url}/login" in mail.body
+
+    # only approval sends it: suspending and reactivating do not, nor does a refused approval
+    assert client.post(f"/api/platform/companies/{cid}/approve").status_code == 409
+    assert client.post(f"/api/platform/companies/{cid}/suspend").status_code == 200
+    assert client.post(f"/api/platform/companies/{cid}/reactivate").status_code == 200
+    assert len(sender.sent) == 1

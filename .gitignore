@@ -16,3 +16,4 @@ backend/.dev-admin
 .vercel
 .env*
 backend/.env.prod
+tenms-logins.txt

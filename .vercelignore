@@ -10,3 +10,4 @@ frontend/dist
 frontend/node_modules
 backend/.env.prod
 .env.local
+tenms-logins.txt

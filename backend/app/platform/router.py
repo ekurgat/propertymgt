@@ -2,7 +2,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Query
+from fastapi import APIRouter, BackgroundTasks, Depends, Query
 from pydantic import BaseModel
 from sqlalchemy import func, select, text, update
 from sqlalchemy.orm import Session
@@ -10,7 +10,9 @@ from sqlalchemy.orm import Session
 from app import clock
 from app.audit import write_audit
 from app.auth.deps import CurrentUser, get_current_user
+from app.config import get_settings
 from app.db import platform_session
+from app.emailer import EmailSender, OutboxSender, get_email_sender
 from app.errors import DomainError
 from app.models import Company
 from app.tenants.schemas import MoneyOut
@@ -90,9 +92,30 @@ def _transition(verb: str, company_id: int, admin: CurrentUser, db: Session) -> 
     return {"id": company_id, "status": new}
 
 
+def _approval_email(db: Session, company_id: int, sender: EmailSender) -> None:
+    """Tell the company's admins that the registration is approved and they can sign in."""
+    name = db.execute(select(Company.name).where(Company.id == company_id)).scalar_one()
+    admins = db.execute(text(
+        "select distinct u.email from memberships m join users u on u.id = m.user_id "
+        "where m.company_id = :c and m.role = 'company_admin' and m.is_active and u.is_active"),
+        {"c": company_id}).scalars().all()
+    body = "\n".join([
+        f"Hello {name},", "",
+        f"Your registration of {name} on TenMS has been approved. Your account is now active.",
+        "", f"Sign in here: {get_settings().frontend_base_url}/login", "",
+        "Start by adding your properties and their units, then enrol your tenants."])
+    for email in admins:
+        sender.send(email, f"{name} is approved on TenMS", body)
+
+
 @router.post("/companies/{company_id}/approve")
-def approve(company_id: int, admin: Admin, db: PlatformDb) -> dict[str, object]:
-    return _transition("approve", company_id, admin, db)
+def approve(company_id: int, admin: Admin, db: PlatformDb, tasks: BackgroundTasks,
+            sender: Annotated[EmailSender, Depends(get_email_sender)]) -> dict[str, object]:
+    """Approve a pending company and email its admins. The email is queued in this request's
+    transaction (a refused approval sends nothing) and delivered after it commits."""
+    out = _transition("approve", company_id, admin, db)
+    _approval_email(db, company_id, OutboxSender(db, sender, tasks))
+    return out
 
 
 @router.post("/companies/{company_id}/suspend")
