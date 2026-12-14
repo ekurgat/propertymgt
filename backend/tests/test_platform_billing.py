@@ -406,6 +406,24 @@ def test_invoice_pdf_for_platform_admin_and_own_company_admin(client, owner_engi
     assert r.content.startswith(b"%PDF-") and b"Acme" in r.content
     assert client.get(f"/api/inbox/invoice?invoice_id={theirs['id']}").status_code == 404
     assert client.get(f"/api/platform/billing/invoices/{mine['id']}/pdf").status_code == 403
+    # a receipt only once the invoice is paid, and only for the company's own invoice
+    r = client.get(f"/api/inbox/receipt?invoice_id={mine['id']}")
+    assert (r.status_code, r.json()) == (409, {"detail": "invoice_not_paid"})
+    with TestClient(app) as root:
+        platform_admin(owner_engine, root)
+        assert root.get(f"/api/platform/billing/invoices/{mine['id']}/receipt").status_code == 409
+        for inv in (mine, theirs):
+            assert root.post(f"/api/platform/billing/invoices/{inv['id']}/pay", json={
+                "paid_on": TODAY.isoformat(), "method": "M-Pesa", "reference": "QWE123"}).status_code == 200
+        r = root.get(f"/api/platform/billing/invoices/{mine['id']}/receipt")
+        assert r.status_code == 200, r.text
+        assert r.headers["content-disposition"] == f'inline; filename="Receipt-{mine["number"]}.pdf"'
+        for words in (b"RECEIPT", b"RCT-" + mine["number"].encode(), b"TOTAL RECEIVED", b"QWE123", b"Acme"):
+            assert words in r.content, words
+    r = client.get(f"/api/inbox/receipt?invoice_id={mine['id']}")
+    assert r.status_code == 200 and b"RECEIPT" in r.content and b"Acme" in r.content
+    assert client.get(f"/api/inbox/receipt?invoice_id={theirs['id']}").status_code == 404
+    assert client.get(f"/api/platform/billing/invoices/{mine['id']}/receipt").status_code == 403
     with owner_engine.begin() as c:
         c.execute(text("update platform_invoices set status = 'void' where id = :i"), {"i": mine["id"]})
     assert client.get(f"/api/inbox/invoice?invoice_id={mine['id']}").status_code == 404
@@ -413,8 +431,9 @@ def test_invoice_pdf_for_platform_admin_and_own_company_admin(client, owner_engi
     with TestClient(app) as other:
         login(other, "clerk@acme.co.ke")
         assert other.get(f"/api/inbox/invoice?invoice_id={mine['id']}").status_code == 403
+        assert other.get(f"/api/inbox/receipt?invoice_id={mine['id']}").status_code == 403
     with TestClient(app) as root:
-        platform_admin(owner_engine, root)
+        login(root, "root@tenms.io")
         for inv, name in ((mine, b"Acme"), (theirs, b"Beta")):  # any company, void included
             r = root.get(f"/api/platform/billing/invoices/{inv['id']}/pdf")
             assert r.status_code == 200 and r.content.startswith(b"%PDF-") and name in r.content

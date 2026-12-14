@@ -22,6 +22,7 @@ beforeEach(() => {
   postResult = () => ({ ...request, id: 10 })
   mocked.mockReset()
   mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
+    if (path === '/portal/maintenance/seen') return undefined
     if (path === '/portal/maintenance' && init?.method === 'POST') return postResult()
     if (path === '/portal/maintenance') return rows
     throw new Error(`unexpected ${path}`)
@@ -46,6 +47,20 @@ describe('PortalRequestsPage', () => {
     expect(table).toHaveTextContent('No water since morning')
     expect(table).toHaveTextContent('Maintenance · Water')
     expect(table).toHaveTextContent('In progress')
+  })
+
+  it('marks office updates as seen when the page is opened, and flags the updated request', async () => {
+    rows = [{ ...request, unseen_update: true }, { ...request, id: 8, title: 'Gate light', unseen_update: false }]
+    renderPage(<PortalRequestsPage />, '/portal/requests')
+    const table = await screen.findByRole('table', { name: 'Your requests' })
+    expect(within(table).getByText(', new update from the office')).toBeInTheDocument()
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/portal/maintenance/seen', { method: 'POST' }))
+  })
+
+  it('does not call seen when nothing is new', async () => {
+    renderPage(<PortalRequestsPage />, '/portal/requests')
+    await screen.findByRole('table', { name: 'Your requests' })
+    expect(mocked).not.toHaveBeenCalledWith('/portal/maintenance/seen', expect.anything())
   })
 
   it('reports an issue with POST /portal/maintenance', async () => {

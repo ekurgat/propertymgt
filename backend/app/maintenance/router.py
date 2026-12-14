@@ -7,6 +7,7 @@ from fastapi import APIRouter, Depends
 from sqlalchemy import select
 
 from app.auth.deps import CompanyContext, require_perm, require_role
+from app.emailer import EmailSender, get_after_commit_sender
 from app.errors import DomainError
 from app.maintenance import service
 from app.maintenance.schemas import (
@@ -23,6 +24,7 @@ router = APIRouter(prefix="/api", tags=["maintenance"])
 Ctx = Annotated[CompanyContext, Depends(require_role("company_admin", "company_staff"))]
 CanMaintenanceView = Annotated[CompanyContext, Depends(require_perm("maintenance.view"))]
 CanMaintenanceManage = Annotated[CompanyContext, Depends(require_perm("maintenance.manage"))]
+Sender = Annotated[EmailSender, Depends(get_after_commit_sender)]  # sent after commit
 
 
 @router.get("/maintenance", response_model=list[MaintenanceOut])
@@ -68,14 +70,24 @@ def create_request(body: MaintenanceIn, ctx: CanMaintenanceManage) -> dict:
 
 
 @router.patch("/maintenance/{request_id}", response_model=MaintenanceOut)
-def update_request(request_id: int, body: MaintenancePatch, ctx: CanMaintenanceManage) -> dict:
+def update_request(request_id: int, body: MaintenancePatch, ctx: CanMaintenanceManage,
+                   sender: Sender) -> dict:
+    """Save the changes; with `notify_assignee`, then email the request to the responsible
+    person (422 assignee_email_required when no address is on the request)."""
     db = ctx.db
     m = db.get(MaintenanceRequest, request_id, with_for_update=True)  # RLS: own company
     if m is None:
         raise DomainError(404, "not_found")
-    diff = service.apply_patch(m, body.model_dump(exclude_unset=True))
+    changes = body.model_dump(exclude_unset=True)
+    notify = changes.pop("notify_assignee", False)
+    diff = service.apply_patch(m, changes)
     if diff:
         db.flush()
         service.audit(db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
                       action="maintenance.updated", request_id=m.id, data=diff)
+    if notify:
+        to = service.notify_assignee(db, m, sender)
+        db.flush()
+        service.audit(db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                      action="maintenance.assignee_notified", request_id=m.id, data={"to": to})
     return service.one(db, m.id)

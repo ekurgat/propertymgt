@@ -20,7 +20,7 @@ async function pick(user: ReturnType<typeof userEvent.setup>, combobox: HTMLElem
 }
 const row: MaintenanceRequest = {
   id: 3, property_id: 1, property_name: 'Elim Springs', unit_id: 4, unit_label: 'B2', tenancy_id: 31, tenant_name: 'Mary Wanjiru', kind: 'maintenance',
-  category: 'plumbing', priority: 'high', title: 'Kitchen sink leaking', description: 'Water under the sink since Monday', status: 'open', assigned_to: null,
+  category: 'plumbing', priority: 'high', title: 'Kitchen sink leaking', description: 'Water under the sink since Monday', status: 'open', assigned_to: null, assigned_email: null, assignee_notified_at: null, unseen_update: false,
   resolution_note: null, reported_by_user_id: null, reported_via: 'portal', created_at: '2026-12-01T09:00:00', updated_at: '2026-12-01T09:00:00',
   resolved_at: null, age_days: 5,
 }
@@ -89,8 +89,36 @@ describe('MaintenancePage', () => {
     await waitFor(() =>
       expect(mocked).toHaveBeenCalledWith('/maintenance/3', {
         method: 'PATCH',
-        json: { status: 'resolved', priority: 'high', assigned_to: 'Joe Plumber', resolution_note: 'Replaced the trap' },
+        json: { status: 'resolved', priority: 'high', assigned_to: 'Joe Plumber', assigned_email: null, resolution_note: 'Replaced the trap' },
       }),
     )
+  })
+
+  it('emails the request to the responsible person when asked to', async () => {
+    const user = userEvent.setup()
+    mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (init?.method === 'PATCH') return { ...row, assigned_to: 'Joe Plumber', assigned_email: 'joe@plumber.co.ke' }
+      if (path.startsWith('/maintenance')) return [row]
+      return properties
+    })
+    renderPage(<MaintenancePage />)
+    await screen.findByRole('table', { name: 'Maintenance requests' })
+    await user.click(screen.getByRole('button', { name: 'Update Kitchen sink leaking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kitchen sink leaking' })
+    await user.type(within(dialog).getByRole('textbox', { name: 'Assigned to' }), 'Joe Plumber')
+    await user.click(within(dialog).getByRole('checkbox', { name: /Email this request to the responsible person/ }))
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    expect(await within(dialog).findByText('Add an email address to send the request to')).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/maintenance/3', expect.anything())
+
+    await user.type(within(dialog).getByRole('textbox', { name: 'Their email' }), 'joe@plumber.co.ke')
+    await user.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/maintenance/3', {
+        method: 'PATCH',
+        json: { status: 'open', priority: 'high', assigned_to: 'Joe Plumber', assigned_email: 'joe@plumber.co.ke', resolution_note: null, notify_assignee: true },
+      }),
+    )
+    expect(await screen.findByText('Request updated and emailed to joe@plumber.co.ke')).toBeInTheDocument()
   })
 })

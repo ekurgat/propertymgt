@@ -70,6 +70,24 @@ describe('PortalInvoicesPage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument())
   })
 
+  it('previews an invoice from the list, and offers a receipt only for a paid invoice', async () => {
+    const user = userEvent.setup()
+    renderPage(<PortalInvoicesPage />, '/portal/invoices')
+    await screen.findByRole('table', { name: 'Your invoices' })
+    // December still owes 2,800: no receipt; November is paid in full
+    expect(screen.queryByRole('button', { name: 'Receipt for invoice INV1005KE' })).not.toBeInTheDocument()
+    vi.mocked(apiBlob).mockResolvedValue({ blob: new Blob(['%PDF'], { type: 'application/pdf' }), filename: 'x.pdf' })
+    vi.stubGlobal('URL', Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:doc'), revokeObjectURL: vi.fn() }))
+    await user.click(screen.getByRole('button', { name: 'Preview invoice INV1005KE' }))
+    expect(await screen.findByTitle('Invoice INV1005KE PDF')).toHaveAttribute('src', 'blob:doc')
+    expect(apiBlob).toHaveBeenCalledWith('/portal/invoices/30/pdf')
+    await user.click(screen.getByRole('button', { name: /close pdf|close preview/i }))
+    await user.click(screen.getByRole('button', { name: 'Receipt for invoice INV1004KE' }))
+    expect(await screen.findByTitle('Receipt for INV1004KE PDF')).toBeInTheDocument()
+    expect(apiBlob).toHaveBeenCalledWith('/portal/invoices/29/receipt')
+    vi.unstubAllGlobals()
+  })
+
   it('a new tenant sees an empty state', async () => {
     list = { total_invoiced: '0.00', total_paid: '0.00', outstanding: '0.00', invoices: [] }
     renderPage(<PortalInvoicesPage />, '/portal/invoices')

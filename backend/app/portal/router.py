@@ -234,6 +234,14 @@ def invoice_pdf(invoice_id: int, ctx: Ctx) -> Response:
                     headers={"Content-Disposition": f'inline; filename="{pdf_filename(data)}"'})
 
 
+@router.get("/invoices/{invoice_id}/receipt")
+def invoice_receipt(invoice_id: int, ctx: Ctx) -> Response:
+    """The receipt of one of the tenant's paid invoices; 409 invoice_not_paid."""
+    from app.billing.router import receipt_response
+
+    return receipt_response(_visible_detail(ctx, invoice_id))
+
+
 @router.get("/payments", response_model=PortalPayments)
 def list_payments(ctx: Ctx) -> PortalPayments:
     rows = _payments(ctx)
@@ -287,11 +295,23 @@ def statement(ctx: Ctx, from_: Annotated[date | None, Query(alias="from")] = Non
     return rows
 
 
+def _for_tenant(row: dict) -> dict:
+    """A request as its tenant sees it: without the responsible person's email address."""
+    return {**row, "assigned_email": None, "assignee_notified_at": None}
+
+
 @router.get("/maintenance", response_model=list[MaintenanceOut])
 def list_maintenance(ctx: Ctx) -> list[dict]:
     """The tenant's requests: those of their tenancies (RLS allows no others)."""
     own = select(Tenancy.id).where(Tenancy.tenant_id == ctx.tenant.id)
-    return maintenance.rows(ctx.db, MaintenanceRequest.tenancy_id.in_(own))
+    return [_for_tenant(r) for r in maintenance.rows(ctx.db, MaintenanceRequest.tenancy_id.in_(own))]
+
+
+@router.post("/maintenance/seen", status_code=204)
+def mark_maintenance_seen(ctx: Ctx) -> None:
+    """The tenant has opened their requests: clears the unseen-update count."""
+    own = select(Tenancy.id).where(Tenancy.tenant_id == ctx.tenant.id)
+    maintenance.mark_seen(ctx.db, own)
 
 
 @router.post("/maintenance", response_model=MaintenanceOut, status_code=201)
@@ -319,4 +339,4 @@ def create_maintenance(body: PortalMaintenanceIn, ctx: Ctx) -> dict:
                             "reported_via": "portal"})
     set_context(ctx.db, company_id=ctx.company_id, user_id=ctx.user_id,
                 tenant_id=ctx.tenant.id)
-    return maintenance.one(ctx.db, m.id)
+    return _for_tenant(maintenance.one(ctx.db, m.id))

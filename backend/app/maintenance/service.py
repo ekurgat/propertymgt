@@ -5,14 +5,15 @@ from collections import Counter
 from datetime import date, datetime, time, timedelta
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, or_, select, update
 from sqlalchemy.orm import Session
 
 from app import clock
 from app.audit import write_audit
+from app.emailer import EmailSender
 from app.errors import DomainError
 from app.maintenance.schemas import DONE_STATUSES, OPEN_STATUSES
-from app.models import MaintenanceRequest, Property, Tenancy, Tenant, Unit
+from app.models import Company, MaintenanceRequest, Property, Tenancy, Tenant, Unit
 
 
 def _local_day(ts: datetime) -> date:
@@ -28,7 +29,10 @@ def _row(m: MaintenanceRequest, p: Property, u: Unit | None, tn: Tenant | None,
         "unit_id": m.unit_id, "unit_label": u and u.label, "tenancy_id": m.tenancy_id,
         "tenant_name": tn and tn.full_name, "kind": m.kind, "category": m.category,
         "priority": m.priority, "title": m.title, "description": m.description,
-        "status": m.status, "assigned_to": m.assigned_to,
+        "status": m.status, "assigned_to": m.assigned_to, "assigned_email": m.assigned_email,
+        "assignee_notified_at": m.assignee_notified_at,
+        "unseen_update": m.office_updated_at is not None and (
+            m.tenant_seen_at is None or m.tenant_seen_at < m.office_updated_at),
         "resolution_note": m.resolution_note, "reported_via": m.reported_via,
         "reported_by_user_id": m.reported_by_user_id, "created_at": m.created_at,
         "updated_at": m.updated_at, "resolved_at": m.resolved_at,
@@ -82,7 +86,9 @@ def create(db: Session, *, company_id: int, actor_user_id: int | None, property_
     m = MaintenanceRequest(
         company_id=company_id, property_id=property_id, unit_id=unit_id, tenancy_id=tenancy_id,
         kind=kind, category=category, priority=priority, title=title, description=description,
-        reported_by_user_id=actor_user_id, reported_via=reported_via)
+        reported_by_user_id=actor_user_id, reported_via=reported_via,
+        # a request the office logs for a tenant's unit is news to that tenant
+        office_updated_at=func.now() if reported_via == "staff" else None)
     db.add(m)
     db.flush()
     db.refresh(m)
@@ -106,7 +112,49 @@ def apply_patch(m: MaintenanceRequest, changes: dict[str, Any]) -> dict[str, Any
             m.resolved_at = None
     if diff:
         m.updated_at = func.now()
+        m.office_updated_at = func.now()  # only staff patch: the tenant sees a new update
     return diff
+
+
+def mark_seen(db: Session, tenancy_ids) -> int:
+    """The tenant has opened their requests: nothing of theirs is unseen any more."""
+    return db.execute(
+        update(MaintenanceRequest)
+        .where(MaintenanceRequest.tenancy_id.in_(tenancy_ids),
+               MaintenanceRequest.office_updated_at.is_not(None),
+               or_(MaintenanceRequest.tenant_seen_at.is_(None),
+                   MaintenanceRequest.tenant_seen_at < MaintenanceRequest.office_updated_at))
+        .values(tenant_seen_at=func.now())).rowcount
+
+
+PRIORITY_LABEL = {"low": "Low", "normal": "Normal", "high": "High", "urgent": "URGENT"}
+
+
+def notify_assignee(db: Session, m: MaintenanceRequest, sender: EmailSender) -> str:
+    """Email the request to the responsible person (`assigned_email`) and record when.
+    Returns the address. 422 assignee_email_required. The tenant's phone and email are not
+    included: the office passes on contact details itself."""
+    if not m.assigned_email:
+        raise DomainError(422, "assignee_email_required")
+    r = one(db, m.id)
+    company = db.get(Company, m.company_id)
+    where = r["property_name"] + (f", unit {r['unit_label']}" if r["unit_label"] else ", common area")
+    lines = [f"Hello {m.assigned_to}," if m.assigned_to else "Hello,", "",
+             f"{company.name} has assigned you this {r['kind']} request.", "",
+             f"Request: {m.title}", f"Where: {where}",
+             f"Category: {m.category.replace('_', ' ').capitalize()}",
+             f"Priority: {PRIORITY_LABEL.get(m.priority, m.priority)}",
+             f"Status: {m.status.replace('_', ' ').capitalize()}",
+             f"Reported: {_local_day(m.created_at):%d %b %Y}"]
+    if r["tenant_name"]:
+        lines.append(f"Tenant: {r['tenant_name']}")
+    if m.description:
+        lines += ["", "Details:", m.description]
+    contact = " or ".join(x for x in (company.phone, company.email) if x)
+    lines += ["", f"Questions? Contact {company.name}" + (f" on {contact}." if contact else ".")]
+    sender.send(m.assigned_email, f"{company.name}: {m.title} ({where})", "\n".join(lines))
+    m.assignee_notified_at = func.now()
+    return m.assigned_email
 
 
 def audit(db: Session, *, company_id: int, actor_user_id: int | None, action: str,

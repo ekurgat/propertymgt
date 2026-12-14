@@ -14,6 +14,7 @@ export function InboxPage() {
   const { data, isLoading, isError } = useQuery({ queryKey: INBOX_KEY, queryFn: () => api<Inbox>('/inbox') })
   const [open, setOpen] = useState<InboxInvoice | null>(null)
   const [email, setEmail] = useState<InboxInvoice | null>(null)
+  const [receipt, setReceipt] = useState<InboxInvoice | null>(null)
   const read = useMutation({
     mutationFn: (id: number) => api('/inbox/read', { method: 'POST', json: { invoice_id: id } }),
     onSuccess: () => void qc.invalidateQueries({ queryKey: INBOX_KEY }),
@@ -51,6 +52,11 @@ export function InboxPage() {
           <Button size="xs" variant="default" onClick={() => view(i)} aria-label={`View invoice ${i.number}`}>
             View invoice
           </Button>
+          {i.status === 'paid' && (
+            <Button size="xs" variant="default" onClick={() => setReceipt(i)} aria-label={`Receipt for ${i.number}`}>
+              Receipt
+            </Button>
+          )}
           <Button
             size="xs"
             variant="default"
@@ -85,6 +91,7 @@ export function InboxPage() {
           }}
         />
       )}
+      {receipt && <PdfPreviewModal opened onClose={() => setReceipt(null)} title={`Receipt for ${receipt.number}`} path={`/inbox/receipt?invoice_id=${receipt.id}`} filename={`Receipt-${receipt.number}.pdf`} />}
       {open && <PdfPreviewModal opened onClose={() => setOpen(null)} title={`Invoice ${open.number}`} path={`/inbox/invoice?invoice_id=${open.id}`} filename={`Invoice-${open.number}.pdf`} />}
     </>
   )

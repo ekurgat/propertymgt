@@ -31,6 +31,11 @@ class MaintenanceRequest(IdMixin, CreatedMixin, Base):
     description: Mapped[str] = mapped_column(Text)
     status: Mapped[str] = mapped_column(Text, server_default="open")
     assigned_to: Mapped[str | None] = mapped_column(Text)
+    assigned_email: Mapped[str | None] = mapped_column(Text)  # the responsible person's email
+    assignee_notified_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # when the office last logged or changed it / when the tenant last opened their requests
+    office_updated_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tenant_seen_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     resolution_note: Mapped[str | None] = mapped_column(Text)
     reported_by_user_id: Mapped[int | None] = mapped_column(BigInteger, ForeignKey("users.id"))
     reported_via: Mapped[str] = mapped_column(Text, server_default="staff")

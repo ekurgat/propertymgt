@@ -1,10 +1,11 @@
-import { AppShell, Box, Group, Menu, Text } from '@mantine/core'
+import { AppShell, Box, Group, Menu, Text, VisuallyHidden } from '@mantine/core'
 import { IconBuilding, IconBuildingSkyscraper, IconCheck, IconDroplet, IconFileInvoice, IconHome, IconLayoutDashboard, IconLogout, IconReceipt2, IconTool, type Icon } from '@tabler/icons-react'
 import { useQuery } from '@tanstack/react-query'
 import { useState } from 'react'
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom'
 import { api } from '../api/client'
-import type { PortalOverview } from '../api/types'
+import type { PortalMaintenanceRequest, PortalOverview } from '../api/types'
+import { maintenanceKeys } from '../pages/maintenance/maintenance'
 import { useAuth } from '../auth/AuthProvider'
 import { activeMembership, homePath, isTenantOnly } from '../auth/home'
 import { portalKeys } from '../pages/portal/portal'
@@ -41,6 +42,9 @@ export function PortalShell() {
   const phone = useIsPhone()
   // Shares the overview page's cache entry: has_logo decides between the logo and the name.
   const overview = useQuery({ queryKey: portalKeys.overview, queryFn: () => api<PortalOverview>('/portal/overview'), enabled: Boolean(me) })
+  // The small number on Requests: requests the office logged or changed since the tenant last opened them.
+  const requests = useQuery({ queryKey: maintenanceKeys.portalUnseen, queryFn: () => api<PortalMaintenanceRequest[]>('/portal/maintenance'), enabled: Boolean(me), staleTime: 60_000 })
+  const unseen = requests.data?.filter((r) => r.unseen_update).length ?? 0
   const [logoFailed, setLogoFailed] = useState(false)
   if (!me) return null
   const active = activeMembership(me)
@@ -52,6 +56,16 @@ export function PortalShell() {
         <Link key={to} to={to} className={className} aria-current={current ? 'page' : undefined}>
           {withIcon && <I size={20} stroke={1.75} aria-hidden />}
           <span>{label}</span>
+          {to === '/portal/requests' && unseen > 0 && (
+            <>
+              <span className="tenms-portal-badge" aria-hidden>
+                {unseen}
+              </span>
+              <VisuallyHidden>
+                , {unseen} with an update from the office
+              </VisuallyHidden>
+            </>
+          )}
         </Link>
       )
     })

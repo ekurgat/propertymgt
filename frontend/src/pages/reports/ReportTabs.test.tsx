@@ -30,7 +30,7 @@ const deposit: DepositRow = {
 }
 const request: MaintenanceReportRow = {
   id: 3, property_id: 1, property_name: 'Elim Springs', unit_id: 4, unit_label: 'B2', tenancy_id: 31, tenant_name: 'Mary Wanjiru', kind: 'maintenance',
-  category: 'plumbing', priority: 'urgent', title: 'Kitchen sink leaking', description: 'Under the sink', status: 'resolved', assigned_to: 'Joe',
+  category: 'plumbing', priority: 'urgent', title: 'Kitchen sink leaking', description: 'Under the sink', status: 'resolved', assigned_to: 'Joe', assigned_email: null, assignee_notified_at: null, unseen_update: false,
   resolution_note: 'Fixed', reported_by_user_id: null, reported_via: 'portal', created_at: '2026-12-01T09:00:00', updated_at: '2026-12-03T09:00:00',
   resolved_at: '2026-12-03T09:00:00', days_open: 2,
 }
@@ -122,6 +122,19 @@ describe('Reports: new tabs', () => {
     expect(table).toHaveTextContent('4,000.00')
     expect(mocked).toHaveBeenCalledWith('/reports/deposits?status=all')
     await previewCalls('/reports/deposits?status=all&format=pdf', 'Security deposits')
+  })
+
+  it('maintenance: resolution analytics by category and responsible person, complaints first', async () => {
+    const user = userEvent.setup()
+    renderTab('maintenance')
+    await screen.findByRole('table', { name: 'Complaints and maintenance' })
+    // the only request is a maintenance one: no complaints to analyse yet
+    expect(screen.getByText('No complaints were reported in this period.')).toBeInTheDocument()
+    await user.click(screen.getByRole('radio', { name: 'Both' }))
+    const byCategory = await screen.findByRole('table', { name: 'Resolution by category' })
+    expect(within(byCategory).getByRole('row', { name: /Plumbing/ })).toHaveTextContent(/Plumbing1101002\.0/)
+    expect(within(screen.getByRole('table', { name: 'Resolution by responsible person' })).getByRole('row', { name: /Joe/ })).toBeInTheDocument()
+    expect(screen.getByText(/1 of 1 request resolved \(100%\), in 2.0 days on average/)).toBeInTheDocument()
   })
 
   it('maintenance: rows with days open, summary and the date range in the PDF', async () => {

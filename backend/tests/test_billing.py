@@ -822,3 +822,45 @@ def test_run_detail_reports_whether_it_is_the_latest(client, acme, sender):
     dec = client.post("/api/billing-runs", json={}).json()
     assert client.get(f"/api/billing-runs/{nov['id']}").json()["is_latest"] is False
     assert client.get(f"/api/billing-runs/{dec['id']}").json()["is_latest"] is True
+
+
+def test_issue_only_the_selected_invoices(client, acme, sender, owner_engine):
+    u508, u509, u510 = acme["units"]
+    _enrol(client, u508)
+    _enrol(client, u509, full_name="Beth", email="b@x.com", phone="0722000001")
+    _enrol(client, u510, full_name="Carl", email="c@x.com", phone="0722000002")
+    CLOCK["today"] = date(2026, 10, 27)
+    run = client.post("/api/billing-runs", json={}).json()
+    ids = {i["unit_label"]: i["id"] for i in run["invoices"]}
+    url = f"/api/billing-runs/{run['id']}/issue"
+
+    assert client.post(url, json={"invoice_ids": []}).json() == {"detail": "nothing_selected"}
+    r = client.post(url, json={"invoice_ids": [ids["508"], 999999]})
+    assert (r.status_code, r.json()) == (422, {"detail": "invoice_not_in_run"})
+    assert sender.sent == []
+
+    # 509 is held back: it stays a draft and the run stays a draft
+    part = client.post(url, json={"invoice_ids": [ids["508"], ids["510"]]})
+    assert part.status_code == 200, part.text
+    by_unit = {i["unit_label"]: i for i in part.json()["invoices"]}
+    assert part.json()["status"] == "draft" and part.json()["issued_at"] is None
+    assert [by_unit[u]["status"] for u in ("508", "509", "510")] == ["open", "draft", "open"]
+    assert by_unit["509"]["number"] is None
+    assert sorted(e.to for e in sender.sent) == ["c@x.com", "steve@x.com"]
+    with owner_engine.connect() as c:
+        data = c.execute(text("select data from audit_log where action = 'billing_run.issued' "
+                              "order by id desc limit 1")).scalar()
+    assert data["held_invoice_ids"] == [ids["509"]]
+
+    # an issued invoice cannot be chosen again; the held draft can still be edited
+    assert client.post(url, json={"invoice_ids": [ids["508"]]}).json() == {"detail": "invoice_not_in_run"}
+    line = client.post(f"/api/invoices/{ids['509']}/lines",
+                       json={"category": "other", "description": "Key", "amount": "500"})
+    assert line.status_code == 201, line.text
+
+    # issuing the rest (no selection = every draft) closes the run
+    done = client.post(url).json()
+    assert done["status"] == "issued" and done["issued_at"]
+    assert {i["status"] for i in done["invoices"]} == {"open"}
+    assert sorted(e.to for e in sender.sent) == ["b@x.com", "c@x.com", "steve@x.com"]
+    assert client.post(url).json() == {"detail": "run_issued"}

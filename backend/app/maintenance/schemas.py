@@ -4,9 +4,10 @@ from typing import Annotated, Literal
 from pydantic import AfterValidator, BaseModel, BeforeValidator, Field, field_validator
 
 from app.properties.schemas import Name, OptText
+from app.tenants.schemas import OptEmail
 
 Kind = Literal["complaint", "maintenance"]
-Category = Literal["plumbing", "electrical", "water", "security", "cleaning", "structural",
+Category = Literal["plumbing", "electrical", "water", "internet", "security", "cleaning", "structural",
                    "noise", "other"]
 Priority = Literal["low", "normal", "high", "urgent"]
 Status = Literal["open", "in_progress", "resolved", "closed"]
@@ -49,7 +50,11 @@ class MaintenancePatch(BaseModel):
     status: Status | None = None
     priority: Priority | None = None
     assigned_to: Assignee = None
+    assigned_email: OptEmail = None  # the responsible person's email
     resolution_note: Note = None
+    # email the request to the responsible person once the changes are saved
+    # (422 assignee_email_required when there is no address)
+    notify_assignee: bool = False
 
     @field_validator("status", "priority")
     @classmethod
@@ -74,7 +79,11 @@ class MaintenanceOut(BaseModel):
     description: str
     status: str
     assigned_to: str | None
+    assigned_email: str | None = None
+    assignee_notified_at: datetime | None = None
     resolution_note: str | None
+    # the office logged or changed it since the tenant last opened their requests
+    unseen_update: bool = False
     reported_via: str
     reported_by_user_id: int | None
     created_at: datetime

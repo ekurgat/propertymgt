@@ -120,7 +120,7 @@ def estate(owner_engine, client):
             "steve_user": steve_user, "nov": nov, "dec": dec, "payments": (p1, p2)}
 
 
-def test_overview_invoices_payments_and_water(estate):
+def test_overview_invoices_payments_and_water(estate, client):
     s = estate["steve"]
     nov_id = estate["nov"][s["tenancy_id"]]
     tc = _client("steve@x.com")
@@ -168,8 +168,20 @@ def test_overview_invoices_payments_and_water(estate):
     assert pdf.status_code == 200
     assert pdf.content.startswith(b"%PDF")
     assert pdf.headers["content-disposition"] == 'inline; filename="INV1003KE.pdf"'
+    # a receipt only once the invoice is paid in full: November still owes 2,800
+    r = tc.get(f"/api/portal/invoices/{nov_id}/receipt")
+    assert (r.status_code, r.json()) == (409, {"detail": "invoice_not_paid"})
+    paid_row = next(x for x in rows if x["id"] != nov_id)
+    assert (paid_row["balance_due"], paid_row["paid"]) == ("0.00", "21300.00")
+    r = tc.get(f"/api/portal/invoices/{paid_row['id']}/receipt")
+    assert r.status_code == 200, r.text
+    assert r.content.startswith(b"%PDF")
+    assert r.headers["content-disposition"] == f'inline; filename="RCT-{paid_row["number"]}.pdf"'
+    assert client.get(f"/api/invoices/{paid_row['id']}/receipt").content.startswith(b"%PDF")
+    assert client.get(f"/api/invoices/{nov_id}/receipt").status_code == 409
     dec_id = estate["dec"][s["tenancy_id"]]
     assert tc.get(f"/api/portal/invoices/{dec_id}").json() == {"detail": "not_found"}
+    assert tc.get(f"/api/portal/invoices/{dec_id}/receipt").status_code == 404
     assert tc.get(f"/api/portal/invoices/{dec_id}/pdf").status_code == 404
 
     pays = tc.get("/api/portal/payments").json()

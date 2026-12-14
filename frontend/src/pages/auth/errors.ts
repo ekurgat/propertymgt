@@ -61,6 +61,8 @@ const MESSAGES: Record<string, string> = {
   penalty_void_admin_only: 'Only an admin can void an invoice that has a late payment penalty.',
   period_not_after_last_run: 'The billing period must be after the latest billing run.',
   run_not_latest: 'Only the most recent billing run can be refreshed.',
+  nothing_selected: 'Select at least one invoice to issue.',
+  invoice_not_in_run: 'One of the selected invoices is no longer a draft in this run. Refresh the page and try again.',
   run_needs_refresh:
     'Some tenancies were added after this run was generated and have no invoice in it yet. Refresh the run, check the new drafts, then issue.',
   no_deposit_held: 'No deposit is held for this tenancy.',
@@ -69,6 +71,8 @@ const MESSAGES: Record<string, string> = {
     "A refund can only pay back the tenant's credit. Apply the deposit to the balance first if you are returning it.",
   reading_conflict: 'Someone saved a reading for this unit and date at the same time. Try again.',
   no_active_tenancy: 'You have no active tenancy to report an issue against. Contact your property manager.',
+  assignee_email_required: "Add the responsible person's email address before sending them the request.",
+  invoice_not_paid: 'A receipt is available once the invoice is paid in full.',
   unit_not_in_property: 'That unit is not in the chosen property.',
   payment_not_unmatched: 'This payment has already been assigned or reversed.',
   payment_already_reversed: 'This payment has already been reversed.',

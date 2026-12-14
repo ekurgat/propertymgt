@@ -81,7 +81,8 @@ def test_create_request(client, estate, owner_engine):
         "id", "property_id", "property_name", "unit_id", "unit_label", "tenancy_id",
         "tenant_name", "kind", "category", "priority", "title", "description", "status",
         "assigned_to", "resolution_note", "reported_via", "reported_by_user_id", "created_at",
-        "updated_at", "resolved_at", "age_days"}
+        "updated_at", "resolved_at", "age_days", "assigned_email", "assignee_notified_at",
+        "unseen_update"}
     assert {k: m[k] for k in ("property_name", "unit_label", "tenancy_id", "tenant_name",
                               "status", "priority", "reported_via", "reported_by_user_id",
                               "resolved_at", "age_days", "assigned_to")} == {
@@ -320,3 +321,97 @@ def test_other_company_never_sees_requests(client, estate, owner_engine):
         "title": "x"})
     assert (r.status_code, r.json()) == (404, {"detail": "property_not_found"})
     assert client.get("/api/maintenance").json()[0]["status"] == "open"
+
+
+# ------------------------------------------------------------------ internet, email, unseen
+
+@pytest.fixture
+def sender():
+    from app.emailer import ConsoleEmailSender, get_email_sender
+    from app.main import app
+
+    s = ConsoleEmailSender()
+    app.dependency_overrides[get_email_sender] = lambda: s
+    yield s
+    app.dependency_overrides.pop(get_email_sender, None)
+
+
+def test_internet_is_a_category_for_staff_and_tenants(client, estate):
+    r = _new(client, estate, category="internet", title="Wi-Fi down")
+    assert (r.status_code, r.json()["category"]) == (201, "internet")
+    r = _client("steve@x.com").post("/api/portal/maintenance", json={
+        "kind": "complaint", "category": "internet", "title": "Slow internet"})
+    assert (r.status_code, r.json()["category"]) == (201, "internet")
+    assert _new(client, estate, category="wifi").status_code == 422
+
+
+def test_email_the_responsible_person(client, estate, owner_engine, sender):
+    with owner_engine.begin() as c:
+        c.execute(text("update companies set phone = '0722 111 222' where id = :c"),
+                  {"c": estate["company"]})
+    rid = _new(client, estate, title="Leaking tap", description="Kitchen tap drips").json()["id"]
+    url = f"/api/maintenance/{rid}"
+
+    # no address yet: nothing is sent and nothing is saved
+    r = client.patch(url, json={"assigned_to": "Juma", "notify_assignee": True})
+    assert (r.status_code, r.json()) == (422, {"detail": "assignee_email_required"})
+    assert client.get("/api/maintenance").json()[0]["assigned_to"] is None
+    assert client.patch(url, json={"assigned_email": "not-an-email"}).status_code == 422
+    assert sender.sent == []
+
+    # saving an address alone does not send
+    r = client.patch(url, json={"assigned_to": "Juma Fundi", "assigned_email": "Juma@Fundi.co.ke"})
+    assert r.status_code == 200, r.text
+    assert (r.json()["assigned_email"], r.json()["assignee_notified_at"]) == ("juma@fundi.co.ke", None)
+    assert sender.sent == []
+
+    r = client.patch(url, json={"status": "in_progress", "notify_assignee": True})
+    assert r.status_code == 200, r.text
+    assert r.json()["assignee_notified_at"] is not None
+    (mail,) = sender.sent
+    assert (mail.to, mail.subject) == ("juma@fundi.co.ke", "Palasy Ltd: Leaking tap (Elim Springs, unit 508)")
+    for words in ("Hello Juma Fundi,", "Request: Leaking tap", "Where: Elim Springs, unit 508",
+                  "Category: Plumbing", "Priority: High", "Status: In progress",
+                  "Tenant: Steve Otieno", "Kitchen tap drips", "Contact Palasy Ltd on 0722 111 222"):
+        assert words in mail.body, words
+    assert "steve@x.com" not in mail.body  # the tenant's own contact details are not sent
+    assert _audit(owner_engine, "maintenance.assignee_notified")[-1][1:] == (
+        rid, estate["user"], {"to": "juma@fundi.co.ke"})
+
+    # sending again, with nothing else changed, sends again
+    assert client.patch(url, json={"notify_assignee": True}).status_code == 200
+    assert len(sender.sent) == 2
+    # the tenant never sees the responsible person's address
+    mine = _client("steve@x.com").get("/api/portal/maintenance").json()
+    assert (mine[0]["assigned_to"], mine[0]["assigned_email"], mine[0]["assignee_notified_at"]) == (
+        "Juma Fundi", None, None)
+
+
+def test_tenant_sees_unseen_office_updates_until_they_open_requests(client, estate):
+    steve, jane = _client("steve@x.com"), _client("jane@x.com")
+    own = steve.post("/api/portal/maintenance", json={
+        "kind": "complaint", "category": "noise", "title": "Loud music"}).json()
+    assert own["unseen_update"] is False  # the tenant's own report is not news to them
+    logged = _new(client, estate, title="Staff noticed damp").json()["id"]  # logged by the office
+
+    def unseen(tc):
+        return sorted(r["title"] for r in tc.get("/api/portal/maintenance").json() if r["unseen_update"])
+
+    assert unseen(steve) == ["Staff noticed damp"]
+    assert steve.post("/api/portal/maintenance/seen").status_code == 204
+    assert unseen(steve) == []
+
+    # the office replies on one, and changes the other
+    client.patch(f"/api/maintenance/{own['id']}", json={"status": "in_progress"})
+    client.patch(f"/api/maintenance/{logged}", json={"resolution_note": "Plumber booked for Monday"})
+    assert unseen(steve) == ["Loud music", "Staff noticed damp"]
+    client.patch(f"/api/maintenance/{own['id']}", json={"status": "in_progress"})  # no change: no news
+    assert unseen(jane) == []
+    assert jane.post("/api/portal/maintenance/seen").status_code == 204  # clears only her own
+    assert unseen(steve) == ["Loud music", "Staff noticed damp"]
+    before = steve.get("/api/portal/maintenance").json()
+    assert steve.post("/api/portal/maintenance/seen").status_code == 204
+    after = steve.get("/api/portal/maintenance").json()
+    assert unseen(steve) == []
+    assert [r["updated_at"] for r in after] == [r["updated_at"] for r in before]  # seeing is not an edit
+    assert client.post("/api/portal/maintenance/seen").status_code == 403  # staff have no portal

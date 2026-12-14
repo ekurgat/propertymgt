@@ -1,4 +1,4 @@
-import { Group, Select, SimpleGrid, Stack } from '@mantine/core'
+import { Group, SegmentedControl, Select, SimpleGrid, Stack, Text } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { IconTool } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
@@ -9,6 +9,7 @@ import type { MaintenanceReportRow } from '../../api/types'
 import { formatDate, todayISO } from '../../dates'
 import { Dash, DataTable, EmptyState, RowKey, SectionCard, StatCard, StatusBadge, type DataColumn } from '../../ui'
 import { categoryLabel, daysLabel, kindLabel, STATUS_OPTIONS } from '../maintenance/maintenance'
+import { resolution, resolutionBy, resolvedWithin, type Resolution } from './resolution'
 import { plural } from '../payments/payments'
 import { ReportActions, ReportBody, TableSearch } from './shared'
 import { matches, pct, reportPath } from './paths'
@@ -27,6 +28,58 @@ const columns: DataColumn<MaintenanceReportRow>[] = [
   { key: 'created', label: 'Reported', hideOnMobile: true, render: (r) => formatDate(r.created_at) },
   { key: 'days', label: 'Days open', numeric: true, render: (r) => daysLabel(r.days_open) },
 ]
+
+const days = (n: number | null) => (n === null ? <Dash /> : n.toFixed(1))
+const resolutionColumns = (first: string): DataColumn<Resolution>[] => [
+  { key: 'key', label: first, render: (g) => <RowKey>{g.key}</RowKey> },
+  { key: 'reported', label: 'Reported', numeric: true, render: (g) => g.reported },
+  { key: 'resolved', label: 'Resolved', numeric: true, render: (g) => g.resolved },
+  { key: 'open', label: 'Open', numeric: true, render: (g) => g.open },
+  { key: 'rate', label: 'Resolved %', numeric: true, render: (g) => (g.rate === null ? <Dash /> : g.rate) },
+  { key: 'avg', label: 'Avg days', numeric: true, render: (g) => days(g.avgDays) },
+  { key: 'longest', label: 'Longest open', numeric: true, render: (g) => (g.longestOpen === null ? <Dash /> : g.longestOpen) },
+]
+const KINDS = [
+  { value: 'complaint', label: 'Complaints' },
+  { value: 'maintenance', label: 'Maintenance' },
+  { value: 'all', label: 'Both' },
+]
+
+/** How the period's complaints (or maintenance requests) were resolved: overall, by category and by responsible person. */
+function ResolutionAnalytics({ rows }: { rows: MaintenanceReportRow[] }) {
+  const [kind, setKind] = useState('complaint')
+  const of = kind === 'all' ? rows : rows.filter((r) => r.kind === kind)
+  const noun = kind === 'complaint' ? 'complaint' : kind === 'maintenance' ? 'maintenance request' : 'request'
+  const all = resolution('all', of)
+  const quick = resolvedWithin(of, 2)
+  return (
+    <SectionCard
+      flush
+      title="Resolution analytics"
+      description={
+        !of.length
+          ? `No ${noun}s were reported in this period.`
+          : all.resolved
+            ? `${all.resolved} of ${plural(all.reported, noun)} resolved (${all.rate}%), in ${all.avgDays!.toFixed(1)} days on average; half within ${plural(all.medianDays!, 'day')}, ${quick} within 2 days.`
+            : `None of the ${plural(all.reported, noun)} is resolved yet.`
+      }
+      actions={<SegmentedControl size="xs" aria-label="Analyse" data={KINDS} value={kind} onChange={setKind} />}
+    >
+      {of.length > 0 && (
+        <SimpleGrid cols={{ base: 1, lg: 2 }} spacing={0} className="tenms-split">
+          <div>
+            <Text className="tenms-split-title">By category</Text>
+            <DataTable caption="Resolution by category" minWidth={520} nowrap rows={resolutionBy(of, (r) => categoryLabel(r.category))} rowKey={(g) => g.key} columns={resolutionColumns('Category')} />
+          </div>
+          <div>
+            <Text className="tenms-split-title">By responsible person</Text>
+            <DataTable caption="Resolution by responsible person" minWidth={520} nowrap rows={resolutionBy(of, (r) => r.assigned_to ?? 'Unassigned')} rowKey={(g) => g.key} columns={resolutionColumns('Assigned to')} />
+          </div>
+        </SimpleGrid>
+      )}
+    </SectionCard>
+  )
+}
 
 /** "3 open, 1 in progress, 4 resolved; average 2.5 days to resolve." */
 function summary(rows: MaintenanceReportRow[]): string {
@@ -67,6 +120,7 @@ export function MaintenanceReport({ propertyId }: { propertyId: string | null })
           <StatCard label="Urgent and open" value={urgent} tone={urgent ? 'debit' : 'default'} hint={urgent ? 'Needs attention now' : 'No urgent request is open'} />
         </SimpleGrid>
       )}
+      {rows.length > 0 && <ResolutionAnalytics rows={rows} />}
     <SectionCard
       flush
       title="Complaints and maintenance"

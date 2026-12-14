@@ -1,5 +1,5 @@
 import { confirmAction } from '../../ui/confirm'
-import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, Textarea, TextInput } from '@mantine/core'
+import { Alert, Button, Group, Modal, SegmentedControl, Select, Stack, Text, Textarea, TextInput, VisuallyHidden } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconPlus, IconTool } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -15,7 +15,12 @@ const columns: DataColumn<PortalMaintenanceRequest>[] = [
   {
     key: 'title',
     label: 'Issue',
-    render: (r) => <RowKey>{r.title}</RowKey>,
+    render: (r) => (
+      <span className="tenms-inbox-key" data-unread={r.unseen_update || undefined}>
+        <RowKey>{r.title}</RowKey>
+        {r.unseen_update && <VisuallyHidden>, new update from the office</VisuallyHidden>}
+      </span>
+    ),
   },
   {
     key: 'description',
@@ -82,7 +87,17 @@ function ReportIssueModal({ opened, onClose }: { opened: boolean; onClose: () =>
 
 export function PortalRequestsPage() {
   const [reporting, setReporting] = useState(false)
+  const qc = useQueryClient()
   const { data, isLoading, isError } = useQuery({ queryKey: maintenanceKeys.portal, queryFn: () => api<PortalMaintenanceRequest[]>('/portal/maintenance') })
+  // Opening this page is seeing the office's updates: clear the number on the Requests tab.
+  // The rows here keep their dot until the list is next loaded.
+  const hasUnseen = Boolean(data?.some((r) => r.unseen_update))
+  useEffect(() => {
+    if (!hasUnseen) return
+    void api('/portal/maintenance/seen', { method: 'POST' })
+      .then(() => qc.invalidateQueries({ queryKey: maintenanceKeys.portalUnseen }))
+      .catch(() => undefined)
+  }, [hasUnseen, qc])
   return (
     <>
       <PageHeader

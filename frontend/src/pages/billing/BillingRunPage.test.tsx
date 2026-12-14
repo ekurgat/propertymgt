@@ -111,6 +111,42 @@ describe('BillingRunPage', () => {
     expect(await screen.findByText(/invoices issued/i)).toBeInTheDocument()
   })
 
+  it('selects every draft, and issues only those left ticked', async () => {
+    const user = userEvent.setup()
+    mocked.mockImplementation(async (path: string) => {
+      if (path === '/billing-runs/3') return run
+      if (path === '/billing-runs') return [run]
+      // A2 was issued; A1 stays a draft, so the run stays a draft
+      if (path === '/billing-runs/3/issue') return { ...run, invoices: [run.invoices[0], { ...run.invoices[1], status: 'open', number: 'INV1002KE' }] }
+      throw new Error(`unexpected ${path}`)
+    })
+    renderRun()
+    const all = await screen.findByRole('checkbox', { name: 'Select all draft invoices' })
+    const a1 = screen.getByRole('checkbox', { name: 'Issue the invoice for A1, Steve Otieno' })
+    const a2 = screen.getByRole('checkbox', { name: 'Issue the invoice for A2, Mary Wanjiru' })
+    expect(all).toBeChecked()
+    expect(a1).toBeChecked()
+    expect(a2).toBeChecked()
+    expect(screen.getByText('2 of 2 drafts selected to issue')).toBeInTheDocument()
+
+    await user.click(all) // none
+    expect(a1).not.toBeChecked()
+    expect(screen.getByRole('button', { name: 'Issue invoices' })).toBeDisabled()
+    await user.click(all) // all again
+    await user.click(a1) // hold A1 back
+    expect(screen.getByText('1 of 2 drafts selected to issue; 1 will stay a draft')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Issue invoices' }))
+    expect(await screen.findByText(/1 draft invoice totalling KSh 21,500.50 in new charges/)).toBeInTheDocument()
+    expect(screen.getByText(/1 unticked invoice stays a draft in this run/)).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Issue 1 invoice' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/billing-runs/3/issue', { method: 'POST', json: { invoice_ids: [21] } }))
+    expect(await screen.findByText('1 invoice issued. 1 draft left in this run to issue later.')).toBeInTheDocument()
+    // the draft that is left starts ticked again; the issued one has no box
+    expect(await screen.findByRole('checkbox', { name: 'Issue the invoice for A1, Steve Otieno' })).toBeChecked()
+    expect(screen.queryByRole('checkbox', { name: 'Issue the invoice for A2, Mary Wanjiru' })).not.toBeInTheDocument()
+  })
+
   it('adds a draft line with the right payload and rejects a negative rent', async () => {
     const user = userEvent.setup()
     renderRun()

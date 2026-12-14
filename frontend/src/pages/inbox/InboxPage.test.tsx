@@ -51,6 +51,15 @@ describe('InboxPage', () => {
     expect(blob).toHaveBeenCalledWith('/inbox/invoice?invoice_id=7')
   })
 
+  it('offers a receipt for a paid invoice only', async () => {
+    const user = userEvent.setup()
+    renderPage(<InboxPage />)
+    await user.click(await screen.findByRole('button', { name: 'Receipt for TMS00003' }))
+    expect(await screen.findByRole('dialog', { name: 'Receipt for TMS00003' })).toBeInTheDocument()
+    expect(blob).toHaveBeenCalledWith('/inbox/receipt?invoice_id=3')
+    expect(screen.queryByRole('button', { name: 'Receipt for TMS00007' })).not.toBeInTheDocument()
+  })
+
   it('does not mark a read invoice again, and says when the inbox is empty', async () => {
     const user = userEvent.setup()
     const { unmount } = renderPage(<InboxPage />)

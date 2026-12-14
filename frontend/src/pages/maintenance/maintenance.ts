@@ -9,6 +9,7 @@ export const CATEGORY_OPTIONS: { value: MaintenanceCategory; label: string }[] =
   { value: 'plumbing', label: 'Plumbing' },
   { value: 'electrical', label: 'Electrical' },
   { value: 'water', label: 'Water' },
+  { value: 'internet', label: 'Internet' },
   { value: 'security', label: 'Security' },
   { value: 'cleaning', label: 'Cleaning' },
   { value: 'structural', label: 'Structural' },
@@ -41,4 +42,6 @@ export const maintenanceKeys = {
   all: ['maintenance'] as const,
   list: (filters: Record<string, string | null>) => ['maintenance', 'list', filters] as const,
   portal: ['portal', 'maintenance'] as const,
+  /** The portal shell's own copy, for the unseen count: refetched when the tenant has seen them. */
+  portalUnseen: ['portal', 'maintenance-unseen'] as const,
 }

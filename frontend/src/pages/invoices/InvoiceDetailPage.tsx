@@ -142,6 +142,9 @@ export function InvoiceDetailPage() {
           inv && (
             <>
               <PdfPreviewButton path={`/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number ?? 'draft'}`} label="View PDF" size="sm" />
+              {(inv.status === 'open' || inv.status === 'closed') && Number(inv.paid) > 0 && Number(inv.balance_due) <= 0 && (
+                <PdfPreviewButton path={`/invoices/${inv.id}/receipt`} isPdfPath title={`Receipt for ${inv.number}`} label="Receipt" size="sm" />
+              )}
               {inv.status === 'open' && can('invoices.void') && (
                 <Button variant="default" leftSection={<IconBan size={16} stroke={2} />} onClick={() => setVoiding(true)}>
                   Void

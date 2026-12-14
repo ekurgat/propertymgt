@@ -694,7 +694,7 @@ export interface ExecutiveReport {
 // ---------------------------------------------------------------- complaints and maintenance
 
 export type MaintenanceKind = 'complaint' | 'maintenance'
-export type MaintenanceCategory = 'plumbing' | 'electrical' | 'water' | 'security' | 'cleaning' | 'structural' | 'noise' | 'other'
+export type MaintenanceCategory = 'plumbing' | 'electrical' | 'water' | 'internet' | 'security' | 'cleaning' | 'structural' | 'noise' | 'other'
 export type MaintenancePriority = 'low' | 'normal' | 'high' | 'urgent'
 export type MaintenanceStatus = 'open' | 'in_progress' | 'resolved' | 'closed'
 
@@ -715,6 +715,12 @@ export interface MaintenanceRequest {
   description: string
   status: MaintenanceStatus
   assigned_to: string | null
+  /** The responsible person's email address (never sent to the tenant portal). */
+  assigned_email: string | null
+  /** When the request was last emailed to the responsible person. */
+  assignee_notified_at: string | null
+  /** Portal: the office logged or changed it since the tenant last opened their requests. */
+  unseen_update: boolean
   resolution_note: string | null
   reported_by_user_id: number | null
   reported_via: 'staff' | 'portal'
@@ -740,7 +746,10 @@ export interface MaintenancePatch {
   status?: MaintenanceStatus
   priority?: MaintenancePriority
   assigned_to?: string | null
+  assigned_email?: string | null
   resolution_note?: string | null
+  /** Email the request to the responsible person once saved. */
+  notify_assignee?: boolean
 }
 
 /** GET /api/reports/maintenance?from&to&status: requests created in the range. */
@@ -752,7 +761,7 @@ export interface MaintenanceReportRow extends Omit<MaintenanceRequest, 'age_days
 
 /** GET /api/portal/maintenance: the tenant's own requests. Assumed to be the staff row shape; only these fields are read. */
 export type PortalMaintenanceRequest = Pick<MaintenanceRequest, 'id' | 'kind' | 'category' | 'priority' | 'title' | 'description' | 'status' | 'created_at'> &
-  Partial<Pick<MaintenanceRequest, 'resolved_at' | 'resolution_note' | 'unit_label' | 'property_name' | 'age_days'>>
+  Partial<Pick<MaintenanceRequest, 'resolved_at' | 'resolution_note' | 'unit_label' | 'property_name' | 'age_days' | 'unseen_update'>>
 
 /** POST /api/portal/maintenance */
 export interface PortalMaintenanceIn {

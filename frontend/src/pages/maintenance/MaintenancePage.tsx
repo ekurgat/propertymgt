@@ -1,5 +1,5 @@
 import { confirmAction } from '../../ui/confirm'
-import { Alert, Button, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconPlus, IconTool } from '@tabler/icons-react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
@@ -122,12 +122,19 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
   const phone = useIsPhone()
   const refresh = useRefreshMaintenance()
   const form = useForm({
-    initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', resolution_note: '' },
+    initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', assigned_email: '', resolution_note: '', notify: false },
+    validate: {
+      assigned_email: (v, all) => {
+        const email = v.trim()
+        if (email && !/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(email)) return 'Enter a valid email address'
+        return all.notify && !email ? 'Add an email address to send the request to' : null
+      },
+    },
   })
   const { setValues } = form
   useEffect(() => {
     if (request)
-      setValues({ status: request.status, priority: request.priority, assigned_to: request.assigned_to ?? '', resolution_note: request.resolution_note ?? '' })
+      setValues({ status: request.status, priority: request.priority, assigned_to: request.assigned_to ?? '', assigned_email: request.assigned_email ?? '', resolution_note: request.resolution_note ?? '', notify: false })
   }, [request, setValues])
 
   const update = useMutation({
@@ -136,13 +143,15 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
         status: v.status,
         priority: v.priority,
         assigned_to: v.assigned_to.trim() || null,
+        assigned_email: v.assigned_email.trim() || null,
         resolution_note: v.resolution_note.trim() || null,
+        ...(v.notify ? { notify_assignee: true } : {}),
       }
       return api<MaintenanceRequest>(`/maintenance/${request!.id}`, { method: 'PATCH', json })
     },
-    onSuccess: () => {
+    onSuccess: (r, v) => {
       refresh()
-      notifyOk('Request updated')
+      notifyOk(v.notify ? `Request updated and emailed to ${r.assigned_email}` : 'Request updated')
       onClose()
     },
     onError: notifyError,
@@ -151,7 +160,17 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
   return (
     <Modal opened={request !== null} onClose={onClose} title={request ? request.title : 'Request'} size="lg" fullScreen={phone}>
       {request && (
-        <form onSubmit={form.onSubmit((v) => confirmAction({ title: 'Save changes to this request?', confirm: 'Save changes', onConfirm: () => update.mutate(v) }))}>
+        <form
+          noValidate
+          onSubmit={form.onSubmit((v) =>
+            confirmAction({
+              title: v.notify ? 'Save and email the responsible person?' : 'Save changes to this request?',
+              message: v.notify ? `The request is emailed to ${v.assigned_email.trim()}.` : undefined,
+              confirm: v.notify ? 'Save and send' : 'Save changes',
+              onConfirm: () => update.mutate(v),
+            }),
+          )}
+        >
           <Stack gap="sm">
             <Text size="sm" c="dimmed">
               {kindLabel(request.kind)} · {categoryLabel(request.category)} · {where(request)}
@@ -165,7 +184,15 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
               <Select label="Status" allowDeselect={false} data={STATUS_OPTIONS} {...form.getInputProps('status')} />
               <Select label="Priority" allowDeselect={false} data={PRIORITY_OPTIONS} {...form.getInputProps('priority')} />
             </SimpleGrid>
-            <TextInput label="Assigned to" placeholder="A person or contractor" {...form.getInputProps('assigned_to')} />
+            <SimpleGrid cols={{ base: 1, xs: 2 }} spacing="sm" verticalSpacing="sm">
+              <TextInput label="Assigned to" placeholder="A person or contractor" {...form.getInputProps('assigned_to')} />
+              <TextInput label="Their email" type="email" placeholder="name@example.com" {...form.getInputProps('assigned_email')} />
+            </SimpleGrid>
+            <Checkbox
+              label="Email this request to the responsible person"
+              description={request.assignee_notified_at ? `Last emailed ${formatDateTime(request.assignee_notified_at)}` : 'Sends the request details when you save'}
+              {...form.getInputProps('notify', { type: 'checkbox' })}
+            />
             <Textarea label="Resolution note" rows={3} placeholder="What was done" {...form.getInputProps('resolution_note')} />
             <Group justify="flex-end" gap="sm">
               <Button variant="default" onClick={onClose}>

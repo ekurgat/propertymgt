@@ -95,15 +95,22 @@ def _wrap(text: str, font: str, size: float, width: float) -> list[str]:
     return lines
 
 
+def receipt_number(inv: dict[str, Any]) -> str:
+    return f"RCT-{inv['number']}"
+
+
 def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
-                            printed_at: datetime | None = None) -> bytes:
-    """`inv`: a platform_invoices row. `company`: name, and email / phone when known."""
+                            printed_at: datetime | None = None, *, receipt: bool = False) -> bytes:
+    """`inv`: a platform_invoices row. `company`: name, and email / phone when known.
+    `receipt`: the receipt for a paid invoice instead (same layout: what was received, when
+    and how)."""
     s = get_settings()
     owner = s.platform_owner_name
     printed_at = printed_at or datetime.now(clock.TZ)
     buf = BytesIO()
     c = canvas.Canvas(buf, pagesize=A4, pageCompression=0)
-    c.setTitle(f"Invoice {inv['number']}")
+    doc = "receipt" if receipt else "invoice"
+    c.setTitle(f"Receipt {receipt_number(inv)}" if receipt else f"Invoice {inv['number']}")
     c.setAuthor(owner)
     c.setSubject(f"TenMS subscription, {inv['period']:%B %Y}")
 
@@ -130,7 +137,7 @@ def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
         c.drawImage(logo, LEFT, y - LOGO_H + 14, width=width, height=LOGO_H)
         x = LEFT + width + 12
     text(x, y, owner, BOLD, 15, INK)
-    text(RIGHT, y - 2, "INVOICE", BOLD, 22, INK, right=True)
+    text(RIGHT, y - 2, doc.upper(), BOLD, 22, INK, right=True)
     y -= 15
     text(x, y, "TenMS property management software", REG, 9, MUTED)
     for line in (s.platform_owner_details or "").splitlines():
@@ -146,7 +153,7 @@ def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
     # ---- billed to (left) and invoice particulars (right)
     y -= 22
     top = y
-    label(LEFT, y, "Billed to")
+    label(LEFT, y, "Received from" if receipt else "Billed to")
     y -= 15
     text(LEFT, y, _fit(company["name"], BOLD, 11.5, 270), BOLD, 11.5, INK)
     for value in (company.get("email"), company.get("phone")):
@@ -159,6 +166,9 @@ def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
              ("Due date", _day(inv["due_on"])), ("Billing period", f"{inv['period']:%B %Y}")]
     if inv.get("paid_on"):
         facts.append(("Date paid", _day(inv["paid_on"])))
+    if receipt:
+        facts = [("Receipt number", receipt_number(inv)), ("For invoice", inv["number"]),
+                 ("Date paid", _day(inv["paid_on"])), ("Billing period", f"{inv['period']:%B %Y}")]
     y = top
     for name, value in facts:
         text(RIGHT - 190, y, name, REG, 9.5, MUTED)
@@ -204,7 +214,7 @@ def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
     c.setFillColor(PANEL)
     c.rect(x0 - 10, y - 22, RIGHT - x0 + 10, 28, stroke=0, fill=1)
     y -= 12
-    text(x0, y, "TOTAL DUE (KSH)" if inv.get("status") != "paid" else "TOTAL PAID (KSH)", BOLD, 9, INK)
+    text(x0, y, "TOTAL RECEIVED (KSH)" if receipt else "TOTAL DUE (KSH)" if inv.get("status") != "paid" else "TOTAL PAID (KSH)", BOLD, 9, INK)
     text(cols["amount"], y - 1, _money(inv["total"]), BOLD, 13, INK, right=True)
     y -= 34
     label(LEFT, y, "Amount in words")
@@ -242,7 +252,7 @@ def render_platform_invoice(inv: dict[str, Any], company: dict[str, Any],
 
     # ---- footer
     rule(62)
-    text(LEFT, 48, f"{owner}. This is a computer-generated invoice and requires no signature.",
+    text(LEFT, 48, f"{owner}. This is a computer-generated {doc} and requires no signature.",
          REG, 7.5, MUTED)
     text(RIGHT, 48, f"Generated {printed_at.day} {printed_at:%b %Y, %H:%M}", REG, 7.5, MUTED,
          right=True)

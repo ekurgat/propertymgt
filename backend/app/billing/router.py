@@ -2,6 +2,7 @@ from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Response
+from pydantic import BaseModel, Field
 from sqlalchemy import Select, func, or_, select
 from sqlalchemy.orm.attributes import flag_modified
 
@@ -10,7 +11,13 @@ from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_perm, require_role
 from app.billing import runs, service
 from app.billing.invoice_view import invoice_detail, line_flags
-from app.billing.pdf import pdf_filename, render_invoice_pdf
+from app.billing.pdf import (
+    is_paid,
+    pdf_filename,
+    receipt_filename,
+    render_invoice_pdf,
+    render_receipt_pdf,
+)
 from app.billing.schemas import (
     InvoiceDetail,
     InvoiceRow,
@@ -244,10 +251,17 @@ def refresh_run(run_id: int, ctx: CanBillingManage) -> RunDetail:
     return _run_detail(ctx, run)
 
 
+class IssueIn(BaseModel):
+    # the drafts to issue; omitted = every draft. The rest stay drafts in the run.
+    invoice_ids: Annotated[list[int], Field(max_length=5000)] | None = None
+
+
 @router.post("/billing-runs/{run_id}/issue", response_model=RunDetail)
-def issue_run(run_id: int, ctx: CanBillingManage, sender: Sender) -> RunDetail:
+def issue_run(run_id: int, ctx: CanBillingManage, sender: Sender,
+              body: IssueIn | None = None) -> RunDetail:
     run = _get_run(ctx, run_id)
-    runs.issue_run(ctx.db, run, actor_user_id=ctx.user.id, sender=sender)
+    runs.issue_run(ctx.db, run, actor_user_id=ctx.user.id, sender=sender,
+                   invoice_ids=body.invoice_ids if body else None)
     return _run_detail(ctx, run)
 
 
@@ -282,6 +296,19 @@ def invoice_pdf(invoice_id: int, ctx: CanBillingView) -> Response:
     data = _detail(ctx, invoice_id)
     return Response(render_invoice_pdf(data), media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{pdf_filename(data)}"'})
+
+
+def receipt_response(data: dict) -> Response:
+    """The receipt PDF of a paid invoice; 409 invoice_not_paid otherwise."""
+    if not is_paid(data):
+        raise DomainError(409, "invoice_not_paid")
+    return Response(render_receipt_pdf(data), media_type="application/pdf", headers={
+        "Content-Disposition": f'inline; filename="{receipt_filename(data)}"'})
+
+
+@router.get("/invoices/{invoice_id}/receipt")
+def invoice_receipt(invoice_id: int, ctx: CanBillingView) -> Response:
+    return receipt_response(_detail(ctx, invoice_id))
 
 
 @router.post("/invoices/{invoice_id}/void", response_model=InvoiceDetail)

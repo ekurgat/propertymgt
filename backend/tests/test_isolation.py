@@ -60,6 +60,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/billing-runs/{run_id}/refresh", None),
     ("GET", "/api/invoices/{invoice_id}", None),
     ("GET", "/api/invoices/{invoice_id}/pdf", None),
+    ("GET", "/api/invoices/{invoice_id}/receipt", None),
     ("POST", "/api/invoices/{invoice_id}/void", {"reason": "x"}),
     ("POST", "/api/invoices/{invoice_id}/lines",
      {"category": "other", "description": "x", "amount": "1"}),
@@ -92,6 +93,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
 PORTAL_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/portal/invoices/{invoice_id}", None),
     ("GET", "/api/portal/invoices/{invoice_id}/pdf", None),
+    ("GET", "/api/portal/invoices/{invoice_id}/receipt", None),
 ]
 
 # Names used in app route paths -> canonical names used in COMPANY_SCOPED_ROUTES.

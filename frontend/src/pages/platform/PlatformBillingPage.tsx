@@ -212,6 +212,7 @@ function InvoicesTab() {
   const [paying, setPaying] = useState<PlatformInvoice | null>(null)
   const [voiding, setVoiding] = useState<PlatformInvoice | null>(null)
   const [viewing, setViewing] = useState<PlatformInvoice | null>(null)
+  const [receipt, setReceipt] = useState<PlatformInvoice | null>(null)
   const [email, setEmail] = useState<PlatformInvoice | null>(null)
   const columns: DataColumn<PlatformInvoice>[] = [
     { key: 'number', label: 'Invoice', render: (i) => <RowKey>{i.number}</RowKey> },
@@ -235,6 +236,11 @@ function InvoicesTab() {
           <Button size="xs" variant="default" onClick={() => setViewing(i)} aria-label={`View invoice ${i.number}`}>
             View invoice
           </Button>
+          {i.status === 'paid' && (
+            <Button size="xs" variant="default" onClick={() => setReceipt(i)} aria-label={`Receipt for ${i.number}`}>
+              Receipt
+            </Button>
+          )}
           <Button size="xs" variant="default" onClick={() => setEmail(i)} aria-label={`View email for ${i.number}`}>
             View email
           </Button>
@@ -288,6 +294,7 @@ function InvoicesTab() {
           }}
         />
       )}
+      {receipt && <PdfPreviewModal opened onClose={() => setReceipt(null)} title={`Receipt for ${receipt.number}`} path={`/platform/billing/invoices/${receipt.id}/receipt`} filename={`Receipt-${receipt.number}.pdf`} />}
       {viewing && <PdfPreviewModal opened onClose={() => setViewing(null)} title={`Invoice ${viewing.number}`} path={`/platform/billing/invoices/${viewing.id}/pdf`} filename={`Invoice-${viewing.number}.pdf`} />}
     </>
   )

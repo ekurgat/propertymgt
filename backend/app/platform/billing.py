@@ -106,8 +106,9 @@ def _email_body(company: str, inv: dict) -> str:
 
 
 def invoice_file(db: Session, invoice_id: int, *, company_id: int | None = None,
-                 include_void: bool = True) -> tuple[str, bytes] | None:
-    """(filename, PDF) of an invoice; None when there is none (for `company_id`, when given)."""
+                 include_void: bool = True, receipt: bool = False) -> tuple[str, bytes] | None:
+    """(filename, PDF) of an invoice; None when there is none (for `company_id`, when given).
+    `receipt`: its receipt instead; 409 invoice_not_paid unless the invoice is paid."""
     row = db.execute(text(
         "select i.*, c.name as company_name, c.email as company_email, c.phone as company_phone "
         "from platform_invoices i join companies c on c.id = i.company_id "
@@ -118,6 +119,11 @@ def invoice_file(db: Session, invoice_id: int, *, company_id: int | None = None,
         return None
     company = {"name": row["company_name"], "email": row["company_email"],
                "phone": row["company_phone"]}
+    if receipt:
+        if row["status"] != "paid":
+            raise DomainError(409, "invoice_not_paid")
+        return (f"Receipt-{pdf.safe_name(row['number'])}.pdf",
+                render_platform_invoice(dict(row), company, receipt=True))
     return (f"Invoice-{pdf.safe_name(row['number'])}.pdf",
             render_platform_invoice(dict(row), company))
 
@@ -373,6 +379,12 @@ def platform_invoice_pdf(invoice_id: int, admin: Admin, db: PlatformDb) -> Respo
     return _pdf_response(invoice_file(db, invoice_id))
 
 
+@router.get("/invoices/{invoice_id}/receipt")
+def platform_invoice_receipt(invoice_id: int, admin: Admin, db: PlatformDb) -> Response:
+    """The receipt for a paid invoice; 409 invoice_not_paid otherwise."""
+    return _pdf_response(invoice_file(db, invoice_id, receipt=True))
+
+
 @router.post("/invoices/{invoice_id}/pay", response_model=PlatformInvoiceOut)
 def mark_paid(invoice_id: int, body: PayIn, admin: Admin, db: PlatformDb) -> PlatformInvoiceOut:
     """Record that the company paid this invoice. 409 invalid_status unless it is `sent`;
@@ -481,3 +493,11 @@ def inbox_invoice_pdf(ctx: CompanyAdmin, invoice_id: int = Query(ge=1)) -> Respo
     """One of this company's invoices as the PDF that was emailed; 404 for any other id."""
     return _pdf_response(invoice_file(ctx.db, invoice_id, company_id=ctx.company_id,
                                       include_void=False))
+
+
+@inbox_router.get("/receipt")
+def inbox_invoice_receipt(ctx: CompanyAdmin, invoice_id: int = Query(ge=1)) -> Response:
+    """The receipt for one of this company's paid invoices; 404 for any other id, 409
+    invoice_not_paid until it is paid."""
+    return _pdf_response(invoice_file(ctx.db, invoice_id, company_id=ctx.company_id,
+                                      include_void=False, receipt=True))

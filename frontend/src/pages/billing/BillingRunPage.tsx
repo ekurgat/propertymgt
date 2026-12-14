@@ -1,6 +1,7 @@
 import { confirmAction } from '../../ui/confirm'
-import { Accordion, Alert, Anchor, Button, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
+import { Accordion, Alert, Anchor, Button, Checkbox, Group, SimpleGrid, Skeleton, Stack, Text } from '@mantine/core'
 import { modals } from '@mantine/modals'
+import { useState } from 'react'
 import { IconCalendarDollar, IconCalendarEvent, IconFileInvoice, IconRefresh, IconSend } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { Link, useParams } from 'react-router-dom'
@@ -23,9 +24,17 @@ const propertyColumns: DataColumn<PropertyTotal>[] = [
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`
 
-function InvoiceItem({ inv, editable }: { inv: BillingRunInvoice; editable: boolean }) {
+/** `pick`: the run still has drafts to issue, so every row leaves room for a tick box; a draft's
+ *  box says whether it is issued with the rest. */
+function InvoiceItem({ inv, editable, pick }: { inv: BillingRunInvoice; editable: boolean; pick?: { selected: boolean; toggle: () => void } }) {
   return (
     <Accordion.Item value={String(inv.id)}>
+      <div className="tenms-run-row">
+        {pick && (
+          <span className="tenms-run-pick">
+            {inv.status === 'draft' && <Checkbox size="xs" checked={pick.selected} onChange={pick.toggle} aria-label={`Issue the invoice for ${inv.unit_label}, ${inv.tenant_name}`} />}
+          </span>
+        )}
       <Accordion.Control>
         <Group justify="space-between" gap="sm" wrap="wrap">
           <Group gap="sm" wrap="wrap" miw={0}>
@@ -48,6 +57,7 @@ function InvoiceItem({ inv, editable }: { inv: BillingRunInvoice; editable: bool
           <Money value={inv.charges} size="sm" fw={600} />
         </Group>
       </Accordion.Control>
+      </div>
       <Accordion.Panel>
         <InvoiceLines invoiceId={inv.id} lines={inv.lines} editable={editable && inv.status === 'draft'} caption={`Lines for ${inv.unit_label}`} />
         <Group justify="space-between" align="flex-end" wrap="wrap" gap={0}>
@@ -84,9 +94,16 @@ export function BillingRunPage() {
     onSuccess: onRun('Run refreshed. Tenancies missing an invoice for this month now have drafts.'),
     onError: notifyError,
   })
+  // Every draft is issued unless it is unticked here (so drafts added by a refresh start ticked).
+  const [excluded, setExcluded] = useState<ReadonlySet<number>>(new Set())
   const issue = useMutation({
-    mutationFn: () => api<BillingRunDetail>(`/billing-runs/${id}/issue`, { method: 'POST' }),
-    onSuccess: onRun('Invoices issued. Tenants with an email address have been sent theirs.'),
+    // no body = every draft; a selection leaves the unticked drafts in the run
+    mutationFn: (ids: number[] | null) => api<BillingRunDetail>(`/billing-runs/${id}/issue`, ids ? { method: 'POST', json: { invoice_ids: ids } } : { method: 'POST' }),
+    onSuccess: (r, ids) => {
+      const left = r.invoices.filter((i) => i.status === 'draft').length
+      setExcluded(new Set())
+      onRun(ids && left > 0 ? `${plural(ids.length, 'invoice')} issued. ${plural(left, 'draft')} left in this run to issue later.` : 'Invoices issued. Tenants with an email address have been sent theirs.')(r)
+    },
     onError: notifyError,
   })
 
@@ -107,17 +124,25 @@ export function BillingRunPage() {
   const latestLink = latestRun && latestRun.id !== id ? `/billing/${latestRun.id}` : '/billing'
   const blockedIssue = !!run && !run.is_latest && run.missing_count > 0
   const drafts = run?.invoices.filter((i) => i.status === 'draft') ?? []
-  const draftCharges = fromCents(drafts.reduce((s, i) => s + toCents(i.charges), 0))
-  const flagged = drafts.filter((i) => i.flags.length > 0).length
+  const chosen = drafts.filter((i) => !excluded.has(i.id))
+  const held = drafts.length - chosen.length
+  const draftCharges = fromCents(chosen.reduce((s, i) => s + toCents(i.charges), 0))
+  const flagged = chosen.filter((i) => i.flags.length > 0).length
+  const toggle = (invoiceId: number) =>
+    setExcluded((prev) => {
+      const next = new Set(prev)
+      if (!next.delete(invoiceId)) next.add(invoiceId)
+      return next
+    })
   const editable = run?.status === 'draft'
 
   const confirmIssue = () =>
     modals.openConfirmModal({
-      title: `Issue ${plural(drafts.length, 'invoice')}?`,
+      title: `Issue ${plural(chosen.length, 'invoice')}?`,
       children: (
         <Stack gap="xs">
           <Text size="sm">
-            {plural(drafts.length, 'draft invoice')} totalling {formatKsh(draftCharges)} in new charges will be numbered, posted to tenant statements and
+            {plural(chosen.length, 'draft invoice')} totalling {formatKsh(draftCharges)} in new charges will be numbered, posted to tenant statements and
             emailed. Issued invoices can only be voided, not edited.
           </Text>
           {flagged > 0 && (
@@ -125,13 +150,18 @@ export function BillingRunPage() {
               {plural(flagged, 'invoice')} still {flagged === 1 ? 'has' : 'have'} flags to check.
             </Text>
           )}
+          {held > 0 && (
+            <Text size="sm">
+              {plural(held, 'unticked invoice')} {held === 1 ? 'stays a draft' : 'stay drafts'} in this run, to issue later.
+            </Text>
+          )}
           <Text size="sm" c="dimmed">
             Drafts for tenancies that have ended since the run was generated are voided instead.
           </Text>
         </Stack>
       ),
-      labels: { confirm: `Issue ${plural(drafts.length, 'invoice')}`, cancel: 'Cancel' },
-      onConfirm: () => issue.mutate(),
+      labels: { confirm: `Issue ${plural(chosen.length, 'invoice')}`, cancel: 'Cancel' },
+      onConfirm: () => issue.mutate(held > 0 ? chosen.map((i) => i.id) : null),
     })
 
   return (
@@ -167,7 +197,7 @@ export function BillingRunPage() {
                 </Button>
               )}
               {run.status === 'draft' && drafts.length > 0 && can('billing.manage') && (
-                <Button leftSection={<IconSend size={16} stroke={2} />} loading={issue.isPending} disabled={blockedIssue} onClick={confirmIssue}>
+                <Button leftSection={<IconSend size={16} stroke={2} />} loading={issue.isPending} disabled={blockedIssue || chosen.length === 0} onClick={confirmIssue}>
                   Issue invoices
                 </Button>
               )}
@@ -221,9 +251,25 @@ export function BillingRunPage() {
           </SectionCard>
           {run.invoices.length > 0 && (
             <SectionCard flush title="Invoices" description={editable ? 'Open an invoice to check its lines. Draft lines can be added, edited or removed.' : undefined}>
+              {drafts.length > 0 && (
+                <div className="tenms-run-row tenms-run-selectall">
+                  <span className="tenms-run-pick">
+                    <Checkbox
+                      size="xs"
+                      checked={held === 0}
+                      indeterminate={held > 0 && chosen.length > 0}
+                      onChange={() => setExcluded(held === 0 ? new Set(drafts.map((i) => i.id)) : new Set())}
+                      aria-label="Select all draft invoices"
+                    />
+                  </span>
+                  <Text size="sm" c="dimmed">
+                    {chosen.length} of {plural(drafts.length, 'draft')} selected to issue{held > 0 ? `; ${held} will stay ${held === 1 ? 'a draft' : 'drafts'}` : ''}
+                  </Text>
+                </div>
+              )}
               <Accordion multiple className="tenms-run-invoices" chevronPosition="left">
                 {run.invoices.map((inv) => (
-                  <InvoiceItem key={inv.id} inv={inv} editable={editable ?? false} />
+                  <InvoiceItem key={inv.id} inv={inv} editable={editable ?? false} pick={drafts.length > 0 ? { selected: !excluded.has(inv.id), toggle: () => toggle(inv.id) } : undefined} />
                 ))}
               </Accordion>
             </SectionCard>

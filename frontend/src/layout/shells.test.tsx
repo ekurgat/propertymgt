@@ -69,6 +69,7 @@ beforeEach(() => {
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
     if (path === '/portal/overview') return { company: { name: 'Co', has_logo: hasLogo } } as PortalOverview
+    if (path === '/portal/maintenance') return []
     if (path === '/billing-runs') return runs
     if (path === '/roles/mine') return { permissions: ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view'] }
     if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' }, open_maintenance: openMaintenance } as Dashboard
@@ -97,6 +98,14 @@ describe('BackOfficeShell user menu', () => {
 })
 
 describe('PortalShell', () => {
+  it('shows a small number on Requests when the office has updated something', async () => {
+    current = withRoles('tenant')
+    mocked.mockImplementation(async (path: string) => (path === '/portal/maintenance' ? [{ id: 1, unseen_update: true }, { id: 2, unseen_update: true }, { id: 3, unseen_update: false }] : undefined) as never)
+    renderShell('portal', '/portal')
+    const nav = screen.getByRole('navigation', { name: 'Portal' })
+    expect(await within(nav).findByRole('link', { name: /^Requests\s*, 2 with an update from the office$/ })).toHaveTextContent('Requests2')
+  })
+
   it('shows the company, the four destinations with the current one marked, and no back-office link for a tenant', async () => {
     current = withRoles('tenant')
     renderShell('portal', '/portal/invoices')

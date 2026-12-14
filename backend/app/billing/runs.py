@@ -258,9 +258,12 @@ def refresh_draft_water(db: Session, unit_id: int) -> None:
 
 
 def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
-              sender: EmailSender) -> list[Invoice]:
-    """Issue every draft invoice of the run (service.issue_invoice), mark the run issued, and
-    email each tenant that has an email. Locks the run, then all its tenancies in id order
+              sender: EmailSender, invoice_ids: list[int] | None = None) -> list[Invoice]:
+    """Issue the run's draft invoices (service.issue_invoice) and email each tenant that has
+    an email. `invoice_ids` limits it to those drafts (422 nothing_selected when empty, 422
+    invoice_not_in_run for an id that is not a draft of this run); the others stay drafts and
+    the run stays a draft until none is left, so nobody is dropped from the month. Without
+    `invoice_ids` every draft is issued and the run is marked issued. Locks the run, then all its tenancies in id order
     (the service's lock order), before issuing anything. Drafts whose tenancy is no longer
     active are voided ('tenancy ended') instead. 409 run_issued; 409 run_needs_refresh when
     a tenancy the run must bill has no draft in it (enrolled or imported after generation:
@@ -279,6 +282,15 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
     # a tenancy enrolled/imported, or a draft voided, between the check above and the locks
     if missing_count(db, run):
         raise DomainError(409, "run_needs_refresh")
+    held: list[int] = []
+    if invoice_ids is not None:
+        chosen = set(invoice_ids)
+        if not chosen:
+            raise DomainError(422, "nothing_selected")
+        if chosen - {i.id for i in drafts}:
+            raise DomainError(422, "invoice_not_in_run")
+        held = [i.id for i in drafts if i.id not in chosen]
+        drafts = [i for i in drafts if i.id in chosen]
     issued, voided = [], []
     for inv in drafts:
         tenancy = db.get(Tenancy, inv.tenancy_id, populate_existing=True)
@@ -288,12 +300,13 @@ def issue_run(db: Session, run: BillingRun, *, actor_user_id: int | None,
             continue
         service.issue_invoice(db, inv, actor_user_id=actor_user_id)
         issued.append(inv)
-    run.status, run.issued_at, run.issued_by = "issued", datetime.now(UTC), actor_user_id
+    if not held:
+        run.status, run.issued_at, run.issued_by = "issued", datetime.now(UTC), actor_user_id
     db.flush()
     write_audit(db, company_id=run.company_id, actor_user_id=actor_user_id,
                 action="billing_run.issued", entity_type="billing_run", entity_id=run.id,
                 data={"period": run.period.isoformat(), "invoice_ids": [i.id for i in issued],
-                      "voided_invoice_ids": voided})
+                      "voided_invoice_ids": voided, "held_invoice_ids": held})
     _notify(db, run, issued, sender)
     return issued
 

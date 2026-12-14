@@ -22,6 +22,19 @@ const numbered = <T,>(xs: T[]) => xs.map((x, n) => ({ ...x, n }))
 const periodLabel = (i: { period: string; kind: PortalInvoiceRow['kind'] }) =>
   `${formatMonth(i.period)}${i.kind === 'monthly' ? '' : ` · ${kindLabel(i.kind)}`}`
 
+/** Paid in full (payments received, nothing left to pay): the invoice has a receipt. */
+const isPaid = (i: { paid: string; balance_due: string }) => Number(i.paid) > 0 && Number(i.balance_due) <= 0
+
+/** Preview the invoice, and its receipt once it is paid in full. */
+function Documents({ inv, size = 'xs' }: { inv: { id: number; number: string; paid: string; balance_due: string }; size?: 'xs' | 'sm' }) {
+  return (
+    <Group gap={6} wrap="nowrap" justify="flex-end">
+      <PdfPreviewButton path={`/portal/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number}`} label="Preview" ariaLabel={`Preview invoice ${inv.number}`} size={size} />
+      {isPaid(inv) && <PdfPreviewButton path={`/portal/invoices/${inv.id}/receipt`} isPdfPath title={`Receipt for ${inv.number}`} label="Receipt" ariaLabel={`Receipt for invoice ${inv.number}`} size={size} />}
+    </Group>
+  )
+}
+
 const columns: DataColumn<PortalInvoiceRow>[] = [
   { key: 'number', label: 'Invoice', render: (i) => <RowKey to={invoiceHref(i.id)}>{i.number}</RowKey> },
   { key: 'period', label: 'Month', render: periodLabel },
@@ -33,6 +46,7 @@ const columns: DataColumn<PortalInvoiceRow>[] = [
   { key: 'total', label: 'Total', numeric: true, render: (i) => <Money value={i.total} kind="balance" /> },
   { key: 'paid', label: 'Paid', numeric: true, render: (i) => <Money value={i.paid} /> },
   { key: 'due', label: 'Balance due', numeric: true, render: (i) => <Money value={i.balance_due} kind="balance" /> },
+  { key: 'documents', label: 'Documents', hideLabel: true, render: (i) => <Documents inv={i} /> },
 ]
 
 const lineColumns: DataColumn<Line>[] = [
@@ -123,6 +137,7 @@ function InvoiceModal({ id, onClose }: { id: number; onClose: () => void }) {
             <Button variant="default" onClick={onClose}>
               Close
             </Button>
+            {isPaid(inv) && <PdfPreviewButton path={`/portal/invoices/${inv.id}/receipt`} isPdfPath title={`Receipt for ${inv.number}`} label="Receipt" size="sm" />}
             <PdfPreviewButton path={`/portal/invoices/${inv.id}/pdf`} isPdfPath title={`Invoice ${inv.number}`} label="View PDF" variant="filled" size="sm" />
           </Group>
         </>
