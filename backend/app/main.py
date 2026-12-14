@@ -2,9 +2,10 @@ import secrets
 from contextlib import asynccontextmanager
 from fnmatch import fnmatch
 
-from fastapi import FastAPI, Request
+from fastapi import FastAPI, Header, Request
 from fastapi.responses import JSONResponse
 
+from app import clock
 from app.auth.demo import router as demo_router
 from app.auth.deps import CSRF_COOKIE
 from app.auth.router import router as auth_router
@@ -125,3 +126,18 @@ app.include_router(daraja_callbacks_router)
 @app.get("/api/health")
 def health() -> dict[str, str]:
     return {"status": "ok"}
+
+
+@app.get("/api/cron/jobs")
+def cron_jobs(authorization: str | None = Header(default=None)) -> dict[str, list[str]]:
+    """Run every background job once, for hosts that cannot keep the jobs loop alive (their
+    scheduler calls this instead; see Settings.cron_secret). 404 while CRON_SECRET is unset,
+    401 without `Authorization: Bearer <CRON_SECRET>`. Returns the jobs that ran (one whose
+    lock another process holds is left out)."""
+    secret = get_settings().cron_secret
+    if not secret:
+        raise DomainError(404, "not_found")
+    if not secrets.compare_digest((authorization or "").encode(), f"Bearer {secret}".encode()):
+        raise DomainError(401, "unauthorized")
+    today = clock.today()
+    return {"ran": [job.name for job in jobs_runner.JOBS if jobs_runner.run_job(job, today)]}

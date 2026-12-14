@@ -12,3 +12,7 @@ invoice*.pdf
 .ruff_cache/
 *.egg-info/
 backend/.dev-admin
+
+.vercel
+.env*
+backend/.env.prod

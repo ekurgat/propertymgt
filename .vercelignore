@@ -1,0 +1,12 @@
+/*.png
+/*.docx
+/*.pdf
+/*.tsx
+docs
+backend/tests
+backend/storage
+backend/.venv
+frontend/dist
+frontend/node_modules
+backend/.env.prod
+.env.local

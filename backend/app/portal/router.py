@@ -8,7 +8,6 @@ from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from fastapi.responses import FileResponse
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -200,7 +199,7 @@ def overview(ctx: Ctx) -> PortalOverview:
 
 
 @router.get("/company/logo")
-def company_logo(ctx: Ctx) -> FileResponse:
+def company_logo(ctx: Ctx) -> Response:
     """The active company's logo for the portal masthead; 404 when none was uploaded."""
     return logo_response(ctx.company_id)
 

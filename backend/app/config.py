@@ -25,6 +25,9 @@ class Settings(BaseSettings):
     smtp_password: str | None = None
     smtp_from: str | None = None
     storage_dir: Path = BACKEND_DIR / "storage"
+    # Where uploaded files (logos, tenancy agreements) are kept: on disk under storage_dir, or
+    # in the database (table stored_files) for hosts without a persistent disk (app.storage).
+    storage_backend: Literal["disk", "db"] = "disk"
     # Fernet key (urlsafe base64, 32 bytes) for secrets stored in the database (Daraja
     # credentials). Kept outside the database; generate with
     # `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`.
@@ -41,6 +44,10 @@ class Settings(BaseSettings):
 
     # Hourly background jobs (late rent penalties); never started when ENV=test.
     jobs_enabled: bool = True
+    # Serverless hosts cannot keep the jobs loop alive: set JOBS_ENABLED=false there and have
+    # the host's scheduler call GET /api/cron/jobs with "Authorization: Bearer <CRON_SECRET>".
+    # The endpoint answers 404 while this is unset.
+    cron_secret: str | None = None
 
     # Seeded demo accounts offered on the login page (a modal that fills the sign-in form).
     # Served to the browser, passwords included, only when ENV=dev (app.auth.demo); ignored

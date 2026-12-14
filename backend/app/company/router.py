@@ -1,17 +1,14 @@
 import re
 from datetime import date
 from decimal import Decimal
-from pathlib import Path
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import APIRouter, Depends, Response, UploadFile
 from pydantic import BaseModel, Field, field_serializer, field_validator
 
-from app import clock
+from app import clock, storage
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_perm, require_role
-from app.config import get_settings
 from app.errors import DomainError
 from app.models import Company
 
@@ -144,8 +141,8 @@ def update_company(body: CompanySettingsIn, ctx: CanSettingsCompany) -> CompanyO
     return _out(c)
 
 
-def _logo_dir() -> Path:
-    return Path(get_settings().storage_dir) / "logos"
+def _logo_key(company_id: int, ext: str) -> str:
+    return f"logos/{company_id}.{ext}"
 
 
 def _sniff(data: bytes) -> str | None:
@@ -164,13 +161,12 @@ async def upload_logo(file: UploadFile, ctx: CanSettingsCompany) -> dict[str, st
     ext = _sniff(data)
     if ext is None:
         raise DomainError(422, "invalid_logo")
-    d = _logo_dir()
-    d.mkdir(parents=True, exist_ok=True)
     for other in LOGO_TYPES:
-        (d / f"{ctx.company_id}.{other}").unlink(missing_ok=True)
-    (d / f"{ctx.company_id}.{ext}").write_bytes(data)
+        if other != ext:
+            storage.delete(_logo_key(ctx.company_id, other))
+    storage.write(_logo_key(ctx.company_id, ext), data)
     c = ctx.db.get(Company, ctx.company_id)
-    c.logo_path = f"logos/{ctx.company_id}.{ext}"
+    c.logo_path = _logo_key(ctx.company_id, ext)
     write_audit(
         ctx.db,
         company_id=c.id,
@@ -182,23 +178,24 @@ async def upload_logo(file: UploadFile, ctx: CanSettingsCompany) -> dict[str, st
     return {"logo_path": c.logo_path}
 
 
-def find_logo(company_id: int) -> tuple[Path, str] | None:
-    """The company's stored logo file and its media type, if one was uploaded."""
+def find_logo(company_id: int) -> tuple[str, str] | None:
+    """The storage key of the company's logo and its media type, if one was uploaded."""
     for ext, mime in LOGO_TYPES.items():
-        p = _logo_dir() / f"{company_id}.{ext}"
-        if p.exists():
-            return p, mime
+        key = _logo_key(company_id, ext)
+        if storage.exists(key):
+            return key, mime
     return None
 
 
-def logo_response(company_id: int) -> FileResponse:
+def logo_response(company_id: int) -> Response:
     """Serve the company's logo (staff settings and the tenant portal), or 404 not_found."""
     found = find_logo(company_id)
-    if found is None:
+    data = storage.read(found[0]) if found else None
+    if data is None:
         raise DomainError(404, "not_found")
-    return FileResponse(found[0], media_type=found[1])
+    return Response(data, media_type=found[1])
 
 
 @router.get("/logo")
-def get_logo(ctx: AnyStaff) -> FileResponse:
+def get_logo(ctx: AnyStaff) -> Response:
     return logo_response(ctx.company_id)

@@ -1,22 +1,22 @@
 """The tenancy agreement: an optional PDF, PNG or JPEG attached to a tenancy (staff only).
 
-Files live at storage_dir/documents/<company_id>/<random>.<ext>; `tenancy_documents` holds one
-row per (tenancy, kind). The new file is written before its row and removed again if the
+Files are stored (app.storage) as documents/<company_id>/<random>.<ext>; `tenancy_documents`
+holds one row per (tenancy, kind). The new file is written before its row and removed again if the
 request's transaction rolls back; a replaced or removed file is deleted only after commit.
 """
 
 import re
 import uuid
-from pathlib import Path, PurePath
+from pathlib import PurePath
 from typing import Annotated
+from urllib.parse import quote
 
 from fastapi import APIRouter, Depends, Response, UploadFile
-from fastapi.responses import FileResponse
 from sqlalchemy import func, select
 
+from app import storage
 from app.audit import write_audit
 from app.auth.deps import CompanyContext, require_perm, require_role
-from app.config import get_settings
 from app.db import on_commit, on_rollback
 from app.errors import DomainError
 from app.models import Tenancy, TenancyDocument
@@ -63,12 +63,17 @@ def _clean_name(name: str | None, ext: str) -> str:
     return f"{(stem or 'agreement')[: 255 - len(ext) - 1]}.{ext}"
 
 
-def _root() -> Path:
-    return Path(get_settings().storage_dir)
-
-
 def _remove(key: str) -> None:
-    (_root() / key).unlink(missing_ok=True)
+    storage.delete(key)
+
+
+def _inline(filename: str) -> str:
+    """Content-Disposition showing the file inline under its own name (RFC 5987 form when
+    the name is not plain ASCII)."""
+    quoted = quote(filename)
+    if quoted == filename:
+        return f'inline; filename="{filename}"'
+    return f"inline; filename*=utf-8''{quoted}"
 
 
 def agreement_out(doc: TenancyDocument | None) -> AgreementOut | None:
@@ -110,10 +115,8 @@ def upload_agreement(tenancy_id: int, file: UploadFile, ctx: CanTenantsManage) -
     content_type, ext = sniffed
 
     key = f"documents/{ctx.company_id}/{uuid.uuid4().hex}.{ext}"
-    path = _root() / key
-    path.parent.mkdir(parents=True, exist_ok=True)
     on_rollback(ctx.db, lambda: _remove(key))
-    path.write_bytes(data)
+    storage.write(key, data)
 
     fields = {"filename": _clean_name(file.filename, ext), "content_type": content_type,
               "size": len(data), "storage_key": key, "uploaded_by": ctx.user.id}
@@ -137,19 +140,19 @@ def upload_agreement(tenancy_id: int, file: UploadFile, ctx: CanTenantsManage) -
 
 
 @router.get("/tenancies/{tenancy_id}/agreement")
-def download_agreement(tenancy_id: int, ctx: CanTenantsView) -> FileResponse:
+def download_agreement(tenancy_id: int, ctx: CanTenantsView) -> Response:
     """The agreement file, shown inline, named as uploaded. 404 no_agreement."""
     t = _tenancy(ctx, tenancy_id)
     doc = find_agreement(ctx, t.id)
     if doc is None:
         raise DomainError(404, "no_agreement")
-    path = _root() / doc.storage_key
-    if not path.is_file():
+    data = storage.read(doc.storage_key)
+    if data is None:
         raise DomainError(404, "file_missing")
-    return FileResponse(path, media_type=doc.content_type, filename=doc.filename,
-                        content_disposition_type="inline",
-                        headers={"Cache-Control": "private, no-store",
-                                 "X-Content-Type-Options": "nosniff"})
+    return Response(data, media_type=doc.content_type,
+                    headers={"Content-Disposition": _inline(doc.filename),
+                             "Cache-Control": "private, no-store",
+                             "X-Content-Type-Options": "nosniff"})
 
 
 @router.delete("/tenancies/{tenancy_id}/agreement", status_code=204)

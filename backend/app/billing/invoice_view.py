@@ -4,14 +4,13 @@ Runs under the caller's RLS context: for a portal request (tenant context set) a
 tenant's invoice is simply not found.
 """
 
-from pathlib import Path
 from typing import Any
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from app import storage
 from app.billing import service
-from app.config import get_settings
 from app.models import (
     Company,
     Invoice,
@@ -34,7 +33,7 @@ def invoice_detail(db: Session, invoice_id: int) -> dict[str, Any] | None:
     Money values are Decimals, dates are dates. Keys: invoice fields, `tenancy_id`,
     `account_number`, `tenant` {id, title, full_name, email, phone}, `unit` {id, label},
     `property` {id, name}, `company` {name, email, phone, po_box, address, paybill,
-    token_paybill, logo_file (absolute path or None)}, `lines`, `payments`, totals (`charges`,
+    token_paybill, logo_file (the image's bytes or None)}, `lines`, `payments`, totals (`charges`,
     `balance_bf`, `total`, `paid`, `balance_due`), `bf_provisional` (drafts: B/F is the current
     tenancy balance, fixed at issue) and `flags` (union of the lines' flags).
     """
@@ -61,8 +60,7 @@ def invoice_detail(db: Session, invoice_id: int) -> dict[str, Any] | None:
         tot.balance_due = tot.total - tot.paid
     logo_file = None
     if company.logo_path:
-        p = Path(get_settings().storage_dir) / company.logo_path
-        logo_file = str(p) if p.is_file() else None
+        logo_file = storage.read(company.logo_path)
     flags: list[str] = []
     for ln in lines:
         flags += [f for f in line_flags(ln.meta) if f not in flags]

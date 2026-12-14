@@ -102,7 +102,7 @@ class _Doc:
         top = H - 50
         if co["logo_file"]:
             try:
-                img = ImageReader(co["logo_file"])
+                img = ImageReader(BytesIO(co["logo_file"]))
                 iw, ih = img.getSize()
                 scale = min(120 / iw, 55 / ih)
                 self.c.drawImage(img, LEFT, top - 55, iw * scale, ih * scale, mask="auto")
