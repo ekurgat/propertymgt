@@ -1,0 +1,286 @@
+<section class="chapter" id="ch-5">
+  <h1><span class="num">5</span>The monthly cycle: readings, billing and invoices</h1>
+  <p class="lead">This chapter takes you through the work that repeats every month: reading the water meters, generating and checking the month's invoices, issuing them to tenants, and understanding what each invoice shows afterwards.</p>
+
+  <h2>The month at a glance</h2>
+  <ol class="steps">
+    <li><strong>Take the water readings.</strong> Enter each unit's meter reading on the <span class="ui">Meter readings</span> page.</li>
+    <li><strong>Generate the billing run.</strong> TenMS prepares a draft invoice for every active tenancy: rent, recurring charges and water.</li>
+    <li><strong>Review the drafts.</strong> Check the flagged water lines and correct any line that is wrong.</li>
+    <li><strong>Issue.</strong> The invoices are numbered, added to each tenant's statement and emailed.</li>
+    <li><strong>Collect payments.</strong> Payments arrive by M-Pesa or are recorded by hand (Chapter 6).</li>
+    <li><strong>Late rent penalties.</strong> If your company charges them, TenMS adds a penalty automatically on rent that is still unpaid after the due day.</li>
+  </ol>
+  <p>A <em>billing run</em> is the monthly batch of invoices for one month. A <em>draft</em> is an invoice that has been prepared but not issued: it has no number, the tenant cannot see it, and you can still change it.</p>
+
+  <h2>Meter readings</h2>
+  <p>Water is billed from meter readings. The <span class="ui">Meter readings</span> page shows one row for every active unit of a property, occupied or vacant, with a box for the reading on the date you choose.</p>
+  <figure>
+    <img src="shots/16-readings.png" alt="The Meter readings page">
+    <figcaption>The Meter readings page: one row per unit, with the previous reading beside the box for the new one.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">View meter readings</span> permission to open the page, and <span class="ui">Enter meter readings</span> to save.</p>
+
+  <h3>Enter the readings for a property</h3>
+  <ol class="steps">
+    <li>Open <span class="ui">Meter readings</span>.</li>
+    <li>Choose the <span class="ui">Property</span>. The first property in alphabetical order is chosen when the page opens.</li>
+    <li>Set the <span class="ui">Reading date</span>. It starts at today, and a future date cannot be chosen.</li>
+    <li>Type each unit's meter value, in m³, in the <span class="ui">Reading</span> column. <span class="ui">Used</span> and <span class="ui">Check</span> update as you type. An orange <span class="ui">Unsaved readings</span> badge appears at the top of the page.</li>
+    <li>Click <span class="ui">Save readings</span>. When more than one reading has changed the button shows the count, for example <span class="ui">Save 12 readings</span>.</li>
+    <li>Confirm with <span class="ui">Save readings</span>. A message such as <span class="ui">12 readings saved</span> appears.</li>
+  </ol>
+
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Unit, Tenant, Meter</td><td>The unit, its active tenant (or <span class="ui">Vacant</span>) and its water meter number.</td></tr>
+      <tr><td>Previous, Read on</td><td>The unit's latest reading before the chosen date, and the date it was taken.</td></tr>
+      <tr><td>Reading</td><td>The box for the reading on the chosen date. A reading already saved for that date is shown in the box.</td></tr>
+      <tr><td>Used</td><td>The reading you typed minus the previous reading, in m³.</td></tr>
+      <tr><td>Check</td><td>Warnings: <span class="ui">Lower than previous</span>, or <span class="ui">Unusual jump</span> when the usage is more than 3 times the unit's recent average.</td></tr>
+    </tbody>
+  </table>
+
+  <ul>
+    <li>Only new or changed rows are saved. A box left blank saves nothing for that unit.</li>
+    <li>A value that is not a number shows <span class="ui">Enter a reading like 1250 or 1250.5</span>, and the save button stays disabled until it is corrected. Readings may have up to 2 decimals.</li>
+    <li>Saving is all or nothing. If one reading is refused, none is saved, and the refused unit's box shows the reason.</li>
+    <li>If you change the property or the date with unsaved values, TenMS asks <span class="ui">Discard unsaved readings?</span>. Choose <span class="ui">Keep editing</span> to go back, or <span class="ui">Discard readings</span>. Moving to another page of TenMS does not ask, so save first.</li>
+  </ul>
+
+  <h3>A reading lower than the previous one</h3>
+  <p>A meter normally only goes up. If a reading you typed is below the previous one, saving opens a different dialog, <span class="ui">Save readings lower than before?</span>, naming the units. Click <span class="ui">Go back</span> to correct a typing mistake. Click <span class="ui">Save anyway</span> only if the meter was replaced or reset: the lower reading becomes the new starting point, and that month's water line is billed at zero for you to adjust on the draft invoice.</p>
+
+  <h3>How consumption and the water charge are worked out</h3>
+  <p>The water line on an invoice is the current reading minus the previous reading, multiplied by the water rate. The line spells this out, for example <span class="ui">Water (Prev: 120, Curr: 132) 12 m³ @ 150 KSh/m³</span>, which comes to KSh 1,800.00.</p>
+  <ul>
+    <li><strong>Current reading:</strong> the unit's latest reading dated on or before the day the billing run is generated.</li>
+    <li><strong>Previous reading:</strong> the reading the tenancy was last billed up to. For a tenancy's first water bill it is the opening reading taken at move-in.</li>
+    <li><strong>Rate:</strong> the <span class="ui">Water rate (KSh per unit)</span> in Company settings.</li>
+    <li>When you save a reading, the water line on that unit's draft invoice is recalculated automatically, unless someone has edited that line by hand.</li>
+  </ul>
+
+  <h3>What cannot be changed afterwards</h3>
+  <ul>
+    <li>There is one reading per unit per date. To correct a reading, choose the same date, type the right value and save again.</li>
+    <li>A saved reading cannot be deleted. Clearing the box does not remove it.</li>
+    <li>Once a reading is on an issued invoice, it cannot be changed to a different value: <span class="ui">A different reading on that date has already been billed.</span> Readings used only by draft invoices can still be corrected.</li>
+    <li>A reading for a past date cannot be higher than a later reading of the same unit: <span class="ui">The meter reading is higher than a later reading for this unit.</span></li>
+  </ul>
+
+  <h2>Billing runs</h2>
+  <p>The <span class="ui">Billing</span> page lists your billing runs, newest month first. There is one run per month. While any run still has drafts to issue, the word <span class="ui">Draft</span> shows beside <span class="ui">Billing</span> in the menu.</p>
+  <figure>
+    <img src="shots/17-billing.png" alt="The Billing page with the list of billing runs">
+    <figcaption>The Billing page lists one run per month.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">View billing runs and invoices</span> permission to open runs and invoices; <span class="ui">Run billing</span> to generate, refresh and issue.</p>
+
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Period</td><td>The month billed. Click it to open the run.</td></tr>
+      <tr><td>Status</td><td><span class="ui">Draft</span>: the run still has draft invoices to issue. <span class="ui">Issued</span>: every draft in it has been issued.</td></tr>
+      <tr><td>Invoices, Charges</td><td>The number of invoices in the run and the total of their new charges. Void invoices and balances brought forward are not counted.</td></tr>
+      <tr><td>Generated, Issued</td><td>The date the run was created and the date it was issued.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Generate the run for a month</h3>
+  <ol class="steps">
+    <li>Save the month's meter readings first, so the water lines are ready.</li>
+    <li>Open <span class="ui">Billing</span> and click <span class="ui">Generate run</span>.</li>
+    <li>Choose the <span class="ui">Billing month</span>. It starts at next month.</li>
+    <li>Click <span class="ui">Generate drafts</span>, then confirm with <span class="ui">Generate</span>.</li>
+  </ol>
+  <p>The new run opens straight away. Nothing has been sent to anyone yet.</p>
+  <ul>
+    <li>The month must be later than every existing run. Otherwise you see <span class="ui">A billing run for that month already exists.</span> or <span class="ui">The billing period must be after the latest billing run.</span></li>
+    <li>A draft is created for every active tenancy that moved in before the 1st of the billing month and has not already been billed for it. A tenant who moves in during the billing month is not in the run: the move-in invoice already covers that month.</li>
+    <li>Each draft carries <span class="ui">Rent</span> for the month (the full monthly rent), a <span class="ui">Water</span> line if the unit has at least one reading, and one line for each of the tenancy's recurring charges.</li>
+    <li>The due date is your company's <span class="ui">Due day</span> in the billing month.</li>
+    <li>Late rent penalties are not added by the run.</li>
+  </ul>
+
+  <h3>Review the drafts</h3>
+  <p>The run's page is titled with its month, for example <span class="ui">December 2026 billing run</span>. Four cards summarise it: <span class="ui">Status</span>, <span class="ui">Invoices</span>, <span class="ui">New charges</span> (the total of the invoices' own lines, without balances brought forward) and <span class="ui">Flagged</span> (invoices with a line to check). <span class="ui">By property</span> gives the count and charges per property.</p>
+  <figure>
+    <img src="shots/18-billing-run.png" alt="A draft billing run">
+    <figcaption>A draft billing run, with one row per invoice and a tick box beside each draft.</figcaption>
+  </figure>
+  <p>Under <span class="ui">Invoices</span> there is one row per invoice, ordered by property and unit. Click a row to expand it and see its lines, a link <span class="ui">Open invoice</span>, and its <span class="ui">Balance B/F (provisional)</span>, <span class="ui">New charges</span> and <span class="ui">Total</span>. Pay attention to rows carrying a flag:</p>
+  <table class="ref">
+    <thead><tr><th>Flag</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>No new reading</td><td>No reading has been saved since the one last billed. The line reads <span class="ui">Water (no new meter reading)</span> and charges nothing.</td></tr>
+      <tr><td>No previous reading</td><td>There is only a first reading, so nothing can be measured yet. The line charges nothing.</td></tr>
+      <tr><td>Lower than previous</td><td>The current reading is below the previous one. The line charges nothing.</td></tr>
+    </tbody>
+  </table>
+  <p>To clear a flag, save the missing reading on the <span class="ui">Meter readings</span> page (the draft's water line updates itself), or edit the line by hand.</p>
+
+  <h3>Change the lines of a draft</h3>
+  <p class="perm">Needs: <span class="ui">Edit invoice lines</span> permission.</p>
+  <ol class="steps">
+    <li>Expand the draft in the run, or open the invoice.</li>
+    <li>Click <span class="ui">Add line</span> under the lines, or the pencil icon beside a line to edit it, or the bin icon to remove it.</li>
+    <li>Fill in <span class="ui">Category</span>, <span class="ui">Description</span>, and either an <span class="ui">Amount</span> or a <span class="ui">Quantity</span> and <span class="ui">Rate</span>. If you leave <span class="ui">Amount</span> blank, quantity × rate is used.</li>
+    <li>Click <span class="ui">Add line</span> or <span class="ui">Save line</span> and confirm. You see <span class="ui">Line added</span>, <span class="ui">Line updated</span> or <span class="ui">Line removed</span>.</li>
+  </ol>
+  <ul>
+    <li>The categories are <span class="ui">Rent</span>, <span class="ui">Water</span>, <span class="ui">Power</span>, <span class="ui">Internet</span>, <span class="ui">Service charge</span>, <span class="ui">Garbage</span>, <span class="ui">Deposit</span>, <span class="ui">Damages</span> and <span class="ui">Other</span>. A line's category cannot be changed after it is added.</li>
+    <li>Only <span class="ui">Other</span> and <span class="ui">Damages</span> lines may be negative (a credit). Only a <span class="ui">Water</span> line may be zero.</li>
+    <li>A water line you edit by hand loses its flag and is no longer recalculated when new readings are saved.</li>
+    <li>Only drafts can be changed. On an issued invoice you see <span class="ui">Only draft invoices can be changed.</span></li>
+  </ul>
+
+  <h3>Refresh: what it does and does not do</h3>
+  <p><span class="ui">Refresh</span> adds a draft for every tenancy that should be in the run's month but has no invoice for it, for example a tenant imported after the run was generated, or one whose invoice for the month was voided. When tenancies are missing, an orange notice says so (for example <span class="ui">1 tenancy is not in this run yet</span>) and offers <span class="ui">Refresh run</span>. After you confirm, the message is <span class="ui">Run refreshed. Tenancies missing an invoice for this month now have drafts.</span></p>
+  <ul>
+    <li>Refresh does <strong>not</strong> rebuild or recalculate the drafts already in the run. Your edits are kept. Water lines follow new readings by themselves, without a refresh.</li>
+    <li>Only the most recent run can be refreshed.</li>
+    <li>If an issued run gains drafts from a refresh, its status returns to <span class="ui">Draft</span> until they are issued.</li>
+    <li>A run cannot be issued while tenancies are missing from it. Refresh, check the new drafts, then issue.</li>
+  </ul>
+
+  <h3>Issue all the drafts, or only some</h3>
+  <ol class="steps">
+    <li>On the run's page, every draft starts ticked. Untick any draft you want to hold back. The line above the list counts them, for example <span class="ui">18 of 20 drafts selected to issue; 2 will stay drafts</span>.</li>
+    <li>Click <span class="ui">Issue invoices</span>.</li>
+    <li>Read the confirmation. It states how many invoices will be issued and their total new charges, warns if any still has flags to check, and says how many unticked invoices stay drafts.</li>
+    <li>Click the confirm button, for example <span class="ui">Issue 18 invoices</span>.</li>
+  </ol>
+  <p>If you issued everything, the message is <span class="ui">Invoices issued. Tenants with an email address have been sent theirs.</span> and the run becomes <span class="ui">Issued</span>. If you held some back, the message gives both counts, the held drafts stay in the run to issue later, and the run stays <span class="ui">Draft</span> until none is left.</p>
+  <p>Issuing does the following to each ticked draft:</p>
+  <ul>
+    <li>It receives the next invoice number. With the default format the first is INV1001KE. Numbers are never reused.</li>
+    <li>Its <span class="ui">Balance B/F</span> is fixed as the tenancy's balance at that moment.</li>
+    <li>Its due date becomes your company's due day in the billing month, or 7 days after the day of issue if that is later. An invoice is never due sooner than 7 days after it is issued.</li>
+    <li>Its lines are added to the tenant's statement as charges.</li>
+    <li>It becomes <span class="ui">Open</span>, and the tenancy's earlier open invoice becomes <span class="ui">Closed</span>.</li>
+    <li>A draft whose tenancy has ended since the run was generated is voided instead of issued.</li>
+  </ul>
+  <div class="note warn"><strong>Careful.</strong> An issued invoice cannot be edited, only voided. Check the drafts, and above all the flagged ones, before you issue.</div>
+
+  <h3>What tenants receive by email</h3>
+  <p>Each tenant with an email address receives a plain email with the subject <span class="ui">Invoice {number} issued</span>. It names your company, the invoice number and month, the amount due and the due date, and links to the tenant portal, where the invoice can be opened. The PDF is not attached. Tenants with no email address on file receive nothing, so give them a printed copy if they need one.</p>
+
+  <h2>Invoices</h2>
+  <p>The <span class="ui">Invoices</span> page lists every invoice of the company: the move-in invoices created when you enrol tenants, the monthly invoices from billing runs, and the final invoices created at move-out. Invoices are not created from this page.</p>
+  <figure>
+    <img src="shots/19-invoices.png" alt="The Invoices list">
+    <figcaption>The Invoices list, with its search box and filters above the table.</figcaption>
+  </figure>
+
+  <h3>Find an invoice</h3>
+  <ul>
+    <li><strong>Search box:</strong> type part of an invoice number, tenant name, account number, unit or property name.</li>
+    <li><strong>Any status:</strong> <span class="ui">Draft</span>, <span class="ui">Open</span>, <span class="ui">Closed</span> or <span class="ui">Void</span>.</li>
+    <li><strong>Any month:</strong> the month the invoice bills.</li>
+    <li><strong>All properties:</strong> one property.</li>
+  </ul>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Invoice</td><td>The invoice number, or the word <span class="ui">Draft</span>. Click it to open the invoice.</td></tr>
+      <tr><td>Tenant, Account, Unit</td><td>The tenant, the tenancy's account number, and the unit with its property.</td></tr>
+      <tr><td>Period</td><td>The month billed, followed by <span class="ui">Move-in</span> or <span class="ui">Final</span> for those kinds of invoice.</td></tr>
+      <tr><td>Status</td><td>See the status table below.</td></tr>
+      <tr><td>Total</td><td>Balance B/F plus new charges.</td></tr>
+      <tr><td>Balance due</td><td>Total minus payments. A credit is shown with <span class="ui">CR</span>. A void invoice shows a dash.</td></tr>
+    </tbody>
+  </table>
+  <p>Use <span class="ui">Download</span> to save the filtered list as CSV, Excel or PDF.</p>
+
+  <h2>The invoice page</h2>
+  <p>An issued invoice's page is titled with its number, for example <span class="ui">Invoice INV1042KE</span>. A draft is titled <span class="ui">Draft invoice</span>. Under the title are the tenant, the unit and property, the account number and the month.</p>
+  <figure>
+    <img src="shots/20-invoice.png" alt="An invoice page">
+    <figcaption>An invoice page: four summary cards, then the lines, details and payments.</figcaption>
+  </figure>
+
+  <h3>Reading the page</h3>
+  <table class="ref">
+    <thead><tr><th>Part</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Balance B/F</td><td>Balance brought forward: what the tenancy owed, or had in credit, just before this invoice was issued. On a draft it reads <span class="ui">Balance B/F (provisional)</span>: it is today's balance and is fixed when the invoice is issued.</td></tr>
+      <tr><td>Total</td><td>Balance B/F plus this invoice's new charges.</td></tr>
+      <tr><td>Paid</td><td>The payments matched to this invoice, with their count.</td></tr>
+      <tr><td>Balance due</td><td>Total minus Paid, with the due date. A credit is shown with <span class="ui">CR</span>.</td></tr>
+      <tr><td>Lines</td><td>The invoice's own charges: <span class="ui">Line</span>, <span class="ui">Category</span>, <span class="ui">Qty</span>, <span class="ui">Rate</span> and <span class="ui">Amount</span>. Their sum is the new charges.</td></tr>
+      <tr><td>Details</td><td><span class="ui">Status</span>, <span class="ui">Kind</span> (Move-in, Monthly or Final), <span class="ui">Period</span>, <span class="ui">Billed on</span>, <span class="ui">Due on</span>, <span class="ui">Issued</span>, a link to the <span class="ui">Tenant</span> and, for a monthly invoice, to its <span class="ui">Billing run</span>.</td></tr>
+      <tr><td>Payments</td><td>Each payment matched to the invoice: <span class="ui">Date</span>, <span class="ui">Reference</span>, <span class="ui">Method</span>, <span class="ui">Status</span> and <span class="ui">Amount</span>.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Note.</strong> Balance B/F is not a line on the invoice. TenMS keeps one running balance for each tenancy, so anything unpaid from earlier months, or any credit, is carried into the newest invoice through Balance B/F. Read the newest invoice's <span class="ui">Balance due</span> to see what the tenant owes in all.</div>
+
+  <h3>What each status means</h3>
+  <table class="ref">
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Draft</td><td>Prepared but not issued. It has no number, is not on the tenant's statement and has not been emailed. Its lines can be changed and its Balance B/F is provisional.</td></tr>
+      <tr><td>Open</td><td>Issued, and the tenancy's current invoice. New payments are linked to it. A tenancy has at most one open invoice.</td></tr>
+      <tr><td>Closed</td><td>Issued, then replaced by a newer invoice of the same tenancy. It does <strong>not</strong> mean paid: any unpaid amount was carried into the newer invoice's Balance B/F. Its <span class="ui">Paid</span> figure stays as it was when it closed.</td></tr>
+      <tr><td>Void</td><td>Cancelled. Its charges were reversed on the tenant's statement and nothing is owed on it. It is shown struck through, with a dash for the balance due.</td></tr>
+    </tbody>
+  </table>
+  <p>There is no "paid" status. An invoice that is paid in full stays <span class="ui">Open</span>, with a balance due of zero, until the next invoice closes it.</p>
+
+  <h3>Preview and download the PDF</h3>
+  <ol class="steps">
+    <li>Open the invoice and click <span class="ui">View PDF</span>. A preview window opens.</li>
+    <li>Click <span class="ui">Download PDF</span> to save it, or <span class="ui">Open in new tab</span> to view it on its own.</li>
+  </ol>
+  <p>The PDF carries your company's logo and contact details, the tenant and unit, the invoice number, account number, month billed and due date, the charges starting with Balance B/F, the totals (<span class="ui">Total Amount</span>, <span class="ui">Amount Paid</span>, <span class="ui">Balance Due</span>) and how to pay: your PayBill number and the tenant's account number. A draft can be previewed too. It prints as a draft, without a number.</p>
+
+  <h3>The receipt for a fully paid invoice</h3>
+  <p>When an open or closed invoice has payments against it and its balance due is zero or in credit, a <span class="ui">Receipt</span> button appears beside <span class="ui">View PDF</span>. It opens a receipt PDF numbered RCT- followed by the invoice number, for example RCT-INV1042KE. The receipt lists the payments received, the invoice total and the amount received and, if the tenant overpaid, the <span class="ui">Credit Carried Forward</span>. There is one receipt per invoice, not one per payment, and it is not emailed: download it and send or print it yourself.</p>
+
+  <h3>Void an invoice</h3>
+  <p>Voiding cancels an issued invoice that should not have been raised, for example one billed to the wrong unit.</p>
+  <p class="perm">Needs: <span class="ui">Void invoices</span> permission.</p>
+  <ol class="steps">
+    <li>Open the invoice. It must be <span class="ui">Open</span>.</li>
+    <li>Click <span class="ui">Void</span>.</li>
+    <li>Type the <span class="ui">Reason</span>. It is required.</li>
+    <li>Click <span class="ui">Void invoice</span>, then confirm with <span class="ui">Void invoice</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Invoice {number} voided</span> appears. Each of the invoice's charges is reversed on the tenant's statement, dated today. The invoice the voided one had closed becomes <span class="ui">Open</span> again. The page then shows the notice <span class="ui">This invoice is void</span> with your reason. The number stays used and is not given to another invoice. To bill the month again, refresh the latest billing run: it adds a new draft for a tenancy whose invoice for the run's month was voided.</p>
+  <ul>
+    <li>An invoice with payments against it cannot be voided. Reverse the payment first (Chapter 6).</li>
+    <li>Only an open invoice can be voided. To void a closed invoice, void the newer invoice first, which re-opens it.</li>
+    <li>If the tenancy has a draft invoice, issue that draft before voiding.</li>
+    <li>Drafts cannot be voided or deleted. Correct a draft's lines instead, or leave it unticked when you issue.</li>
+    <li>A late payment penalty charged for the invoice is waived automatically when the invoice is voided. Only a company admin can void an invoice that has such a penalty.</li>
+  </ul>
+  <div class="note warn"><strong>Careful.</strong> Voiding a final invoice reverses the move-out charges, the final water bill and the deposit applied on it, and they cannot be billed again.</div>
+
+  <h2>Late rent penalties</h2>
+  <p>A late payment penalty is a one-off charge on rent that is still unpaid after the due day. Penalties are off until your company switches on <span class="ui">Charge a late payment penalty</span> in Company settings and sets a <span class="ui">Penalty rate (%)</span>. The penalty is always a percentage. TenMS then charges it automatically. Nobody adds it by hand, and the billing run does not add it.</p>
+
+  <h3>When a penalty applies</h3>
+  <ul>
+    <li>Only monthly invoices attract a penalty, and only those due on or after the day your company switched penalties on.</li>
+    <li>The deadline is the end of the invoice's due day. The penalty is the penalty rate applied to the rent still unpaid at that moment.</li>
+    <li>Older arrears are treated as paid first, and within the month rent is treated as paid before other charges. If no rent is unpaid, nothing is charged.</li>
+    <li>It is charged once per invoice. It is not repeated or compounded.</li>
+    <li>It is not charged if the tenancy ended on or before the due date, or already has a final invoice.</li>
+  </ul>
+
+  <h3>Grace days</h3>
+  <p><span class="ui">Days to wait before charging</span> (0 to 15) delays the charge so that you have time to record payments. It does not move the deadline. A payment dated on or before the due day counts as on time even if you record it during the waiting days. A payment dated after the due day does not, and neither does a payment that is later reversed.</p>
+
+  <h3>Where the penalty appears</h3>
+  <p>The penalty is a charge on the tenant's statement, dated the day after the due date and described as a late payment penalty with the invoice number, the rate and the unpaid rent. It is not a line on the invoice it relates to. It raises the tenancy's balance, so it reaches the tenant in the next invoice's Balance B/F.</p>
+
+  <h3>Waive a penalty</h3>
+  <p class="perm">Needs: <span class="ui">Waive late penalties</span> permission. The default Staff role does not include it.</p>
+  <ol class="steps">
+    <li>Open the tenant's page and go to the <span class="ui">Statement</span> tab.</li>
+    <li>Find the late penalty entry and click <span class="ui">Waive</span>.</li>
+    <li>Type the <span class="ui">Reason</span>. It is required and is kept on the audit trail.</li>
+    <li>Click <span class="ui">Waive penalty</span>, then confirm with <span class="ui">Waive penalty</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Penalty waived</span> appears, and the entry shows a <span class="ui">Waived</span> badge in place of the button.</p>
+</section>

@@ -1,0 +1,171 @@
+<section class="chapter" id="ch-1">
+  <h1><span class="num">1</span>Getting started</h1>
+  <p class="lead">This chapter shows you how to get into TenMS, find your way around the screen, and read the tables, confirmation windows, amounts and dates that appear on every page.</p>
+
+  <h2>What TenMS is</h2>
+  <p>TenMS is a web application for property-management companies: it keeps your properties, units and tenants, bills rent and water from meter readings every month, and records the payments that come in, including M-Pesa. Tenants get their own area, the portal, where they see their invoices, payments and water use and can report a problem.</p>
+
+  <h2>Who uses TenMS</h2>
+  <p>There are four kinds of user. One person can hold roles in more than one company, and can be both staff and a tenant.</p>
+  <table class="ref">
+    <thead><tr><th>User</th><th>What they can do</th></tr></thead>
+    <tbody>
+      <tr><td>Company admin (shown as <span class="ui">Admin</span>)</td><td>Everything in the company's back office. An admin holds every permission and is the only one who sees the <span class="ui">Inbox</span>.</td></tr>
+      <tr><td>Company staff (shown as <span class="ui">Staff</span>)</td><td>The back-office work their role allows. Each staff member has a role, which is a named set of permissions. Someone with no role assigned gets the company's default role, <span class="ui">Staff</span>.</td></tr>
+      <tr><td>Tenant</td><td>The tenant portal only: <span class="ui">Overview</span>, <span class="ui">Invoices</span>, <span class="ui">Payments</span>, <span class="ui">Water</span> and <span class="ui">Requests</span>. A tenant has no back-office permissions.</td></tr>
+      <tr><td>Platform owner</td><td>Runs TenMS itself: approves and suspends companies and bills them for the service, from the <span class="ui">Platform</span> pages.</td></tr>
+    </tbody>
+  </table>
+  <p>The default <span class="ui">Staff</span> role starts with every permission except <span class="ui">Waive late penalties</span> and the permissions in the <span class="ui">Settings</span> group. Every staff member, whatever their role, can see the lists of properties and units, the company profile and the list of users.</p>
+  <p>If you open a page your role does not include, you see a page titled <span class="ui">No access</span> with the text <span class="ui">Your role does not include this page</span>. Ask a company admin to change your role's permissions if you need the page.</p>
+
+  <h2>Register a new company</h2>
+  <p>A company joins TenMS by registering itself. The person who registers becomes its first company admin.</p>
+  <figure>
+    <img src="shots/02-signup.png" alt="The Create your company page">
+    <figcaption>Registering a new company.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li>On the sign-in page, click <span class="ui">Create an account</span>. The <span class="ui">Create your company</span> page opens.</li>
+    <li>Fill in <span class="ui">Company name</span>, <span class="ui">Your full name</span>, <span class="ui">Email</span>, <span class="ui">Phone</span> and <span class="ui">Password</span>. All five are required, and the password needs at least 8 characters.</li>
+    <li>Click <span class="ui">Create account</span>.</li>
+  </ol>
+  <p>You are signed in and taken to a page titled <span class="ui">Awaiting approval</span>. If the email is already registered, you see <span class="ui">An account with this email already exists. Sign in instead.</span></p>
+
+  <h3>Waiting for approval</h3>
+  <p>A new company cannot be used until the platform owner approves it. Until then every page shows <span class="ui">Awaiting approval</span>, with the text <span class="ui">Your company has been registered and is waiting for approval. We will email you as soon as it is active.</span> The only button is <span class="ui">Sign out</span>.</p>
+  <p>When the platform owner approves the company, its admins receive an email with the subject "&lt;Company&gt; is approved on TenMS". You can then sign in and start work.</p>
+
+  <h2>Sign in</h2>
+  <p>You sign in with your email address and password.</p>
+  <figure>
+    <img src="shots/01-login.png" alt="The TenMS sign-in page">
+    <figcaption>The sign-in page.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li>Open TenMS in your browser.</li>
+    <li>Type your <span class="ui">Email</span> and <span class="ui">Password</span>.</li>
+    <li>Click <span class="ui">Sign in</span>.</li>
+  </ol>
+  <p>Where you land depends on who you are. Staff and admins open the <span class="ui">Dashboard</span> (staff without the <span class="ui">View dashboard</span> permission open <span class="ui">Properties</span> instead). Tenants open the portal. The platform owner opens the <span class="ui">Platform</span> pages.</p>
+  <ul>
+    <li>A wrong email or password shows <span class="ui">Email or password is incorrect.</span> A user who has been deactivated sees the same message.</li>
+    <li>After 5 failed attempts for the same email within 15 minutes you see <span class="ui">Too many attempts. Try again in 15 minutes.</span></li>
+    <li>You stay signed in on that browser between visits. When your session can no longer be renewed, you are returned to the sign-in page.</li>
+    <li>If your company is suspended, you see <span class="ui">Access suspended</span>. This applies to its staff and its tenants alike.</li>
+    <li>If you no longer belong to any company, you see <span class="ui">No company access</span>. Ask your company admin to invite you.</li>
+  </ul>
+
+  <h2>Accept an invitation</h2>
+  <p>Staff are invited by their company, and tenants are invited to the portal. The invitation arrives as an email with the subject "You have been invited to TenMS" and a link that is valid for 7 days.</p>
+  <ol class="steps">
+    <li>Click the link in the email. A page titled <span class="ui">Join</span> followed by the company's name opens. It shows the email address you were invited as, which cannot be changed.</li>
+    <li>If you are new to TenMS, check <span class="ui">Full name</span>, choose a <span class="ui">New password</span> of at least 8 characters, and click <span class="ui">Create account and join</span>.</li>
+    <li>If that email already has a TenMS account, type your existing <span class="ui">Password</span> and click <span class="ui">Join company</span>.</li>
+  </ol>
+  <p>You are signed in straight away: tenants land in the portal, staff and admins in the back office. If the link has expired, has been used or is not valid, the page tells you so and offers <span class="ui">Go to sign in</span>. Ask whoever invited you to send a new invitation.</p>
+
+  <h2>Forgotten password</h2>
+  <p>You reset a password by email. This is also the only way to change your password: there is no separate page for it once you are signed in.</p>
+  <figure>
+    <img src="shots/03-forgot.png" alt="The Forgot password page">
+    <figcaption>Asking for a password reset link.</figcaption>
+  </figure>
+  <ol class="steps">
+    <li>On the sign-in page, click <span class="ui">Forgot password?</span></li>
+    <li>Type your <span class="ui">Email</span> and click <span class="ui">Send reset link</span>. You see <span class="ui">If an account exists for that email, a reset link is on its way.</span> The message is the same whether or not the address is registered.</li>
+    <li>Open the email with the subject "Reset your TenMS password" and click its link. The link works once and for 1 hour.</li>
+    <li>On <span class="ui">Set a new password</span>, type a <span class="ui">New password</span> of at least 8 characters and click <span class="ui">Update password</span>.</li>
+  </ol>
+  <p>You see <span class="ui">Your password has been updated. You can now sign in.</span> Resetting your password signs you out on every other device. A link that is too old or already used shows <span class="ui">This reset link is invalid or has expired.</span> Ask for a new one.</p>
+
+  <h2>Switch company and sign out</h2>
+  <h3>Switch company</h3>
+  <p>The switcher appears only if you belong to more than one company.</p>
+  <ul>
+    <li>In the back office, click the <span class="ui">Company</span> button in the side navigation, under the TenMS name. The menu lists your companies with a tick beside the active one. Choose another and TenMS opens that company's first page.</li>
+    <li>In the tenant portal, click your name at the top right and choose a company under <span class="ui">Switch company</span>.</li>
+  </ul>
+  <p>If you are both staff and a tenant of the same company, your menu in the back office has <span class="ui">My tenancy</span>, which opens the portal, and your menu in the portal has <span class="ui">Back office</span>.</p>
+  <h3>Sign out</h3>
+  <p>Click your name at the top right and choose <span class="ui">Log out</span>. The back-office menu also shows the email address you are signed in with.</p>
+
+  <h2>The layout of the screen</h2>
+  <p>Every back-office page has the same frame: the side navigation on the left, a top bar, and the page itself. The foot of every page reads "© Double KG Technologies LTD".</p>
+  <h3>Side navigation</h3>
+  <p>The side navigation shows the TenMS name and your company's name, then the pages you are allowed to open. On a phone, open it with the menu button at the top. The items appear in this order.</p>
+  <table class="ref">
+    <thead><tr><th>Item</th><th>Who sees it</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Dashboard</span></td><td><span class="ui">View dashboard</span> permission</td></tr>
+      <tr><td><span class="ui">Properties</span></td><td>All staff</td></tr>
+      <tr><td><span class="ui">Tenants</span></td><td><span class="ui">View tenants</span> permission</td></tr>
+      <tr><td><span class="ui">Meter readings</span></td><td><span class="ui">View meter readings</span> permission</td></tr>
+      <tr><td><span class="ui">Billing</span> and <span class="ui">Invoices</span></td><td><span class="ui">View billing runs and invoices</span> permission</td></tr>
+      <tr><td><span class="ui">Payments</span></td><td><span class="ui">View payments</span> permission</td></tr>
+      <tr><td><span class="ui">Maintenance</span></td><td><span class="ui">View maintenance requests</span> permission</td></tr>
+      <tr><td><span class="ui">Reports</span></td><td><span class="ui">View reports</span> permission</td></tr>
+      <tr><td><span class="ui">Inbox</span></td><td>Company admin only</td></tr>
+      <tr><td><span class="ui">Company</span> and <span class="ui">Users</span></td><td>All staff</td></tr>
+      <tr><td><span class="ui">Roles &amp; permissions</span></td><td><span class="ui">Manage roles and permissions</span> permission</td></tr>
+      <tr><td><span class="ui">M-Pesa</span></td><td><span class="ui">M-Pesa integration</span> permission</td></tr>
+      <tr><td><span class="ui">Import</span></td><td><span class="ui">Import data</span> permission</td></tr>
+    </tbody>
+  </table>
+  <p>The items from <span class="ui">Inbox</span> down sit under the heading <span class="ui">Settings</span>. The platform owner has a further group headed <span class="ui">Platform</span>: <span class="ui">Platform overview</span>, <span class="ui">Companies</span> and <span class="ui">Billing</span>.</p>
+  <p>Some items carry a marker so you can see what needs attention:</p>
+  <ul>
+    <li><span class="ui">Inbox</span>: the number of unread items.</li>
+    <li><span class="ui">Billing</span>: the word <span class="ui">Draft</span> while a draft billing run is waiting to be issued.</li>
+    <li><span class="ui">Payments</span>: the number of unmatched payments, and <span class="ui">Maintenance</span>: the number of open requests. These two show only if you have the <span class="ui">View dashboard</span> permission.</li>
+  </ul>
+  <p>If you have the <span class="ui">M-Pesa integration</span> permission, the foot of the side navigation shows <span class="ui">M-Pesa Paybill</span> with <span class="ui">Connected</span> or <span class="ui">Not connected</span>. Click it to open the M-Pesa settings.</p>
+  <h3>Top bar</h3>
+  <p>The top bar shows the current date and time with the label <span class="ui">Nairobi · EAT</span> (on a computer screen), the <span class="ui">Quick search…</span> button, the light and dark switch, and your name.</p>
+  <h3>Quick search</h3>
+  <p>Quick search takes you to a page or a record without going through the navigation. It is available in the back office, not in the tenant portal.</p>
+  <ol class="steps">
+    <li>Click <span class="ui">Quick search…</span> in the top bar (a magnifier on a small screen), or press Ctrl+K (⌘K on a Mac).</li>
+    <li>Start typing. Under <span class="ui">Go to</span> you see the pages in your navigation that match.</li>
+    <li>Once you have typed 2 or more characters, <span class="ui">Records</span> lists matching tenants, invoices, payments and properties, up to 5 of each. Click a result to open it.</li>
+  </ol>
+  <table class="ref">
+    <thead><tr><th>Record</th><th>Found by</th><th>Opens</th></tr></thead>
+    <tbody>
+      <tr><td>Tenant</td><td>Name, phone, account number or unit</td><td>The tenant's page</td></tr>
+      <tr><td>Invoice</td><td>Invoice number</td><td>The invoice</td></tr>
+      <tr><td>Payment</td><td>Payment reference</td><td><span class="ui">Payments</span>, filtered to that reference</td></tr>
+      <tr><td>Property</td><td>Name</td><td>The property</td></tr>
+    </tbody>
+  </table>
+  <p>You only get results for records your role lets you view. If nothing matches, you see <span class="ui">Nothing found.</span></p>
+  <h3>Light and dark mode</h3>
+  <p>The icon button at the top right switches between a light and a dark screen. It is on the sign-in pages, in the back-office top bar and in the portal.</p>
+
+  <h2>Conventions used everywhere</h2>
+  <h3>The confirmation window</h3>
+  <p>Before TenMS saves a change that matters, it opens a small window that asks you to confirm. The window has a title that states the question, one line of explanation (often <span class="ui">Nothing is saved until you confirm.</span>), a button named after the action, and <span class="ui">Cancel</span>. When the action removes or cancels something, the confirm button is red. Click <span class="ui">Cancel</span> and nothing changes.</p>
+  <p>After an action, a short message appears on screen: teal when it worked, red when it did not. If TenMS has no specific explanation, the red message reads <span class="ui">Something went wrong. Please try again.</span> Chapter 10 lists the messages and what to do about each.</p>
+  <h3>Tables</h3>
+  <ul>
+    <li><strong>Row numbers.</strong> Lists are numbered in a first column headed <span class="ui">#</span>. The numbering carries on from one page of the list to the next.</li>
+    <li><strong>Paging.</strong> A list shows 10 rows at a time. When there are more, page controls appear underneath with a count such as <span class="ui">Showing 1–10 of 34</span>.</li>
+    <li><strong>Empty cells.</strong> A cell with nothing to show contains a faint dash.</li>
+    <li><strong>Phones.</strong> On a phone each row is shown as a stacked block, and some columns are left out.</li>
+  </ul>
+  <h3>Download a list</h3>
+  <p>Most lists have a <span class="ui">Download</span> button at the top right, next to the number of records. It appears when the list has at least one row.</p>
+  <ol class="steps">
+    <li>Filter or search the list first if you only want part of it.</li>
+    <li>Click <span class="ui">Download</span> and choose <span class="ui">CSV</span>, <span class="ui">Excel</span> or <span class="ui">PDF</span>.</li>
+    <li><span class="ui">CSV</span> and <span class="ui">Excel</span> download a file at once. <span class="ui">PDF</span> opens a preview window: click <span class="ui">Download PDF</span>, or use the icon to open it in a new tab.</li>
+  </ol>
+  <p>The download contains every row of the list as you have filtered it, not only the page on screen. It includes the <span class="ui">#</span> column and leaves out the columns of buttons. A CSV file is named after the list and the date, for example "tenants-2026-12-12.csv".</p>
+  <div class="note"><strong>Note.</strong> Excel and PDF downloads are limited to 5,000 rows. For a longer list, choose <span class="ui">CSV</span> or filter the list first.</div>
+  <h3>Money and dates</h3>
+  <ul>
+    <li>Money is in Kenya shillings with two decimals, written as <span class="ui">KSh 19,000.00</span>. Inside tables the "KSh" is left out, so the same amount reads 19,000.00.</li>
+    <li>Dates are written as 16 Nov 2026, months as November 2026, and dates with a time as 2 Oct 2026, 23:30.</li>
+    <li>All dates are Nairobi dates, whatever time zone your computer or phone is set to.</li>
+  </ul>
+</section>

@@ -1,0 +1,163 @@
+<section class="chapter" id="ch-7">
+  <h1><span class="num">7</span>Dashboard, maintenance, reports and inbox</h1>
+  <p class="lead">This chapter shows you how to read the Dashboard, handle repairs and complaints, get figures out of TenMS as reports, and find the invoices TenMS sends to your company.</p>
+
+  <h2>Dashboard</h2>
+  <p>The <span class="ui">Dashboard</span> is the first page you see after signing in. It sums up the month: what was billed, what came in, who owes, and what needs your attention.</p>
+  <figure>
+    <img src="shots/10-dashboard.png" alt="The Dashboard">
+    <figcaption>The Dashboard.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">View dashboard</span> permission. Without it you land on Properties instead.</p>
+
+  <h3>The six cards</h3>
+  <table class="ref">
+    <thead><tr><th>Card</th><th>What the figure means</th></tr></thead>
+    <tbody>
+      <tr><td>Collected this month</td><td>Payments received this month, including deposits and payments towards earlier balances. Payments in Suspense and reversed payments are not counted. The chip compares it with the same days of last month.</td></tr>
+      <tr><td>Billed this month</td><td>New charges on this month's issued invoices, deposits excluded. The badge reads <span class="ui">Draft run</span> while the month's billing run is still a draft (invoices prepared but not yet issued), or <span class="ui">Issued</span>.</td></tr>
+      <tr><td>Arrears</td><td>What active tenants owe, deposits excluded. <span class="ui">View aging breakdown</span> opens the Arrears report.</td></tr>
+      <tr><td>Occupancy</td><td>Occupied units out of all active units, with the percentage let and the number vacant. <span class="ui">Manage units</span> opens Properties.</td></tr>
+      <tr><td>Unmatched payments</td><td>Payments that could not be tied to a tenant's account number, and their total waiting in Suspense. <span class="ui">Assign now</span> opens the Suspense tab of Payments.</td></tr>
+      <tr><td>Next billing date</td><td>The next date that falls on your company's billing day, with how many days are left. <span class="ui">Open Billing</span> takes you there to generate the run.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>The property filter</h3>
+  <p>If your company has more than one property, a selector at the top lets you choose <span class="ui">All properties</span> or one property. The cards, the chart and the recent payments then show that property only. Unmatched payments and the next billing date always cover the whole company.</p>
+
+  <h3>The Collections chart</h3>
+  <p>The <span class="ui">Collections</span> card compares <span class="ui">Billed</span> with <span class="ui">Collected</span> month by month, with the totals and the <span class="ui">Collection ratio</span> (collected as a percentage of billed). Switch between <span class="ui">6M</span> and <span class="ui">12M</span> for six or twelve months. Point at a month to see its figures. Collected counts every payment received in the month, including deposits and arrears, so it can be higher than billed.</p>
+
+  <h3>Recent payments</h3>
+  <p>The <span class="ui">Recent payments</span> card lists the 5 most recent payments with their reference, date, tenant, invoice, status and amount. Use <span class="ui">All</span>, <span class="ui">Unmatched</span> or <span class="ui">Matched</span>, or type in the filter box, to narrow the list. An unmatched payment shows <span class="ui">Suspense</span> and an <span class="ui">Assign</span> button. <span class="ui">All payments</span> opens the Payments page.</p>
+
+  <h3>Shortcuts</h3>
+  <ul>
+    <li><span class="ui">Executive report</span> opens the Executive summary in Reports.</li>
+    <li><span class="ui">Review … draft</span>, named after the month, appears while a draft billing run is waiting and opens it.</li>
+    <li><span class="ui">Record payment</span> opens Payments with the form for recording a payment.</li>
+  </ul>
+
+  <h2>Maintenance</h2>
+  <p>The <span class="ui">Maintenance</span> page is the register of repairs and complaints. Each entry is called a request. A request is either logged by the office or reported by a tenant from their portal, and its kind is <span class="ui">Maintenance</span> or <span class="ui">Complaint</span>.</p>
+  <p class="perm">Needs: <span class="ui">View maintenance requests</span> permission to see the page, and <span class="ui">Manage maintenance requests</span> to log or update a request.</p>
+  <p>The <span class="ui">Requests</span> table lists requests newest first, with the location, tenant, kind and category, priority, status, who it is assigned to, the date reported and its <span class="ui">Age</span> in days since it was reported. Narrow the list with the three filters: status, property and kind. The number beside <span class="ui">Maintenance</span> in the side menu counts the open requests.</p>
+
+  <h3>Log a request</h3>
+  <ol class="steps">
+    <li>Click <span class="ui">New request</span>.</li>
+    <li>Choose <span class="ui">Maintenance</span> or <span class="ui">Complaint</span>.</li>
+    <li>Choose the <span class="ui">Property</span>, then the <span class="ui">Unit</span>. Leave the unit blank for a problem in a shared part of the property; the request is then logged against the common area.</li>
+    <li>Choose a <span class="ui">Category</span>: Plumbing, Electrical, Water, Internet, Security, Cleaning, Structural, Noise or Other.</li>
+    <li>Choose a <span class="ui">Priority</span>: Low, Normal, High or Urgent.</li>
+    <li>Type a short <span class="ui">Title</span> (up to 120 characters), for example "Kitchen sink leaking", and a <span class="ui">Description</span> of the problem.</li>
+    <li>Click <span class="ui">Log request</span> and confirm. The message <span class="ui">Request logged</span> appears and the request joins the list with status <span class="ui">Open</span>.</li>
+  </ol>
+  <p>When you choose an occupied unit, the request is linked to its current tenant, whose name then shows in the list.</p>
+  <div class="note"><strong>Note.</strong> A request cannot be deleted, and its title, description, kind, category, property and unit cannot be changed after it is logged. Check them before you confirm.</div>
+
+  <h3>Update a request and assign it</h3>
+  <ol class="steps">
+    <li>Click <span class="ui">Update</span> on the request's row, or click its title. The window shows the details and the full description. If the tenant reported it, the summary ends with "through the tenant portal".</li>
+    <li>Set the <span class="ui">Status</span> and, if needed, the <span class="ui">Priority</span>.</li>
+    <li>In <span class="ui">Assigned to</span>, type the person or contractor responsible, and in <span class="ui">Their email</span> their email address.</li>
+    <li>To send them the details, tick <span class="ui">Email this request to the responsible person</span>.</li>
+    <li>When the work is done, write what was done in <span class="ui">Resolution note</span>.</li>
+    <li>Click <span class="ui">Save</span> and confirm with <span class="ui">Save changes</span>, or <span class="ui">Save and send</span> if you ticked the email box. The message reads <span class="ui">Request updated</span>, or <span class="ui">Request updated and emailed to</span> followed by the address.</li>
+  </ol>
+  <ul>
+    <li>The email gives the request, where it is, its category, priority, status, the date reported, the tenant's name and the details, and your company's phone or email for questions. It does not include the tenant's phone or email.</li>
+    <li>The email box is never ticked for you. Tick it each time you want the request sent. Once sent, the window shows <span class="ui">Last emailed</span> with the date and time.</li>
+    <li>Someone with only the view permission can open a request and read it, but cannot save changes.</li>
+  </ul>
+
+  <h3>What the statuses mean</h3>
+  <table class="ref">
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Open</td><td>Reported, not yet being worked on. Every new request starts here. Counts as open.</td></tr>
+      <tr><td>In progress</td><td>Someone is working on it. Still counts as open.</td></tr>
+      <tr><td>Resolved</td><td>The work is done. The time of resolution is recorded.</td></tr>
+      <tr><td>Closed</td><td>Also counts as done. Counted with Resolved in the reports.</td></tr>
+    </tbody>
+  </table>
+  <p>You can move a request from any status to any other. Moving it back to <span class="ui">Open</span> or <span class="ui">In progress</span> reopens it and clears the resolution time.</p>
+
+  <h3>What the tenant sees</h3>
+  <ul>
+    <li>A tenant can report a request from their portal. They choose the kind and category and write the title and description. It arrives in your list as <span class="ui">Open</span> with priority <span class="ui">Normal</span>, linked to their unit.</li>
+    <li>Nobody in the office is emailed when a tenant reports a request. Watch the Maintenance list and the number in the side menu.</li>
+    <li>The tenant is not emailed either. When you update their request, or log one on their unit, it is flagged in their portal as a new update until they open their requests.</li>
+  </ul>
+
+  <h2>Reports</h2>
+  <p>The <span class="ui">Reports</span> page gathers eight reports as tabs. It opens on <span class="ui">Arrears</span>. Each report has summary cards at the top and a table underneath.</p>
+  <figure>
+    <img src="shots/23-reports.png" alt="The Reports page">
+    <figcaption>The Reports page, with one tab per report.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">View reports</span> permission.</p>
+
+  <h3>Filter a report</h3>
+  <ul>
+    <li>The property dropdown at the top (<span class="ui">All properties</span> or one property) applies to every tab and stays as you switch tabs.</li>
+    <li>Some tabs add their own filters: a period, a status switch or a search box. They are listed in the table below.</li>
+  </ul>
+
+  <h3>Preview and download a report</h3>
+  <ol class="steps">
+    <li>Open the tab and set the filters.</li>
+    <li>Click <span class="ui">Preview PDF</span>. The report opens in a preview window.</li>
+    <li>In the window, click <span class="ui">Download PDF</span> to save it, or <span class="ui">Open in new tab</span> to view it in its own browser tab.</li>
+  </ol>
+  <p>For a spreadsheet, use the <span class="ui">Download</span> button above the table and choose <span class="ui">CSV</span>, <span class="ui">Excel</span> or <span class="ui">PDF</span>. This gives you every row of the table as you see it, with the same column headings. The separate <span class="ui">Download CSV</span> button also downloads the report's data straight away, but its column headings are technical names.</p>
+  <div class="note"><strong>Note.</strong> A search box inside a report narrows the table on screen only. <span class="ui">Preview PDF</span> and <span class="ui">Download CSV</span> still include every row. The same is true of the switches on Rent roll and Arrears. The property dropdown, the periods, the Maintenance status filter and the switches on Deposits and Tenant register do apply to the files.</div>
+
+  <h3>The eight reports</h3>
+  <table class="ref">
+    <thead><tr><th>Tab</th><th>What it shows</th><th>Its own filters</th></tr></thead>
+    <tbody>
+      <tr><td>Executive summary</td><td>A one-page overview as at today: collected this month against billed, what is still to collect, arrears, occupancy, six months of billed against collected, and a line per property. PDF only.</td><td>None.</td></tr>
+      <tr><td>Rent roll</td><td>Every active unit, let or vacant, with its tenant, account, rent, other monthly charges, the amount expected each month, the asking rent and the balance.</td><td>Search; <span class="ui">All</span> / <span class="ui">Let</span> / <span class="ui">Vacant</span>.</td></tr>
+      <tr><td>Collections</td><td>Billed and collected for each month and property, with the percentage collected.</td><td><span class="ui">From</span> and <span class="ui">To</span> months. Starts with the last six months.</td></tr>
+      <tr><td>Arrears</td><td>Every tenancy that owes money, with its balance split by age: <span class="ui">0–30 days</span>, <span class="ui">31–60 days</span>, <span class="ui">61–90 days</span>, <span class="ui">Over 90 days</span>. Unpaid deposits are shown in their own column.</td><td>Search; <span class="ui">All</span> / <span class="ui">Current</span> / <span class="ui">Moved out</span>.</td></tr>
+      <tr><td>Deposits</td><td>For each tenancy: the deposit required, paid, unpaid, applied to a final bill, refunded and still held.</td><td>Search; <span class="ui">All</span> / <span class="ui">Active</span> / <span class="ui">Moved out</span>.</td></tr>
+      <tr><td>Occupancy</td><td>For each property: units, occupied, vacant and the percentage let.</td><td>None.</td></tr>
+      <tr><td>Tenant register</td><td>Every tenant with phone, email, unit, account, ID number, tenancy dates, rent, deposit, status and balance.</td><td>Search; <span class="ui">Active</span> / <span class="ui">Moved out</span> / <span class="ui">All</span>.</td></tr>
+      <tr><td>Maintenance</td><td>Requests reported in a period, with how many days each stayed open, and figures by category and by responsible person.</td><td><span class="ui">From</span> and <span class="ui">To</span> dates (starts with the last 90 days); <span class="ui">Status</span>; search.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Reading the figures</h3>
+  <ul>
+    <li><strong>Billed and collected.</strong> Billed counts new charges by the month of the invoice, deposits excluded. Collected counts every payment received in the period.</li>
+    <li><strong>Arrears.</strong> Unpaid charges other than deposits. Each amount is aged from the date of the unpaid charge, and payments clear the oldest charges first. The cards separate active tenancies from tenants who have moved out, and the <span class="ui">Ageing</span> card shows each age band as a share of the total.</li>
+    <li><strong>Expected a month.</strong> A let unit's rent plus its other monthly charges. <span class="ui">Vacant potential</span> is the asking rent of the vacant units.</li>
+    <li><strong>Deposit held.</strong> The deposit paid, less what was applied to final bills and refunded.</li>
+    <li><strong>Days open.</strong> In the Maintenance report, the days from the date reported to the date resolved, or to today for a request still open. In this report <span class="ui">Resolved</span> counts both Resolved and Closed requests.</li>
+  </ul>
+  <p>The <span class="ui">Arrears</span> tab shows the number of tenancies owing and the <span class="ui">Maintenance</span> tab the number of open requests. In the Maintenance report, the <span class="ui">Resolution analytics</span> card can be switched between <span class="ui">Complaints</span>, <span class="ui">Maintenance</span> and <span class="ui">Both</span>. In the Tenant register, <span class="ui">All</span> also lists tenants who have no tenancy, unless you have chosen a single property.</p>
+
+  <h2>Inbox</h2>
+  <p>The <span class="ui">Inbox</span>, under <span class="ui">Settings</span> in the side menu, holds the invoices TenMS sends your company for its subscription. Nothing else arrives there: no tenant, payment or maintenance messages. Each invoice is also emailed to your company's admins with the same PDF attached.</p>
+  <figure>
+    <img src="shots/29-inbox.png" alt="The Inbox">
+    <figcaption>The Inbox, listing the TenMS invoices sent to the company.</figcaption>
+  </figure>
+  <p class="perm">Company admin only.</p>
+  <p>The number beside <span class="ui">Inbox</span> in the side menu counts the invoices you have not opened yet. The table lists the invoices newest first, with the invoice number, the month it covers, the number of units charged, the total, its status, the date sent and the date due.</p>
+  <table class="ref">
+    <thead><tr><th>Button</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td>View invoice</td><td>Opens the invoice as a PDF in a preview window, where you can download it. The invoice is then marked as read.</td></tr>
+      <tr><td>View email</td><td>Shows the email that was sent with the invoice: its subject and text, with the total due and the due date. A button named after the PDF opens the invoice. The invoice is then marked as read.</td></tr>
+      <tr><td>Receipt</td><td>Appears once the status is Paid. Opens the receipt as a PDF.</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>The status is <span class="ui">Unpaid</span> until TenMS records your payment, then <span class="ui">Paid</span>.</li>
+    <li>There is no pay button in the Inbox.</li>
+    <li>An invoice cannot be deleted from the Inbox or marked unread again.</li>
+  </ul>
+</section>

@@ -1,0 +1,159 @@
+<section class="chapter" id="ch-6">
+  <h1><span class="num">6</span>Payments</h1>
+  <p class="lead">This chapter explains how money received reaches a tenant's account: payments recorded by hand, M-Pesa payments that arrive by themselves or from an uploaded statement, payments waiting in Suspense, and how to reverse a payment recorded in error.</p>
+
+  <h2>How a payment is applied</h2>
+  <p>TenMS keeps one running balance for each tenancy. A payment lowers that balance, and it is linked to the tenancy's <em>open invoice</em>, the newest issued invoice (Chapter 5).</p>
+  <ul>
+    <li>The payment is added to the tenant's statement as a credit, dated on the payment date.</li>
+    <li>The whole amount counts as <span class="ui">Paid</span> on the open invoice. A payment is not split across several invoices. Older unpaid amounts are already inside the open invoice, in its Balance B/F.</li>
+    <li><strong>Part payment:</strong> the invoice stays <span class="ui">Open</span> and shows the remaining <span class="ui">Balance due</span>.</li>
+    <li><strong>Overpayment:</strong> nothing is refused. The extra is held as a credit, shown with <span class="ui">CR</span> (for example <span class="ui">KSh 500.00 CR</span>), and carried forward into the next invoice's Balance B/F.</li>
+    <li>If the tenancy has no open invoice, the payment is still recorded against the tenancy, with no invoice shown.</li>
+  </ul>
+  <p>Every payment has one of three statuses.</p>
+  <table class="ref">
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Matched</td><td>The payment belongs to a tenant, is on their statement and counts as paid.</td></tr>
+      <tr><td>Unmatched</td><td>Money received that is not yet tied to any tenant. It waits in Suspense and is on nobody's statement.</td></tr>
+      <tr><td>Reversed</td><td>Cancelled with a reason. It stays on record, and the amount was added back to the tenant's balance.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>The Payments page</h2>
+  <p>Open <span class="ui">Payments</span> from the menu. The number beside it in the menu is the count of payments waiting in Suspense. The page has two buttons, <span class="ui">Upload statement</span> and <span class="ui">Record payment</span>, and two tabs, <span class="ui">All payments</span> and <span class="ui">Suspense</span>.</p>
+  <p class="perm">Needs: <span class="ui">View payments</span> permission to open the page; <span class="ui">Record payments</span> to record, upload and assign; <span class="ui">Reverse payments</span> to reverse.</p>
+
+  <h3>The All payments tab</h3>
+  <p>This tab lists every payment, newest first. Search by reference, payer, tenant, account or unit, and filter with <span class="ui">Any status</span> (<span class="ui">Matched</span>, <span class="ui">Unmatched</span>, <span class="ui">Reversed</span>). Unmatched rows are tinted orange. Use <span class="ui">Download</span> to save the filtered list as CSV, Excel or PDF.</p>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Reference</td><td>The payment's reference, or the method when it has none.</td></tr>
+      <tr><td>Paid</td><td>The payment date.</td></tr>
+      <tr><td>Tenant</td><td>A link to the tenant's page. For a payment not yet assigned, the payer's name.</td></tr>
+      <tr><td>Account</td><td>The tenant's account number. For an unassigned payment, <span class="ui">Typed</span> followed by what the payer entered.</td></tr>
+      <tr><td>Unit</td><td>The tenant's unit.</td></tr>
+      <tr><td>Invoice</td><td>A link to the invoice the payment was linked to.</td></tr>
+      <tr><td>Method</td><td>The method (<span class="ui">M-Pesa</span>, <span class="ui">Bank</span>, <span class="ui">Cash</span>, <span class="ui">Other</span>) and how it arrived: <span class="ui">Entered</span> (by hand), <span class="ui">Statement</span> (uploaded statement), <span class="ui">M-Pesa API</span> (automatic) or <span class="ui">Import</span>.</td></tr>
+      <tr><td>Status</td><td><span class="ui">Matched</span>, <span class="ui">Unmatched</span> or <span class="ui">Reversed</span>. A reversed payment shows its reason underneath.</td></tr>
+      <tr><td>Amount</td><td>The amount paid, followed by the <span class="ui">Reverse</span> button on matched payments.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>The Suspense tab</h3>
+  <p>This tab lists only the unmatched payments, and its name shows how many are waiting, for example <span class="ui">Suspense (3)</span>. The columns are <span class="ui">Reference</span>, <span class="ui">Paid</span>, <span class="ui">Payer</span>, <span class="ui">Phone</span>, <span class="ui">Account typed</span> and <span class="ui">Amount</span>, with an <span class="ui">Assign</span> button on each row. When nothing is waiting it reads <span class="ui">Suspense is clear</span>. See "Suspense" below.</p>
+
+  <h2>Record a payment by hand</h2>
+  <p>Use this for cash, bank deposits and cheques, and for an M-Pesa payment that did not arrive by itself.</p>
+  <p class="perm">Needs: <span class="ui">Record payments</span> permission.</p>
+  <ol class="steps">
+    <li>Open <span class="ui">Payments</span> and click <span class="ui">Record payment</span>. The same button is on the Dashboard, on a tenant's page, and on an open invoice that still has a balance due. From a tenant or invoice the tenant is already filled in and the amount starts at what is owed.</li>
+    <li>Fill in the fields listed below.</li>
+    <li>Click <span class="ui">Record payment</span>, then confirm with <span class="ui">Record payment</span>.</li>
+  </ol>
+  <p>A message confirms the amount and tenant, for example <span class="ui">KSh 19,000.00 recorded for</span> followed by the tenant's name. The payment appears at the top of <span class="ui">All payments</span> as <span class="ui">Matched</span>, on the tenant's statement, and in the <span class="ui">Payments</span> card of the open invoice.</p>
+  <table class="ref">
+    <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
+    <tbody>
+      <tr><td>Tenant</td><td>Required. Type at least 2 letters of a name, account number or unit, then pick from the results. Tenants whose tenancy has ended carry an <span class="ui">Ended</span> badge and can still be chosen.</td></tr>
+      <tr><td>Amount</td><td>Required. An amount greater than zero, in KSh.</td></tr>
+      <tr><td>Date paid</td><td>Required. Starts at today. A future date cannot be chosen.</td></tr>
+      <tr><td>Method</td><td><span class="ui">M-Pesa</span> (the starting choice), <span class="ui">Bank</span>, <span class="ui">Cash</span> or <span class="ui">Other</span>.</td></tr>
+      <tr><td>Reference</td><td>Required for M-Pesa: the M-Pesa receipt number, for example SLK4H7XQ2P. For other methods it is optional: a cheque, slip or receipt number, if any.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Note.</strong> A reference can be used only once in your company, whatever the method, and capital and small letters count as the same. If it is already on record you see <span class="ui">A payment with this reference has already been recorded.</span> This also holds for the references of reversed payments and of payments waiting in Suspense. It is what stops an M-Pesa payment being counted twice.</div>
+
+  <h2>Automatic M-Pesa PayBill payments</h2>
+  <p>When your company's M-Pesa connection is set up (the <span class="ui">M-Pesa</span> page under Settings), every PayBill payment that Safaricom confirms is recorded by itself. Staff do nothing. In <span class="ui">All payments</span> it shows with the method <span class="ui">M-Pesa · M-Pesa API</span>, the M-Pesa receipt number as its reference, and the payer's name, phone and the account they typed.</p>
+
+  <h3>How payments are matched</h3>
+  <p>Tenants pay to your PayBill number and enter their <em>account number</em> as the account. Both are printed on every invoice. TenMS matches a payment to a tenant by that account number and nothing else.</p>
+  <ul>
+    <li>The account the payer typed must equal a tenancy's account number. Capital and small letters are treated as the same, and spaces are ignored, so "a 1001" matches A1001.</li>
+    <li>Other characters are not ignored. A-1001 does not match A1001.</li>
+    <li>The payer's phone number, name and the amount paid are not used for matching.</li>
+    <li>A payment can match a tenancy that has ended. If an active and an ended tenancy share an account number, the active one receives the payment.</li>
+    <li><strong>Matched:</strong> the payment is treated exactly like one recorded by hand. It goes on the tenant's statement, is linked to the open invoice, and the tenant is emailed.</li>
+    <li><strong>Not matched:</strong> the payment goes to Suspense. TenMS never turns a payer away for typing a wrong account number.</li>
+  </ul>
+  <p>There is no button to prompt a tenant's phone to pay. Tenants make the PayBill payment themselves.</p>
+
+  <h2>Upload an M-Pesa statement</h2>
+  <p>If the automatic connection is not set up, or to catch anything that was missed, upload the PayBill statement you download from M-Pesa. TenMS reads every payment received and shows you how each row will be treated before anything is imported.</p>
+  <p class="perm">Needs: <span class="ui">Record payments</span> permission.</p>
+
+  <h3>Upload and preview</h3>
+  <ol class="steps">
+    <li>Download the PayBill statement from M-Pesa as CSV or Excel.</li>
+    <li>Open <span class="ui">Payments</span> and click <span class="ui">Upload statement</span>.</li>
+    <li>Choose the <span class="ui">Statement file</span> and click <span class="ui">Preview</span>.</li>
+  </ol>
+  <p>The <span class="ui">Check statement</span> page opens. Nothing has been imported yet.</p>
+  <ul>
+    <li><strong>File type:</strong> .csv or .xlsx. The older .xls format is not accepted. Only the first sheet of an Excel file is read.</li>
+    <li><strong>Size:</strong> up to 5 MB and 20,000 rows. Beyond that you see <span class="ui">The file is too large. The limit is 5 MB.</span></li>
+    <li><strong>Layout:</strong> the file must be the M-Pesa PayBill statement, with its <span class="ui">Receipt No.</span>, <span class="ui">Completion Time</span> and <span class="ui">Paid In</span> columns. The title rows above the column headings are ignored. Bank statements are not supported: record bank payments by hand.</li>
+    <li>Only completed payments received are read. Withdrawals, charges and failed transactions are skipped.</li>
+  </ul>
+
+  <h3>Check the preview</h3>
+  <p>Four cards count the rows, and the <span class="ui">Rows</span> table lists each one in file order with its <span class="ui">Receipt</span>, <span class="ui">Status</span>, <span class="ui">Paid</span>, <span class="ui">Account</span> (what the payer typed), <span class="ui">Tenant</span>, <span class="ui">Unit</span>, <span class="ui">Payer</span>, <span class="ui">Row</span> and <span class="ui">Amount</span>.</p>
+  <table class="ref">
+    <thead><tr><th>Row status</th><th>Meaning</th><th>On import</th></tr></thead>
+    <tbody>
+      <tr><td>Matched</td><td>The account number was found.</td><td>Posted to the tenant.</td></tr>
+      <tr><td>Unmatched</td><td>No tenant has that account number.</td><td>Goes to Suspense.</td></tr>
+      <tr><td>Duplicate</td><td>The receipt is already recorded (<span class="ui">Reference already recorded</span>) or appears twice in the file (<span class="ui">Repeated in this file</span>).</td><td>Skipped.</td></tr>
+      <tr><td>Invalid</td><td>The receipt number is missing, or the date or amount cannot be read.</td><td>Skipped.</td></tr>
+    </tbody>
+  </table>
+  <p>Because duplicates are skipped, it is safe to upload statements that overlap, or a statement containing payments that already arrived automatically.</p>
+
+  <h3>Import the payments</h3>
+  <ol class="steps">
+    <li>Click <span class="ui">Import payments</span>. The button is disabled when every row is a duplicate or invalid.</li>
+    <li>Read the confirmation: how many payments will be posted to tenant statements, how many will go to Suspense, and how many rows will be skipped.</li>
+    <li>Click the confirm button, for example <span class="ui">Import 42 payments</span>.</li>
+  </ol>
+  <p>The page title changes to <span class="ui">Statement imported</span>, and an <span class="ui">Import complete</span> notice gives the counts, with a link <span class="ui">Assign suspense payments</span> if any went to Suspense. Every row is checked again at the moment of import, so the counts can differ from the preview if payments were recorded or tenants enrolled in between. Imported payments show the method <span class="ui">M-Pesa · Statement</span>.</p>
+  <div class="note"><strong>Note.</strong> The Payments page keeps no list of past uploads. If you leave the <span class="ui">Check statement</span> page before importing, upload the file again.</div>
+
+  <h2>Suspense: payments that matched no tenant</h2>
+  <p><em>Suspense</em> is the holding list for money your company has received but that TenMS could not tie to a tenant. A payment there has the status <span class="ui">Unmatched</span>. It belongs to no tenant and is on nobody's statement until you assign it. Two kinds of payment land there:</p>
+  <ul>
+    <li>statement rows and automatic M-Pesa payments whose account number matched no tenant, usually because the payer mistyped it;</li>
+    <li>automatic M-Pesa payments whose transaction time could not be read.</li>
+  </ul>
+  <p>Under <span class="ui">Account typed</span>, TenMS may show a <span class="ui">Suggested</span> hint with an account number and tenant name. It appears when the typed account differs from exactly one active tenant's account number only by spaces, hyphens, dots or look-alike characters such as O and 0, or I and 1. It is a hint only. Nothing is assigned for you.</p>
+
+  <h3>Assign an unmatched payment to a tenant</h3>
+  <p class="perm">Needs: <span class="ui">Record payments</span> permission.</p>
+  <ol class="steps">
+    <li>Open <span class="ui">Payments</span> and the <span class="ui">Suspense</span> tab.</li>
+    <li>Work out who paid, from the payer's name and phone, the account typed and any suggestion.</li>
+    <li>Click <span class="ui">Assign</span> on the row. The window repeats the amount, date, reference, payer and the account typed.</li>
+    <li>Search for and pick the <span class="ui">Tenant</span>. The suggested tenant is not filled in for you.</li>
+    <li>Click <span class="ui">Assign</span>, then confirm with <span class="ui">Assign payment</span>.</li>
+  </ol>
+  <p>A message confirms the amount and the tenant it was assigned to. The payment becomes <span class="ui">Matched</span>, is linked to that tenant's open invoice, and goes on their statement dated on the original payment date. The tenant is emailed as for any other payment.</p>
+  <div class="note warn"><strong>Careful.</strong> Assigning is the only action on a Suspense payment, and an assigned payment cannot be moved to another tenant. If you assign one to the wrong tenant, you have to reverse it, and its M-Pesa reference cannot then be recorded again. Check the tenant before you confirm.</div>
+
+  <h2>Reverse a payment</h2>
+  <p>A recorded payment cannot be edited or deleted. To correct a wrong amount, a wrong tenant or a bounced cheque, reverse the payment and, where needed, record it again correctly.</p>
+  <p class="perm">Needs: <span class="ui">Reverse payments</span> permission.</p>
+  <ol class="steps">
+    <li>Open <span class="ui">Payments</span> and find the payment in <span class="ui">All payments</span>. Only <span class="ui">Matched</span> payments can be reversed.</li>
+    <li>Click <span class="ui">Reverse</span>.</li>
+    <li>Type the <span class="ui">Reason</span>, for example "Cheque bounced". It is required.</li>
+    <li>Click <span class="ui">Reverse payment</span>, then confirm with <span class="ui">Reverse payment</span>.</li>
+  </ol>
+  <p>A message such as <span class="ui">KSh 19,000.00 reversed</span> appears. The payment stays in the list with the status <span class="ui">Reversed</span> and your reason beneath it. The amount is added back to the tenant's balance by a statement entry dated today. On an open invoice, <span class="ui">Paid</span> drops and <span class="ui">Balance due</span> rises. A closed invoice's figures do not change: the amount reaches the tenant through the next invoice's Balance B/F. The tenant is not emailed about a reversal.</p>
+  <div class="note warn"><strong>Careful.</strong> A reversal cannot be undone, and the reversed payment's reference stays used. When you record the payment again, a payment with the same reference is refused as a duplicate.</div>
+
+  <h2>The email a tenant receives</h2>
+  <p>Whenever a payment becomes matched to a tenant who has an email address, whether recorded by hand, received automatically, imported from a statement or assigned from Suspense, the tenant is sent a plain email with the subject <span class="ui">Payment received: KSh {amount}</span>. It says that your company has received the payment, with its reference and date, and then either the balance still owed or that the account is fully paid, with any credit. It ends with a link to the tenant portal.</p>
+  <p>The <span class="ui">Record payment</span> window calls this email a receipt. It is a short message with no PDF attached. The formal receipt PDF belongs to a fully paid invoice and is downloaded from the invoice page (Chapter 5). Tenants with no email address receive nothing.</p>
+</section>

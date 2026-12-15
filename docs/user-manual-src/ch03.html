@@ -1,0 +1,161 @@
+<section class="chapter" id="ch-3">
+  <h1><span class="num">3</span>Properties and units</h1>
+  <p class="lead">This chapter shows you how to set up the buildings your company manages and the units inside them. Tenants are enrolled into units, so this is the first thing to set up.</p>
+
+  <h2>The Properties list</h2>
+  <p>A property is a building or site that your company manages. A unit is one rentable space inside it, such as a flat, a shop or an office. Click <span class="ui">Properties</span> in the main menu to see every property. Every staff member can open this page.</p>
+  <figure>
+    <img src="shots/11-properties.png" alt="The Properties list">
+    <figcaption>The Properties list, with one row per property.</figcaption>
+  </figure>
+  <p>Properties are listed alphabetically by name, ten to a page. Above the table you see the number of records and a <span class="ui">Download</span> button that saves the whole list as <span class="ui">CSV</span>, <span class="ui">Excel</span> or <span class="ui">PDF</span>.</p>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Name</td><td>The property's name. Click it to open the property page.</td></tr>
+      <tr><td>Estate, Location, Sub-county, County</td><td>Where the property is, as entered when it was added. An empty cell shows a dash.</td></tr>
+      <tr><td>Units</td><td>The number of units in use (archived units are not counted).</td></tr>
+      <tr><td>Occupied</td><td>How many of those units have a tenant now.</td></tr>
+    </tbody>
+  </table>
+  <p>At the end of each row, <span class="ui">Manage units</span> opens the property page. If you hold the <span class="ui">Manage properties and units</span> permission you also see a pencil icon (<span class="ui">Edit</span>) and an archive icon (<span class="ui">Archive</span>).</p>
+  <p>Before any property is added, the page reads <span class="ui">No properties yet</span>.</p>
+
+  <h2>Adding and editing a property</h2>
+  <p class="perm">Needs: <span class="ui">Manage properties and units</span> permission.</p>
+
+  <h3>Add a property</h3>
+  <ol class="steps">
+    <li>Open <span class="ui">Properties</span> and click <span class="ui">New property</span>. The <span class="ui">New property</span> window opens.</li>
+    <li>Type the <span class="ui">Name</span>. This is the only required field.</li>
+    <li>If you want to mark the property on a map, click <span class="ui">Pick on the map</span> (see below). This is optional.</li>
+    <li>Fill in the other fields you want to keep. They are described in the table below.</li>
+    <li>Click <span class="ui">Create</span>. A dialog asks <span class="ui">Save this property?</span> Click <span class="ui">Save property</span>. Nothing is saved until you confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Property created. Now add its units.</span> appears and the new property's page opens, ready for you to add units.</p>
+  <table class="ref">
+    <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
+    <tbody>
+      <tr><td>Name</td><td>Required. Each property in your company needs its own name.</td></tr>
+      <tr><td>County</td><td>Optional, up to 80 characters. Filled in for you when you set a pin on the map.</td></tr>
+      <tr><td>Sub-county</td><td>Optional, up to 80 characters. Also filled in from the pin.</td></tr>
+      <tr><td>Estate</td><td>Optional, up to 120 characters.</td></tr>
+      <tr><td>Location</td><td>Optional. The road or area.</td></tr>
+      <tr><td>Place description</td><td>Optional, up to 2,000 characters. Directions, landmarks, gate or caretaker details.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Mark the property on the map</h3>
+  <ol class="steps">
+    <li>In the property window, click <span class="ui">Pick on the map</span>. The map opens centred on Nairobi.</li>
+    <li>In <span class="ui">Find on the map</span>, start typing a road, estate or town. Suggestions appear once you have typed three characters. Click <span class="ui">Search</span> or press Enter for a fuller search. Only places in Kenya are found.</li>
+    <li>Click a place in the list to drop the pin there, or click the map itself at the exact spot. Use the <span class="ui">Satellite</span> and <span class="ui">Map</span> buttons to change the view.</li>
+    <li>Check the line under the map. It reads <span class="ui">Pin at</span> followed by the position, and <span class="ui">County</span> and <span class="ui">Sub-county</span> fill in from the pin. You can still change them by hand.</li>
+  </ol>
+  <ul>
+    <li>If the county cannot be found for the spot you chose, the line under the map asks you to type it in the fields below.</li>
+    <li>If the search finds nothing or is unavailable, click the map to set the pin instead.</li>
+    <li>To take the pin away, click <span class="ui">Remove pin</span>. While no pin is set, <span class="ui">Hide map</span> closes the map.</li>
+  </ul>
+
+  <h3>Edit a property</h3>
+  <ol class="steps">
+    <li>On the Properties list, click the pencil icon on the property's row. Or open the property page and click <span class="ui">Edit property</span>.</li>
+    <li>Change the fields in the <span class="ui">Edit</span> window. If the property already has a pin, the map is open from the start.</li>
+    <li>Click <span class="ui">Save changes</span>, then <span class="ui">Save property</span> to confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Property updated</span> appears. A field you empty is cleared, and removing the pin removes the property from the map.</p>
+  <div class="note"><strong>Note.</strong> Two properties cannot share a name, whether in capitals or small letters, and archived properties count. If the name is taken you see <span class="ui">A property with this name already exists.</span></div>
+
+  <h2>The property page and its units</h2>
+  <p>Click a property's name, or <span class="ui">Manage units</span>, to open its page. Every staff member can view it. The title is the property's name, with the estate, location, sub-county and county underneath when they are filled in. The <span class="ui">Properties</span> link above the title takes you back to the list.</p>
+  <figure>
+    <img src="shots/12-property.png" alt="A property page with its Units table">
+    <figcaption>A property page, with the Units table.</figcaption>
+  </figure>
+  <p>If the property has a place description or a map pin, a <span class="ui">Place</span> card shows the description and a map with the pin. The <span class="ui">Units</span> card states how many units there are and how many are occupied and vacant, then lists them. A vacant unit is one with no tenant at present.</p>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Unit</td><td>The unit's label, for example A1.</td></tr>
+      <tr><td>Tenant</td><td>The current tenant's name (click it to open the tenant's page), or <span class="ui">Vacant</span>.</td></tr>
+      <tr><td>Type</td><td><span class="ui">Bedsitter</span>, <span class="ui">Studio</span>, <span class="ui">1 bedroom</span>, <span class="ui">2 bedroom</span>, <span class="ui">3 bedroom</span>, <span class="ui">4+ bedroom</span>, <span class="ui">Shop</span>, <span class="ui">Office</span> or <span class="ui">Other</span>.</td></tr>
+      <tr><td>Rent</td><td>The unit's default rent.</td></tr>
+      <tr><td>Water meter</td><td>The unit's water meter number, if one is recorded.</td></tr>
+    </tbody>
+  </table>
+  <p>The default rent is the starting figure offered when you enrol a tenant into the unit. Each tenancy then keeps its own monthly rent, so changing a unit's default rent later does not change what a current tenant pays.</p>
+
+  <h3>Add one unit</h3>
+  <p class="perm">Needs: <span class="ui">Manage properties and units</span> permission.</p>
+  <ol class="steps">
+    <li>On the property page, click <span class="ui">Add unit</span>.</li>
+    <li>Build the label. Type letters in <span class="ui">Label text</span>, a whole number in <span class="ui">Number</span>, or both. Under <span class="ui">Use the text as</span>, choose <span class="ui">As a prefix</span> (A1) or <span class="ui">As a suffix</span> (1A). The <span class="ui">Label:</span> line shows the result as you type.</li>
+    <li>Choose the <span class="ui">Type</span>. It starts as <span class="ui">1 bedroom</span>.</li>
+    <li>Enter the <span class="ui">Default rent (KSh)</span>, for example 19000 or 19,000.50.</li>
+    <li>Enter the <span class="ui">Water meter number</span> if the unit has a meter. This is optional and can be added later.</li>
+    <li>Click <span class="ui">Save</span>. When asked <span class="ui">Add this unit?</span>, click <span class="ui">Add unit</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Unit added</span> appears and the unit joins the table as <span class="ui">Vacant</span>. A label can be used only once in a property, and archived units count. If it is taken you see <span class="ui">A unit with this label already exists in this property.</span></p>
+
+  <h3>Add several units at once</h3>
+  <p class="perm">Needs: <span class="ui">Manage properties and units</span> permission.</p>
+  <p>Use this for a block of numbered units that share a type and a rent, for example A1 to A10.</p>
+  <ol class="steps">
+    <li>On the property page, click <span class="ui">Add several</span>. The <span class="ui">Add several units</span> window opens.</li>
+    <li>Type the <span class="ui">Label text</span> (optional), the number to <span class="ui">Start at</span> (it starts as 1) and <span class="ui">How many</span> units to create, from 1 to 200 (it starts as 10).</li>
+    <li>Under <span class="ui">Use the text as</span>, choose prefix or suffix.</li>
+    <li>Choose the <span class="ui">Type</span> (it starts as <span class="ui">Bedsitter</span>) and enter the <span class="ui">Default rent (KSh)</span>.</li>
+    <li>Read the preview line. It tells you how many units will be created and shows the first, second and last labels.</li>
+    <li>Click the <span class="ui">Add units</span> button, which shows the number being added. When asked <span class="ui">Add these units?</span>, click <span class="ui">Add units</span>.</li>
+  </ol>
+  <p>A message confirms how many units were added. All of them get the same type and default rent and no water meter number. Add each meter number afterwards by editing the unit.</p>
+  <ul>
+    <li>It is all or nothing. If any of the labels is already used in the property, no unit is created and a red message lists the labels that clash. Change the label text, the prefix or suffix choice, or the starting number, and try again.</li>
+    <li>Label text can be at most 20 characters and <span class="ui">Start at</span> at most 99999. Beyond that you see <span class="ui">Please check the details you entered.</span></li>
+  </ul>
+
+  <h3>Edit a unit</h3>
+  <p class="perm">Needs: <span class="ui">Manage properties and units</span> permission.</p>
+  <ol class="steps">
+    <li>On the property page, click the pencil icon on the unit's row. The <span class="ui">Edit unit</span> window opens.</li>
+    <li>Change the <span class="ui">Label</span>, <span class="ui">Type</span>, <span class="ui">Default rent (KSh)</span> or <span class="ui">Water meter number</span>. Emptying the meter number removes it.</li>
+    <li>Click <span class="ui">Save</span>. When asked <span class="ui">Save changes to this unit?</span>, click <span class="ui">Save changes</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Unit updated</span> appears.</p>
+
+  <h2>Archiving units and properties</h2>
+  <p class="perm">Needs: <span class="ui">Manage properties and units</span> permission.</p>
+  <p>Archiving takes a unit or a property out of use. It disappears from the normal lists and can no longer be chosen for new tenants, but all of its records are kept.</p>
+
+  <h3>Archive a unit</h3>
+  <ol class="steps">
+    <li>On the property page, click the archive icon on the unit's row.</li>
+    <li>The <span class="ui">Archive unit</span> dialog reminds you that records are kept. Click <span class="ui">Archive</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Unit archived</span> appears and the unit leaves the table.</p>
+
+  <h3>Archive a property</h3>
+  <ol class="steps">
+    <li>On the Properties list, click the archive icon on the property's row.</li>
+    <li>The <span class="ui">Archive property</span> dialog warns that the property's units will be archived too. Click <span class="ui">Archive</span>.</li>
+  </ol>
+  <p>The message <span class="ui">Property archived</span> appears.</p>
+
+  <h3>Rules for archiving</h3>
+  <ul>
+    <li>A unit with a current tenant cannot be archived. You see <span class="ui">That unit already has an active tenant.</span> End the tenancy first (see the Tenants chapter).</li>
+    <li>A property cannot be archived while any of its units has a current tenant. The same message appears.</li>
+    <li>Archiving a property archives all of its units.</li>
+    <li>Records are kept: past tenants, invoices, payments and meter readings stay on file.</li>
+    <li>An archived name or label stays reserved. You cannot give a new property the name of an archived one, or a new unit the label of an archived unit in the same property.</li>
+  </ul>
+  <div class="note warn"><strong>Careful.</strong> Archiving cannot be undone. TenMS has no way to bring an archived unit or property back into use.</div>
+
+  <h3>See archived units and properties</h3>
+  <p>Turn on the <span class="ui">Show archived</span> switch at the top of the Properties list to include archived properties, or at the top of a property page to include archived units. Archived rows carry an <span class="ui">Archived</span> badge and have no action buttons. The switch is off each time you open the page.</p>
+
+  <h2>Enrolling a tenant from a vacant unit</h2>
+  <p class="perm">Needs: <span class="ui">Manage tenants</span> permission.</p>
+  <p>Each vacant unit on a property page has an <span class="ui">Enrol</span> button. Click it to open the <span class="ui">Enrol tenant</span> page with the property and the unit already chosen. The rest of the enrolment is the same as starting from the Tenants page, and is described step by step in the Tenants chapter. Once the tenant is enrolled, the unit shows the tenant's name in place of <span class="ui">Vacant</span>.</p>
+</section>

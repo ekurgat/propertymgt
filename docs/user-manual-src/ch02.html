@@ -1,0 +1,285 @@
+<section class="chapter" id="ch-2">
+  <h1><span class="num">2</span>Setting up your company</h1>
+  <p class="lead">This chapter is for the company admin. It takes you through the settings you fill in once, right after your company is approved: your details and logo, your billing rules, M-Pesa, the people who work with you, and bringing in your existing tenants.</p>
+
+  <h2>Setup checklist</h2>
+  <p>All the pages in this chapter are in the side menu under the heading <span class="ui">Settings</span>. Work through them in this order.</p>
+  <ol class="steps">
+    <li>Open <span class="ui">Company</span>. Fill in your contact details and upload your logo.</li>
+    <li>On the same page, set your PayBill numbers, number formats, water rate, billing day, due day and late payment penalty.</li>
+    <li>Open <span class="ui">M-Pesa</span> and connect your PayBill, so that payments post automatically.</li>
+    <li>Open <span class="ui">Roles &amp; permissions</span> and decide what each staff role can do. Then open <span class="ui">Users</span> and add your colleagues.</li>
+    <li>Add your properties and units and enrol your tenants (see the chapters on properties and tenants). If you already have tenants, open <span class="ui">Import</span> and bring them all in from one spreadsheet instead of typing them.</li>
+  </ol>
+  <div class="note"><strong>Note.</strong> Almost every <span class="ui">Save</span> button first asks you to confirm. The dialog says <span class="ui">Nothing is saved until you confirm.</span> Click the action button to go ahead, or <span class="ui">Cancel</span> to go back.</div>
+
+  <h2>Company settings</h2>
+  <p>The <span class="ui">Company</span> page holds your company profile and the rules TenMS uses when it bills your tenants. Every staff member can open and read it.</p>
+  <figure>
+    <img src="shots/24-settings-company.png" alt="The Company settings page">
+    <figcaption>The Company settings page.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">Company settings</span> permission to change anything. Without it the fields are greyed out and the page says <span class="ui">Only company admins can change these settings.</span></p>
+
+  <h3>Upload your logo</h3>
+  <p>The logo is printed on invoices and shown in the tenant portal.</p>
+  <ol class="steps">
+    <li>In the <span class="ui">Logo</span> section, click <span class="ui">Upload logo</span> and choose a file.</li>
+    <li>When asked <span class="ui">Use this file as the company logo?</span>, click <span class="ui">Upload logo</span>. The message <span class="ui">Logo updated</span> appears.</li>
+  </ol>
+  <ul>
+    <li>The file must be a PNG or JPEG image of at most 1 MB. Anything else is refused with <span class="ui">Logo must be a PNG or JPEG image under 1 MB.</span></li>
+    <li>A new logo replaces the old one. You cannot remove a logo, only replace it.</li>
+  </ul>
+
+  <h3>Fill in the rest of the page</h3>
+  <p>Everything below the logo is one form. Fill it in, click <span class="ui">Save</span> at the bottom, then <span class="ui">Save settings</span>. The message <span class="ui">Settings saved</span> appears.</p>
+  <table class="ref">
+    <thead><tr><th>Section</th><th>Field</th><th>What it is for</th></tr></thead>
+    <tbody>
+      <tr><td>Contact details</td><td><span class="ui">Company name</span></td><td>Required.</td></tr>
+      <tr><td></td><td><span class="ui">Email</span>, <span class="ui">Phone</span>, <span class="ui">P.O. Box</span>, <span class="ui">Address</span></td><td>Optional. The phone or email is given as your contact when a maintenance request is emailed to a contractor.</td></tr>
+      <tr><td>M-Pesa</td><td><span class="ui">PayBill</span></td><td>The number tenants pay rent and charges into, using their account number. Printed on invoices and shown in the tenant portal.</td></tr>
+      <tr><td></td><td><span class="ui">Token PayBill</span></td><td>The number for prepaid electricity tokens. Printed on invoices and shown in the tenant portal.</td></tr>
+      <tr><td>Numbering</td><td><span class="ui">Invoice number format</span></td><td>How invoice numbers are written. See below.</td></tr>
+      <tr><td></td><td><span class="ui">Account number format</span></td><td>How tenants' account numbers are written. See below.</td></tr>
+      <tr><td>Billing</td><td><span class="ui">Water rate (KSh per unit)</span></td><td>The price of one unit of water, used to bill water from meter readings. Up to 2 decimals, for example 150 or 150.50.</td></tr>
+      <tr><td></td><td><span class="ui">Billing day</span></td><td>The day of the month, 1 to 28, on which the monthly billing is due to be run. The Dashboard shows it as <span class="ui">Next billing date</span>.</td></tr>
+      <tr><td></td><td><span class="ui">Due day</span></td><td>The day of the month, 1 to 28, by which tenants must pay.</td></tr>
+      <tr><td></td><td><span class="ui">Move-in charge</span></td><td><span class="ui">Pro-rated</span>: a new tenant's first month is charged only for the days from move-in to the end of the month. <span class="ui">Full month</span>: the whole month is charged.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Note.</strong> The two PayBill numbers on this page are only printed and displayed. They do not connect TenMS to M-Pesa. You do that on the separate <span class="ui">M-Pesa</span> page.</div>
+
+  <h3>Number formats</h3>
+  <p>A number format is a pattern. Write <span class="ui">{n}</span> where the running number goes. Under each box TenMS shows an example, such as <span class="ui">Prints like INV1001KE</span> for the format INV{n}KE. An account number is the number a tenant types as the M-Pesa account when paying; a format such as A{n} gives each new tenancy the next number.</p>
+  <ul>
+    <li><span class="ui">{n}</span> must appear exactly once. Otherwise you see <span class="ui">Include {n} exactly once, where the number goes</span>.</li>
+    <li>A format can be at most 40 characters long.</li>
+    <li>Around <span class="ui">{n}</span> use only letters, digits, spaces and the characters _ . / # -. Any other character is refused when you save, with <span class="ui">Please check the details you entered.</span></li>
+    <li>Changing a format only affects numbers issued from now on.</li>
+  </ul>
+
+  <h3>Late payment penalty</h3>
+  <p>A late payment penalty is a charge TenMS adds automatically to rent that is still unpaid after the due day. It is always a percentage of the unpaid rent; there is no fixed-amount penalty.</p>
+  <ol class="steps">
+    <li>Switch on <span class="ui">Charge a late payment penalty</span>.</li>
+    <li>Enter the <span class="ui">Penalty rate (%)</span>: between 0.01 and 50, with up to 2 decimals.</li>
+    <li>Enter <span class="ui">Days to wait before charging</span>: 0 to 15 days of grace after the due day. The line under the box tells you the day on which the penalty is charged.</li>
+    <li>Click <span class="ui">Save</span>, then <span class="ui">Save settings</span>.</li>
+  </ol>
+  <ul>
+    <li>Only months due on or after the day you switch the penalty on are charged. The page then shows <span class="ui">Charging since</span> with that date. Changing only the rate keeps the date.</li>
+    <li>A payment dated by the due day still counts as on time, even if it is recorded later.</li>
+    <li>To stop charging, switch the penalty off and save.</li>
+  </ul>
+
+  <h2>M-Pesa</h2>
+  <p>The <span class="ui">M-Pesa</span> page connects your PayBill to TenMS through Daraja, Safaricom's service for developers. Once it is connected, each payment a tenant makes into your PayBill reaches TenMS by itself and is recorded without anyone typing it.</p>
+  <figure>
+    <img src="shots/28-settings-mpesa.png" alt="The M-Pesa settings page">
+    <figcaption>The M-Pesa settings page.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">M-Pesa integration</span> permission.</p>
+
+  <h3>Step 1: enter your Daraja app details</h3>
+  <p>You need an app on developer.safaricom.co.ke for your PayBill. It gives you a consumer key and a consumer secret.</p>
+  <ol class="steps">
+    <li>In <span class="ui">Shortcode</span>, type your PayBill number (5 to 10 digits).</li>
+    <li>Under <span class="ui">Environment</span>, choose <span class="ui">Production</span> for your live PayBill. <span class="ui">Sandbox</span> is for testing with Safaricom's test credentials.</li>
+    <li>Type the <span class="ui">Consumer key</span> and <span class="ui">Consumer secret</span>.</li>
+    <li>Click <span class="ui">Save</span>, then <span class="ui">Save settings</span>. The message <span class="ui">M-Pesa settings saved</span> appears.</li>
+  </ol>
+  <p>The key and secret are stored encrypted and never shown again. Afterwards the boxes read <span class="ui">Saved. Leave blank to keep it</span>. Type new values only when you want to replace them.</p>
+
+  <h3>Step 2: register the callback URLs</h3>
+  <p>After the first save, the section <span class="ui">Callback URLs</span> appears. It shows two addresses, the <span class="ui">Confirmation URL</span> and the <span class="ui">Validation URL</span>. Safaricom sends each PayBill payment to these addresses. Each has a copy icon.</p>
+  <ol class="steps">
+    <li>Click <span class="ui">Register URLs</span>, then confirm with <span class="ui">Register URLs</span>.</li>
+    <li>If it works, a notice reads <span class="ui">Safaricom accepted the URLs</span> and the status line changes from <span class="ui">Not registered yet: register these URLs so payments arrive.</span> to <span class="ui">Registered</span> with the date and time.</li>
+    <li>If it fails, a red notice gives the reason, for example <span class="ui">Safaricom refused the consumer key and secret. Check them and the environment.</span> or <span class="ui">Safaricom could not be reached. Try again in a few minutes.</span> Correct the details and register again.</li>
+  </ol>
+  <ul>
+    <li>Changing the shortcode or the environment clears the registration. Register the URLs again afterwards.</li>
+    <li>Keep the URLs private: anyone with them can post payments to your account. If they may have leaked, click <span class="ui">New URLs</span>, then <span class="ui">Issue new URLs</span>, and register the new ones straight away.</li>
+    <li>You cannot disconnect M-Pesa from this page once it is set up.</li>
+  </ul>
+  <div class="note warn"><strong>Careful.</strong> When you issue new URLs, the old ones stop working immediately. Payments Safaricom sends to them are refused until you register the new URLs.</div>
+
+  <h3>What "Connected" means</h3>
+  <p>The foot of the side menu shows <span class="ui">M-Pesa Paybill</span> with <span class="ui">Not connected</span> until you save your Daraja details, and <span class="ui">Connected</span> with your PayBill number afterwards. <span class="ui">Connected</span> tells you the details are saved. Payments only arrive once the URLs are also registered, so check that the status line on the M-Pesa page says <span class="ui">Registered</span>.</p>
+
+  <h3>How incoming payments are matched</h3>
+  <p>Payments are matched by account number only. If the account number the payer typed is a tenancy's account number, the payment goes onto that tenant's account and shows as <span class="ui">Matched</span>. If not, it is held as <span class="ui">Unmatched</span> on the <span class="ui">Suspense</span> tab of Payments until someone assigns it to a tenant. Nothing Safaricom sends is lost.</p>
+  <p>The section <span class="ui">Recent callbacks</span> lists the last 50 payments Safaricom sent, newest first, with the transaction, time received, the account typed, the amount and a status.</p>
+  <table class="ref">
+    <thead><tr><th>Status</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Recorded</td><td>A payment was created. A second badge shows whether it is Matched, Unmatched or Reversed.</td></tr>
+      <tr><td>Duplicate</td><td>That transaction was already recorded. Nothing is added twice.</td></tr>
+      <tr><td>Failed</td><td>It could not be processed. The note gives the reason and says <span class="ui">enter it by hand</span>: record the payment yourself on the Payments page.</td></tr>
+      <tr><td>Pending</td><td>Received, not processed yet.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Users</h2>
+  <p>The <span class="ui">Users</span> page lists the people who work in your company under <span class="ui">Members</span>, with their role and whether they are <span class="ui">Active</span> or <span class="ui">Inactive</span>, and the invitations not yet accepted under <span class="ui">Pending invitations</span>. Every staff member can see the lists.</p>
+  <figure>
+    <img src="shots/25-settings-users.png" alt="The Users page">
+    <figcaption>The Users page.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">Manage staff</span> permission to add users, change roles and deactivate. Only a company admin can add another admin.</p>
+  <p>There are two kinds of user. An <span class="ui">Admin</span> can do everything. A staff member can do what their staff role allows (see Roles &amp; permissions below).</p>
+
+  <h3>Add a user</h3>
+  <ol class="steps">
+    <li>Click <span class="ui">Add user</span>.</li>
+    <li>Enter the <span class="ui">Full name</span> and <span class="ui">Email</span>.</li>
+    <li>Choose the <span class="ui">Role</span>: one of your staff roles, or <span class="ui">Admin (can do everything)</span>.</li>
+    <li>Decide how the person gets in:
+      <ul>
+        <li>Leave <span class="ui">Starting password</span> blank and click <span class="ui">Send invitation</span>. The person receives an email with the subject "You have been invited to TenMS" and a link that is valid for 7 days. They choose their own password. Until they accept, they are listed under <span class="ui">Pending invitations</span>.</li>
+        <li>Or type a <span class="ui">Starting password</span> of at least 8 characters and click <span class="ui">Add user</span>. No email is sent. The person is a member at once, and you pass the password on to them yourself.</li>
+      </ul>
+    </li>
+    <li>Confirm. You see <span class="ui">Invitation sent</span> or <span class="ui">User added. Give them the starting password.</span></li>
+  </ol>
+  <ul>
+    <li>If the email already has a TenMS account, a starting password is refused. Leave it blank and send an invitation instead.</li>
+    <li>Someone who is already an active member cannot be added again: <span class="ui">That person is already a member of this company.</span></li>
+  </ul>
+
+  <h3>Change a role or deactivate a user</h3>
+  <ul>
+    <li>To change a staff member's role, pick another role in the <span class="ui">Role</span> column and click <span class="ui">Change role</span>. The dropdown appears when your company has two or more staff roles.</li>
+    <li>To stop someone's access, click the <span class="ui">Deactivate</span> icon on their row and confirm with <span class="ui">Deactivate</span>. They stay in the list as <span class="ui">Inactive</span> and can no longer open your company.</li>
+  </ul>
+
+  <h3>What you cannot do here</h3>
+  <ul>
+    <li>You cannot turn a staff member into an admin, or an admin into staff.</li>
+    <li>You cannot deactivate the last active admin: <span class="ui">A company needs at least one active admin.</span> Only an admin can deactivate an admin.</li>
+    <li>There is no reactivate, remove, resend invitation or cancel invitation button, and you cannot edit a member's name or email.</li>
+    <li>To give a deactivated person access again, or to replace a lost or expired invitation, add them again with <span class="ui">Add user</span> and send a new invitation.</li>
+  </ul>
+
+  <h2>Roles &amp; permissions</h2>
+  <p>A staff role is a named set of permissions, such as Caretaker or Accountant. A permission is one thing a role may see or do. The <span class="ui">Roles &amp; permissions</span> page is a grid: one row per permission, one column per role, and a tick where the role holds the permission.</p>
+  <figure>
+    <img src="shots/26-settings-roles.png" alt="The Roles and permissions page">
+    <figcaption>The Roles &amp; permissions grid.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">Manage roles and permissions</span> permission.</p>
+  <ul>
+    <li>The <span class="ui">Admin</span> column is locked with every box ticked. Company admins can always do everything.</li>
+    <li>Every company has a built-in role named <span class="ui">Staff</span>. It is the default role: staff with no other role get it. It starts with every permission except <span class="ui">Waive late penalties</span> and the five Settings permissions. You can rename and change it, but not delete it.</li>
+    <li>A company can have at most 30 roles.</li>
+    <li>Some things are open to every staff member whatever their role: the lists of properties and units, and reading the Company and Users pages.</li>
+  </ul>
+
+  <h3>Change what a role can do</h3>
+  <ol class="steps">
+    <li>Tick or clear boxes in the role's column. The box on a group row ticks or clears the whole group. Hover over a permission to read what it covers.</li>
+    <li>Click the save button, which shows the number of changes, for example <span class="ui">Save 3 changes</span>. Click <span class="ui">Discard</span> to drop them instead.</li>
+    <li>Confirm with <span class="ui">Save changes</span>. The message <span class="ui">Permissions saved</span> appears.</li>
+  </ol>
+
+  <h3>Create a role</h3>
+  <ol class="steps">
+    <li>Click <span class="ui">New role</span>.</li>
+    <li>Type a <span class="ui">Role name</span> of up to 60 characters. Two roles cannot share a name.</li>
+    <li>Under <span class="ui">Start with</span>, choose <span class="ui">No permissions</span> or copy an existing role.</li>
+    <li>Click <span class="ui">Create role</span>, then <span class="ui">Save role</span>. The new column appears; tick what the role needs and save.</li>
+  </ol>
+  <p>The <span class="ui">…</span> menu beside a role name offers <span class="ui">Rename</span>, <span class="ui">Duplicate</span> and <span class="ui">Delete</span>. A deleted role cannot be brought back. A role that is still given to anyone, including a deactivated member or a pending invitation, cannot be deleted: move those people to another role first.</p>
+  <div class="note"><strong>Note.</strong> Nobody can give what they do not hold. Boxes for permissions you do not hold yourself are greyed out, and adding a user, changing a role or copying a role is refused with <span class="ui">You can only give or change permissions that you hold yourself.</span></div>
+
+  <h3>The permissions</h3>
+  <table class="ref">
+    <thead><tr><th>Group</th><th>Permission</th><th>What it allows</th></tr></thead>
+    <tbody>
+      <tr><td>Dashboard</td><td>View dashboard</td><td>See the dashboard figures: collections, arrears and occupancy.</td></tr>
+      <tr><td>Properties</td><td>Manage properties and units</td><td>Add, edit and archive properties and units.</td></tr>
+      <tr><td>Tenants</td><td>View tenants</td><td>See tenants, their tenancies, statements and agreements.</td></tr>
+      <tr><td></td><td>Manage tenants</td><td>Enrol tenants, edit their details and tenancy, invite them to the portal and attach agreements.</td></tr>
+      <tr><td></td><td>End tenancies</td><td>Record move-out charges, end a tenancy, apply the deposit and refund it.</td></tr>
+      <tr><td>Meter readings</td><td>View meter readings</td><td>See water meter readings.</td></tr>
+      <tr><td></td><td>Enter meter readings</td><td>Enter and correct water meter readings.</td></tr>
+      <tr><td>Billing</td><td>View billing runs and invoices</td><td>Open billing runs and invoices and download invoice PDFs.</td></tr>
+      <tr><td></td><td>Run billing</td><td>Generate, refresh and issue billing runs.</td></tr>
+      <tr><td></td><td>Edit invoice lines</td><td>Add, change and remove lines on an invoice.</td></tr>
+      <tr><td></td><td>Void invoices</td><td>Void an issued invoice.</td></tr>
+      <tr><td></td><td>Waive late penalties</td><td>Waive a late rent penalty.</td></tr>
+      <tr><td>Payments</td><td>View payments</td><td>See recorded payments and the suspense list.</td></tr>
+      <tr><td></td><td>Record payments</td><td>Record payments, upload M-Pesa statements and assign suspense payments.</td></tr>
+      <tr><td></td><td>Reverse payments</td><td>Reverse a recorded payment.</td></tr>
+      <tr><td>Maintenance</td><td>View maintenance requests</td><td>See maintenance requests.</td></tr>
+      <tr><td></td><td>Manage maintenance requests</td><td>Log maintenance requests and update their status.</td></tr>
+      <tr><td>Reports</td><td>View reports</td><td>Open and download all reports.</td></tr>
+      <tr><td>Settings</td><td>Company settings</td><td>Change the company profile, billing settings and logo.</td></tr>
+      <tr><td></td><td>Manage staff</td><td>Invite and deactivate staff and change their role.</td></tr>
+      <tr><td></td><td>Manage roles and permissions</td><td>Create roles and change what each role can do.</td></tr>
+      <tr><td></td><td>M-Pesa integration</td><td>Change the M-Pesa settings and see callbacks.</td></tr>
+      <tr><td></td><td>Import data</td><td>Import tenants and opening balances from a spreadsheet.</td></tr>
+    </tbody>
+  </table>
+  <p>A staff member who opens a page their role does not include sees <span class="ui">No access</span> and the advice to ask a company admin.</p>
+
+  <h2>Import</h2>
+  <p>The <span class="ui">Import</span> page, titled <span class="ui">Import portfolio</span>, brings your existing tenants into TenMS in one go from a spreadsheet with one row per tenancy. It creates the properties, units, tenants and tenancies, their monthly charges, the last meter reading, the opening balance and the deposit you already hold.</p>
+  <figure>
+    <img src="shots/27-settings-import.png" alt="The Import portfolio page">
+    <figcaption>The Import portfolio page.</figcaption>
+  </figure>
+  <p class="perm">Needs: <span class="ui">Import data</span> permission.</p>
+
+  <h3>Fill in the template</h3>
+  <p>Click <span class="ui">Download the template (CSV)</span>, open it in your spreadsheet program and add one row per tenancy under the heading row. Do not rename the headings.</p>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What to enter</th></tr></thead>
+    <tbody>
+      <tr><td>Property, Unit, Tenant name, Start date</td><td>Required on every row.</td></tr>
+      <tr><td>Location, Meter number, Title, Phone, ID number</td><td>Optional details of the property, unit and tenant.</td></tr>
+      <tr><td>Unit type</td><td>Required for a unit that does not exist yet: bedsitter, studio, one_bedroom, two_bedroom, three_bedroom, four_bedroom_plus, shop, office or other.</td></tr>
+      <tr><td>Monthly rent, Default rent</td><td>The tenant's rent, and the unit's usual rent. If Monthly rent is blank, the unit's default rent is used. One of them must be given.</td></tr>
+      <tr><td>Email</td><td>Optional. Rows with the same email are one tenant and must carry the same name.</td></tr>
+      <tr><td>Deposit held</td><td>The deposit you already hold. It is recorded as paid and is not billed again.</td></tr>
+      <tr><td>Opening balance</td><td>What the tenant owes today. Arrears are positive, a credit is negative. It is brought forward on the first invoice.</td></tr>
+      <tr><td>Last reading, Last reading date</td><td>The latest water meter reading. Give both or leave both blank.</td></tr>
+      <tr><td>Account number</td><td>The tenant's existing account number: 1 to 20 letters, digits or hyphens, not used twice. Left blank, TenMS allocates one.</td></tr>
+      <tr><td>Internet, Service charge, Garbage</td><td>An amount here becomes a monthly charge on the tenancy.</td></tr>
+    </tbody>
+  </table>
+  <ul>
+    <li>Write dates as 2026-12-25 or 25/12/2026. A date cannot be in the future.</li>
+    <li>Rows with the same property name share one property. A property or vacant unit that already exists in TenMS is matched by name and reused.</li>
+    <li>A unit can appear on one row only, and an existing unit must be vacant.</li>
+  </ul>
+
+  <h3>Preview and check</h3>
+  <ol class="steps">
+    <li>Under <span class="ui">Upload a spreadsheet</span>, choose your file in the <span class="ui">Spreadsheet</span> box: a .csv or .xlsx file of up to 5 MB. Only the first sheet of an Excel file is read.</li>
+    <li>Click <span class="ui">Preview</span>. Nothing is imported yet.</li>
+    <li>Read the four cards: <span class="ui">Ready</span> (rows that passed, and how many new properties, units and tenants they create), <span class="ui">With errors</span>, <span class="ui">Opening balances</span> and <span class="ui">Deposits held</span>. Check the two totals against your own records.</li>
+    <li>Go through the <span class="ui">Rows</span> table. The <span class="ui">Check</span> column shows <span class="ui">Ready</span>, or <span class="ui">Invalid</span> with the problem, for example "Start date: in the future". The <span class="ui">Creates</span> column shows what the row adds.</li>
+    <li>If any row is invalid, correct it in your spreadsheet and upload the file again. Rows cannot be edited on screen, and nothing is imported until every row is valid.</li>
+  </ol>
+  <p>If the file itself is refused, the reason shows under the file box, for example <span class="ui">Missing columns:</span> followed by the missing headings.</p>
+
+  <h3>Commit the import</h3>
+  <ol class="steps">
+    <li>When every row is <span class="ui">Ready</span>, click <span class="ui">Commit import</span> at the top of the page.</li>
+    <li>Read the summary of what will be created, then click <span class="ui">Import</span>.</li>
+    <li>The notice <span class="ui">Import complete</span> appears. The tenants are now on the Tenants page.</li>
+  </ol>
+  <p>The import is all or nothing. It creates no invoices: the imported tenancies are billed from the next billing run, with the opening balance brought forward.</p>
+
+  <h3>Roll back an import</h3>
+  <p>The <span class="ui">Past imports</span> table lists every upload with its status: <span class="ui">Preview</span>, <span class="ui">Imported</span> or <span class="ui">Rolled back</span>. Click <span class="ui">Review</span> or <span class="ui">View</span> to see an import's rows again. To undo an import, click <span class="ui">Roll back</span> on its row and confirm with <span class="ui">Roll back</span>.</p>
+  <ul>
+    <li>Rolling back deletes the tenancies the import created, with their tenants, units, properties, meter readings, opening balances and deposits held. Records that existed before the import stay.</li>
+    <li>You can roll back only until the imported tenancies have invoices, payments, move-out charges or an agreement, or until an imported tenant has been invited or units or readings have been added. After that the button is greyed out or the action is refused.</li>
+    <li>A rolled-back import cannot be committed again. Upload the file again to import it afresh.</li>
+  </ul>
+  <div class="note warn"><strong>Careful.</strong> Check an import on the Tenants page before the next billing run. Once its tenancies have been billed or have received a payment, the import can no longer be rolled back.</div>
+</section>

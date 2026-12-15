@@ -1,0 +1,256 @@
+<section class="chapter" id="ch-4">
+  <h1><span class="num">4</span>Tenants</h1>
+  <p class="lead">This chapter shows you how to enrol a tenant into a unit, keep the tenant's details, rent and agreement up to date, invite the tenant to the portal, and record a move-out.</p>
+
+  <h2>Two words to know</h2>
+  <p>A <strong>tenant</strong> is the person: name, contacts, ID and vehicles. A <strong>tenancy</strong> is one stay of that tenant in one unit, with its own move-in date, monthly rent, deposit, account number and balance. A tenant who moves to another unit gets a new tenancy. To <strong>enrol</strong> a tenant is to register the tenant into a vacant unit, which starts the tenancy and issues the first invoice.</p>
+
+  <h2>The Tenants list</h2>
+  <p class="perm">Needs: <span class="ui">View tenants</span> permission.</p>
+  <p>Click <span class="ui">Tenants</span> in the main menu. Each tenant appears once, with the current tenancy (or the most recent one if the tenant has moved out), in alphabetical order by name.</p>
+  <figure>
+    <img src="shots/13-tenants.png" alt="The Tenants list">
+    <figcaption>The Tenants list, with the search field and status filter above the table.</figcaption>
+  </figure>
+  <ul>
+    <li><strong>Search.</strong> Type in the field marked <span class="ui">Name, phone, account or unit</span>. The list narrows as you type.</li>
+    <li><strong>Status filter.</strong> Choose <span class="ui">Active</span> (shown at first), <span class="ui">Ended</span> or <span class="ui">All</span>. A tenant record with no tenancy appears only under <span class="ui">All</span>.</li>
+    <li><strong>Download.</strong> The <span class="ui">Download</span> button saves the list as filtered, all pages, as <span class="ui">CSV</span>, <span class="ui">Excel</span> or <span class="ui">PDF</span>.</li>
+  </ul>
+  <table class="ref">
+    <thead><tr><th>Column</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Tenant</td><td>The tenant's name. Click it to open the tenant page.</td></tr>
+      <tr><td>Phone, Email</td><td>The tenant's contacts.</td></tr>
+      <tr><td>Account</td><td>The account number of the tenancy.</td></tr>
+      <tr><td>Unit</td><td>The unit label and the property name.</td></tr>
+      <tr><td>Status</td><td><span class="ui">Active</span>: the tenant lives in the unit. <span class="ui">Ended</span>: the tenant has moved out. <span class="ui">No tenancy</span>: a tenant record with no tenancy.</td></tr>
+      <tr><td>Balance</td><td>What the tenant owes, highlighted when money is owed. An amount followed by CR is a credit: the tenant has paid more than is owed.</td></tr>
+    </tbody>
+  </table>
+  <p>If nothing fits your search or filter, the list reads <span class="ui">No tenants match</span>.</p>
+
+  <h2>Enrolling a tenant</h2>
+  <p class="perm">Needs: <span class="ui">Manage tenants</span> permission.</p>
+  <p>Enrolment has four steps: <span class="ui">Tenant</span>, <span class="ui">Unit and terms</span>, <span class="ui">Meter and invite</span> and <span class="ui">Review</span>. <span class="ui">Next</span> checks the step you are on before moving forward. <span class="ui">Back</span>, or a click on an earlier step at the top, takes you back. Nothing is saved until you confirm at the end.</p>
+  <figure>
+    <img src="shots/14-enrol.png" alt="The Enrol tenant page">
+    <figcaption>The Enrol tenant page, with its four steps across the top.</figcaption>
+  </figure>
+
+  <h3>Start and step 1: Tenant</h3>
+  <ol class="steps">
+    <li>Open <span class="ui">Tenants</span> and click <span class="ui">Enrol tenant</span>. Or open a property page and click <span class="ui">Enrol</span> on a vacant unit, which chooses the property and unit for you.</li>
+    <li>Fill in who is moving in, using the table below, then click <span class="ui">Next</span>.</li>
+  </ol>
+  <table class="ref">
+    <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
+    <tbody>
+      <tr><td>Title</td><td>Optional: <span class="ui">Mr</span>, <span class="ui">Mrs</span>, <span class="ui">Ms</span>, <span class="ui">Miss</span> or <span class="ui">Dr</span>.</td></tr>
+      <tr><td>Full name</td><td>Required.</td></tr>
+      <tr><td>Phone</td><td>Optional.</td></tr>
+      <tr><td>Email</td><td>Optional, but needed to invite the tenant to the tenant portal.</td></tr>
+      <tr><td>ID or passport number</td><td>Optional.</td></tr>
+      <tr><td>Emergency contact name, Emergency contact phone</td><td>Optional.</td></tr>
+      <tr><td>Number of vehicles</td><td>Cars, motorbikes or other vehicles parked on the property, from 0 to 10. For each one, enter the registration number (2 to 20 characters, stored in capitals) and the colour. The same registration cannot be listed twice.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Note.</strong> If the email already belongs to a tenant on your books, TenMS adds the new tenancy to that existing tenant and keeps the details already on file. The name and phone you typed in this step are not applied. Vehicles are replaced only if you entered some.</div>
+
+  <h3>Step 2: Unit and terms</h3>
+  <table class="ref">
+    <thead><tr><th>Field</th><th>What to enter</th></tr></thead>
+    <tbody>
+      <tr><td>Property</td><td>Required. Type to search your properties.</td></tr>
+      <tr><td>Unit</td><td>Required. Only vacant units of the chosen property are listed. Changing the property clears the unit.</td></tr>
+      <tr><td>Move-in date</td><td>Required. Starts as today. Past and future dates are allowed.</td></tr>
+      <tr><td>Monthly rent</td><td>Required. Filled in with the unit's default rent. Change it if this tenant pays a different rent.</td></tr>
+      <tr><td>Deposit</td><td>Optional. Also filled in with the unit's default rent. Change it, or clear it for no deposit. It is billed on the move-in invoice.</td></tr>
+      <tr><td>Account number</td><td>Optional. Leave blank and TenMS allocates the next number. A number you type is stored in capitals and must not already be in use.</td></tr>
+    </tbody>
+  </table>
+  <p>The <strong>account number</strong> identifies the tenancy. It is what the tenant enters as the account when paying by M-Pesa PayBill, and it is how incoming payments are matched to the tenant.</p>
+  <p>Under <span class="ui">Recurring charges</span> you can add charges billed every month with the rent. Click <span class="ui">Add charge</span>, choose a <span class="ui">Category</span> (<span class="ui">Internet</span>, <span class="ui">Service charge</span>, <span class="ui">Power</span>, <span class="ui">Garbage</span> or <span class="ui">Other</span>), adjust the <span class="ui">Name</span> if you wish, and enter the <span class="ui">Monthly amount</span>. The bin icon removes a charge. Rent and water are billed on their own, so do not add them here. Click <span class="ui">Next</span>.</p>
+
+  <h3>Step 3: Meter and invite</h3>
+  <ul>
+    <li><span class="ui">Opening water reading</span> (optional): the water meter reading, in cubic metres (m³), taken on the move-in date. The tenant's first water bill is measured from it.</li>
+    <li><span class="ui">Invite to the tenant portal</span>: tick this to email the tenant a sign-up link. The box can be ticked only if you entered an email in step 1.</li>
+  </ul>
+  <p>Click <span class="ui">Next</span>.</p>
+
+  <h3>Step 4: Review and enrol</h3>
+  <ol class="steps">
+    <li>Check the summary: tenant, contacts, vehicles, portal invite, unit, move-in date, account and opening reading. <span class="ui">Next number</span> means the account number will be allocated for you.</li>
+    <li>Check the <span class="ui">Move-in invoice (estimate)</span> table and its <span class="ui">Estimated total</span>.</li>
+    <li>Optionally attach the signed agreement in <span class="ui">Tenancy agreement</span>: PDF, PNG or JPEG, up to 10 MB; on the hosted service a file larger than about 4 MB may be refused, so keep scans small.</li>
+    <li>Click <span class="ui">Enrol tenant</span>. When asked <span class="ui">Enrol this tenant?</span>, click <span class="ui">Enrol tenant</span> again.</li>
+  </ol>
+  <p>A message confirms the account number and the number of the move-in invoice, and the new tenant's page opens. From that moment:</p>
+  <ul>
+    <li>The unit is occupied and the tenancy is <span class="ui">Active</span>.</li>
+    <li>The move-in invoice is issued straight away and appears on the tenant's statement. It is due on the move-in date or seven days from today, whichever is later.</li>
+    <li>The recurring charges and the opening water reading are saved.</li>
+    <li>The portal invitation is emailed, if you ticked the box.</li>
+    <li>The agreement is attached. If its upload fails, the enrolment still stands and a yellow message tells you to add the file from the tenant page.</li>
+  </ul>
+
+  <h3>How the move-in invoice is worked out</h3>
+  <p>The move-in invoice is the tenant's first invoice. It can carry these lines:</p>
+  <ul>
+    <li><strong>Deposit</strong>, in full, when a deposit was entered.</li>
+    <li><strong>Rent for the move-in month</strong>, pro-rated. Pro-rated means charged only for the days from the move-in date to the end of the month, counting the move-in day: monthly rent × days remaining ÷ days in the month.</li>
+    <li><strong>Each recurring charge</strong> for the move-in month, pro-rated the same way.</li>
+  </ul>
+  <p>For example, a tenant moves in on 16 Nov 2026 at a rent of KSh 19,000.00. November has 30 days and 15 remain (16 to 30), so the rent line is KSh 9,500.00 and reads <span class="ui">Rent November 2026 (16–30 Nov, 15/30 days)</span>.</p>
+  <ul>
+    <li>A tenant who moves in on the 1st is billed the full month.</li>
+    <li>If your company is set to bill the full first month, nothing is pro-rated and the review step says so.</li>
+    <li>If you enter a move-in date in the past and the monthly invoices for later months have already been issued, those months' rent and charges are added in full, marked <span class="ui">(billing run already issued)</span>.</li>
+  </ul>
+
+  <h3>When enrolment is refused</h3>
+  <p>A red message starting <span class="ui">The tenant was not enrolled.</span> gives the reason. The usual ones are:</p>
+  <ul>
+    <li><span class="ui">That unit already has an active tenant.</span> Someone else has just filled the unit.</li>
+    <li><span class="ui">The move-in date is before the previous tenancy's move-out date.</span> Choose a later date.</li>
+    <li><span class="ui">That account number is already in use.</span> Type another, or leave the field blank.</li>
+    <li><span class="ui">The meter reading is lower than the previous reading.</span> Check the opening reading against the unit's last reading.</li>
+  </ul>
+
+  <h2>The tenant page</h2>
+  <p class="perm">Needs: <span class="ui">View tenants</span> permission.</p>
+  <p>Click a tenant's name on the Tenants list, or in a property's Units table. The title shows the tenant's name, with the unit, account number, phone and email underneath.</p>
+  <figure>
+    <img src="shots/15-tenant.png" alt="A tenant page">
+    <figcaption>A tenant page: summary cards at the top, then the tabs.</figcaption>
+  </figure>
+  <table class="ref">
+    <thead><tr><th>Card</th><th>What it shows</th></tr></thead>
+    <tbody>
+      <tr><td>Balance</td><td><span class="ui">Owed by the tenant</span>, <span class="ui">In credit</span> (shown with CR) or <span class="ui">Settled</span>.</td></tr>
+      <tr><td>Monthly rent</td><td>The rent, and how many recurring charges are billed with it.</td></tr>
+      <tr><td>Deposit held</td><td>The part of the deposit you hold now: what the tenant has paid of the deposit charged, less anything applied to the balance or refunded.</td></tr>
+      <tr><td>Tenancy</td><td><span class="ui">Active</span> or <span class="ui">Ended</span>, with the start or end date.</td></tr>
+    </tbody>
+  </table>
+  <p>If the tenant has had more than one tenancy, a selector at the top lets you choose which one to look at. The cards and every tab except <span class="ui">Details</span> follow that choice. With the <span class="ui">Record payments</span> permission you also see <span class="ui">Record payment</span>, which is explained in the chapter on payments.</p>
+  <p>The page opens on the <span class="ui">Tenancy</span> tab. The tabs are:</p>
+  <table class="ref">
+    <thead><tr><th>Tab</th><th>What it holds</th></tr></thead>
+    <tbody>
+      <tr><td>Details</td><td>The tenant's contact details and vehicles.</td></tr>
+      <tr><td>Tenancy</td><td>Tenancy facts, the agreement, rent and recurring charges, move-out charges, and the buttons for the portal invitation, the deposit and the move-out.</td></tr>
+      <tr><td>Statement</td><td>The statement of account: every charge, payment and credit, oldest first, with a running <span class="ui">Balance</span>. Charges raise the balance; payments and credits lower it. <span class="ui">Preview PDF</span> opens it as a document you can download.</td></tr>
+      <tr><td>Invoices</td><td>The tenancy's invoices, newest first, with <span class="ui">Kind</span> (<span class="ui">Move-in</span>, <span class="ui">Monthly</span> or <span class="ui">Final</span>) and status. Click the number to open an invoice, or <span class="ui">PDF</span> to preview it.</td></tr>
+      <tr><td>Payments</td><td>Payments received on this account, newest first, with reference, method and status.</td></tr>
+      <tr><td>Water</td><td>The meter readings during the tenancy, from the opening reading, with the water used between readings. Readings are entered on the Meter readings page.</td></tr>
+    </tbody>
+  </table>
+  <p>On the Statement tab, a late payment penalty carries a <span class="ui">Waive</span> button for staff who hold the <span class="ui">Waive late penalties</span> permission. Waiving asks for a reason, and the entry is then marked <span class="ui">Waived</span>.</p>
+
+  <h3>Change a tenant's details or vehicles</h3>
+  <p class="perm">Needs: <span class="ui">Manage tenants</span> permission.</p>
+  <ol class="steps">
+    <li>Open the <span class="ui">Details</span> tab.</li>
+    <li>Change the fields. They are the same as in step 1 of enrolment. To add or remove vehicles, change <span class="ui">Number of vehicles</span> and fill in each registration number and colour.</li>
+    <li>Click <span class="ui">Save details</span>, then confirm. The button is available only once you have changed something.</li>
+  </ol>
+  <p>The message <span class="ui">Tenant details saved</span> appears. Two tenants cannot share an email. If it is taken you see <span class="ui">Another tenant already uses this email.</span></p>
+
+  <h3>Change the rent or the recurring charges</h3>
+  <p class="perm">Needs: <span class="ui">Manage tenants</span> permission.</p>
+  <ol class="steps">
+    <li>On the <span class="ui">Tenancy</span> tab, go to the <span class="ui">Rent and recurring charges</span> card. It is shown for an active tenancy only.</li>
+    <li>Change the <span class="ui">Monthly rent</span>, or add, change or remove recurring charges as in enrolment.</li>
+    <li>Click <span class="ui">Save changes</span>, then confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Rent and charges saved. They apply from the next billing run.</span> appears. A billing run is the monthly batch that prepares one invoice for each active tenancy. Invoices already issued are not changed.</p>
+
+  <h3>Attach, view, replace or remove the tenancy agreement</h3>
+  <p>The <span class="ui">Tenancy agreement</span> card on the Tenancy tab holds one file for each tenancy: PDF, PNG or JPEG, up to 10 MB; on the hosted service a file larger than about 4 MB may be refused, so keep scans small. The card stays available after the tenancy has ended.</p>
+  <ul>
+    <li><strong>Attach.</strong> Click <span class="ui">Upload agreement</span>, choose the file and click <span class="ui">Attach agreement</span>. The message <span class="ui">Agreement uploaded</span> appears, and the card shows the file name, its size and the upload date.</li>
+    <li><strong>View.</strong> Click <span class="ui">View</span> to open the file in a preview window, where you can download it or open it in a new tab.</li>
+    <li><strong>Replace.</strong> Click <span class="ui">Replace</span> and choose the new file. The old file is deleted.</li>
+    <li><strong>Remove.</strong> Click <span class="ui">Remove</span>, then <span class="ui">Remove agreement</span>. The file is deleted from the tenancy.</li>
+  </ul>
+  <p class="perm">Attaching, replacing and removing need: <span class="ui">Manage tenants</span> permission. Anyone who can open the page can view the file.</p>
+
+  <h2>Inviting the tenant to the portal</h2>
+  <p class="perm">Needs: <span class="ui">Manage tenants</span> permission.</p>
+  <p>The tenant portal is the tenant's own sign-in area. On the Tenancy tab, the <span class="ui">Tenant portal</span> line reads <span class="ui">Signed up</span>, <span class="ui">Not signed up</span> or <span class="ui">No email on file</span>.</p>
+  <ol class="steps">
+    <li>Make sure the tenant has an email on the <span class="ui">Details</span> tab.</li>
+    <li>On the <span class="ui">Tenancy</span> tab, click <span class="ui">Invite to portal</span>. The button appears when the tenant has an email and has not yet signed up.</li>
+    <li>Click <span class="ui">Send invitation</span> to confirm.</li>
+  </ol>
+  <p>A message confirms that the invitation was sent. The tenant receives an email with a link to set up a portal account. The link is valid for 7 days. If it expires or is lost, click <span class="ui">Invite to portal</span> again to send a new one.</p>
+
+  <h2>Ending a tenancy (move-out)</h2>
+  <p class="perm">Needs: <span class="ui">End tenancies</span> permission.</p>
+
+  <h3>Record move-out charges</h3>
+  <p>Move-out charges are damages and other one-off amounts to bill when the tenant leaves. You can record them at any time during an active tenancy. Nothing is billed until you end the tenancy. They then go on the final invoice.</p>
+  <ol class="steps">
+    <li>On the <span class="ui">Tenancy</span> tab, go to the <span class="ui">Move-out charges</span> card and click <span class="ui">Add move-out charge</span>.</li>
+    <li>Choose the <span class="ui">Category</span>: <span class="ui">Damages</span> or <span class="ui">Other</span>.</li>
+    <li>Type a <span class="ui">Description</span> (up to 200 characters, for example "Broken window pane") and the <span class="ui">Amount</span>.</li>
+    <li>Click <span class="ui">Add charge</span>, then <span class="ui">Save charge</span> to confirm.</li>
+  </ol>
+  <p>The charge joins the table, and the total is shown underneath. Use the pencil icon to change a charge and the bin icon to remove it. Once a charge is on the final invoice it can no longer be changed.</p>
+
+  <h3>End the tenancy</h3>
+  <ol class="steps">
+    <li>Record any move-out charges first.</li>
+    <li>On the <span class="ui">Tenancy</span> tab, click <span class="ui">End tenancy</span>.</li>
+    <li>Set the <span class="ui">Move-out date</span>. It starts as today and cannot be before the move-in date.</li>
+    <li>Enter the <span class="ui">Final water reading</span> taken at move-out. Leave it blank to skip the final water bill.</li>
+    <li>Under <span class="ui">Settling the charges</span>, choose <span class="ui">Deduct from the deposit</span> or <span class="ui">Tenant pays the charges</span> (see below).</li>
+    <li>Check the summary: <span class="ui">Current balance</span>, <span class="ui">Move-out charges</span>, <span class="ui">Deposit held</span>, and the result, labelled <span class="ui">Refund due</span>, <span class="ui">Tenant owes</span> or <span class="ui">Settled</span>. The figure is worked out before any final water bill.</li>
+    <li>Click <span class="ui">End tenancy now</span>, then <span class="ui">End tenancy</span> to confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Tenancy ended.</span> appears, with the final invoice number and the deposit applied when there are any.</p>
+  <div class="note warn"><strong>Careful.</strong> Ending a tenancy is final. The unit becomes vacant, and to bring the tenant back you would have to enrol them again as a new tenancy.</div>
+
+  <h3>What ending a tenancy does</h3>
+  <ul>
+    <li>The tenancy becomes <span class="ui">Ended</span> with the move-out date, and the unit becomes vacant, ready for a new tenant.</li>
+    <li>Any draft invoice of the tenancy is cancelled. A draft is an invoice that has been prepared but not yet issued.</li>
+    <li>A final invoice is issued, due the same day. It carries the final water bill (when you entered a final reading), one line for each move-out charge and, if you chose to deduct, a credit line <span class="ui">Deposit applied</span>. If there is nothing to bill, no final invoice is made.</li>
+    <li>Rent is not pro-rated or adjusted at move-out. Rent already invoiced stays as invoiced.</li>
+    <li>The <span class="ui">Rent and recurring charges</span> and <span class="ui">Move-out charges</span> cards disappear. The agreement, the statement and the deposit buttons remain.</li>
+  </ul>
+  <p>A final water reading is refused if it is lower than the unit's previous reading, or if the unit has no earlier reading to measure from.</p>
+
+  <h3>What happens to the deposit</h3>
+  <table class="ref">
+    <thead><tr><th>Your choice</th><th>What happens</th></tr></thead>
+    <tbody>
+      <tr><td>Deduct from the deposit</td><td>The whole deposit held is credited on the final invoice. If it is more than the tenant owes, the rest becomes a credit, which you pay back and record with <span class="ui">Refund</span>.</td></tr>
+      <tr><td>Tenant pays the charges</td><td>The deposit stays held. Once the tenant has paid, use <span class="ui">Apply deposit</span> and then <span class="ui">Refund</span> to return it.</td></tr>
+    </tbody>
+  </table>
+  <p>If no deposit is held, only <span class="ui">Tenant pays the charges</span> is available.</p>
+
+  <h3>Apply the deposit to the balance</h3>
+  <p><span class="ui">Apply deposit</span> appears on the Tenancy tab whenever a deposit is held, on active and ended tenancies.</p>
+  <ol class="steps">
+    <li>Click <span class="ui">Apply deposit</span>.</li>
+    <li>Check the <span class="ui">Amount</span>. It starts as the whole deposit held. You can apply less, but not more.</li>
+    <li>Click <span class="ui">Apply deposit</span>, then confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Deposit applied to the balance</span> appears. The statement gains a credit entry <span class="ui">Deposit applied to balance</span> dated today, and the deposit held goes down by that amount. Anything beyond what the tenant owes becomes a credit you can refund.</p>
+
+  <h3>Record a refund</h3>
+  <p><span class="ui">Refund</span> appears whenever the tenant's balance is in credit. To return a deposit, apply it to the balance first.</p>
+  <ol class="steps">
+    <li>Pay the money back to the tenant in your usual way.</li>
+    <li>Click <span class="ui">Refund</span>. The <span class="ui">Record refund</span> window opens.</li>
+    <li>Check the <span class="ui">Amount</span>. It starts as the whole credit and cannot be more than the credit.</li>
+    <li>Type the <span class="ui">Reason</span>, for example "Credit returned by M-Pesa".</li>
+    <li>Click <span class="ui">Record refund</span>, then confirm.</li>
+  </ol>
+  <p>The message <span class="ui">Refund recorded</span> appears and the statement gains a refund entry dated today.</p>
+  <div class="note"><strong>Note.</strong> TenMS only records that the money was paid back. It does not send money to the tenant.</div>
+</section>

@@ -1,0 +1,220 @@
+<section class="chapter" id="ch-10">
+  <h1><span class="num">10</span>Troubleshooting and glossary</h1>
+  <p class="lead">Look up a message TenMS has shown you and find out what to do next, check what TenMS does not do, and find the meaning of any term used on screen.</p>
+
+  <h2>Messages you may see</h2>
+  <p>The tables below give each message exactly as it appears, grouped by the area you are working in. A message that is not listed, or the general <span class="ui">Something went wrong. Please try again.</span>, usually clears when you refresh the page and repeat the action.</p>
+
+  <h3>Signing in and your account</h3>
+  <table class="ref">
+    <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Email or password is incorrect.</td><td>The details do not match an account, or your user has been deactivated.</td><td>Type them again, or use <span class="ui">Forgot password?</span> If that does not help, ask your company admin.</td></tr>
+      <tr><td>Too many attempts. Try again in 15 minutes.</td><td>5 sign-in attempts for this email failed within 15 minutes.</td><td>Wait 15 minutes, then try again or reset your password.</td></tr>
+      <tr><td>An account with this email already exists. Sign in instead.</td><td>You tried to register a company with an email that is already registered.</td><td>Sign in with that email, or reset its password.</td></tr>
+      <tr><td>Password must be at least 8 characters.</td><td>The password is too short.</td><td>Choose a longer one.</td></tr>
+      <tr><td>Your session has expired. Please sign in again.</td><td>You have been signed out.</td><td>Sign in again.</td></tr>
+      <tr><td>Your session could not be verified. Refresh the page and try again.</td><td>The page has gone stale.</td><td>Refresh the page and repeat the action.</td></tr>
+      <tr><td>This reset link is invalid or has expired.</td><td>A reset link works once and for 1 hour.</td><td>Ask for a new link from <span class="ui">Forgot password?</span></td></tr>
+      <tr><td>This invitation link is not valid.</td><td>The link is incomplete or wrong.</td><td>Open the link from the email again, or ask for a new invitation.</td></tr>
+      <tr><td>This invitation has expired. Ask your administrator to send a new one.</td><td>Invitations last 7 days.</td><td>Ask whoever invited you to invite you again.</td></tr>
+      <tr><td>This invitation has already been used.</td><td>The account was already set up from this link.</td><td>Sign in with your email and password.</td></tr>
+      <tr><td>Your account is already linked to another tenant record here. Contact your property manager.</td><td>Your email already belongs to a different tenant of this company.</td><td>Contact your property manager.</td></tr>
+      <tr><td>Awaiting approval, or This company is still waiting for approval.</td><td>The company is registered but the platform owner has not approved it yet.</td><td>Wait for the approval email, then sign in.</td></tr>
+      <tr><td>Access suspended, or This company's access is suspended. Contact TenMS support.</td><td>The platform owner has suspended the company. Staff and tenants are all blocked.</td><td>A company admin should contact TenMS.</td></tr>
+      <tr><td>You don't have access to any company. Ask your company admin to invite you.</td><td>Your account belongs to no company, for example after you were deactivated.</td><td>Ask your company admin for an invitation.</td></tr>
+      <tr><td>You do not have permission to do that.</td><td>Your role does not include this action.</td><td>Ask a company admin to change your role's permissions.</td></tr>
+      <tr><td>Your tenant account is not linked yet. Ask your property manager to invite you again.</td><td>Your sign-in is not connected to a tenant record.</td><td>Ask your property manager for a new invitation.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Properties, tenants and meter readings</h3>
+  <table class="ref">
+    <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>A property with this name already exists.</td><td>Property names must be different.</td><td>Use another name.</td></tr>
+      <tr><td>A unit with this label already exists in this property.</td><td>Unit labels must be different within one property.</td><td>Use another label.</td></tr>
+      <tr><td>That unit already has an active tenant.</td><td>You can only enrol a tenant into a vacant unit.</td><td>Choose a vacant unit, or end the current tenancy first.</td></tr>
+      <tr><td>That account number is already in use.</td><td>Each tenancy needs its own account number.</td><td>Type a different number, or leave it for TenMS to number.</td></tr>
+      <tr><td>Another tenant already uses this email.</td><td>Two tenants cannot share an email.</td><td>Use a different email, or find the existing tenant.</td></tr>
+      <tr><td>Add an email address for this tenant to invite them.</td><td>A portal invitation is sent by email.</td><td>Add the tenant's email, save, then invite.</td></tr>
+      <tr><td>The move-in date is before the previous tenancy's move-out date.</td><td>Two tenancies in one unit cannot overlap.</td><td>Choose a later move-in date.</td></tr>
+      <tr><td>This tenancy has already ended.</td><td>The action only applies to an active tenancy.</td><td>Refresh the page to see its current state.</td></tr>
+      <tr><td>The move-out date cannot be before the move-in date.</td><td>The dates are the wrong way round.</td><td>Correct the move-out date.</td></tr>
+      <tr><td>The move-out date must be after the last billed meter reading.</td><td>Water has already been billed up to a later date.</td><td>Choose a move-out date after that reading.</td></tr>
+      <tr><td>This charge is already on the final invoice and can no longer be changed.</td><td>The move-out charge has been billed.</td><td>Nothing to change. Raise any correction with a company admin.</td></tr>
+      <tr><td>No deposit is held for this tenancy.</td><td>There is no deposit to apply.</td><td>Check the tenancy's deposit figures.</td></tr>
+      <tr><td>That is more than the deposit held for this tenancy.</td><td>You tried to apply more deposit than is held.</td><td>Enter an amount up to the deposit held.</td></tr>
+      <tr><td>A refund can only pay back the tenant's credit. Apply the deposit to the balance first if you are returning it.</td><td>A refund cannot be more than the tenant's credit balance.</td><td>Apply the deposit first, then record the refund.</td></tr>
+      <tr><td>The meter reading is lower than the previous reading.</td><td>A meter does not run backwards.</td><td>Check the figure and the unit, then enter it again.</td></tr>
+      <tr><td>The meter reading is higher than a later reading for this unit.</td><td>A later-dated reading is already saved with a lower value.</td><td>Check the figure and the date.</td></tr>
+      <tr><td>Each unit can only have one reading per date.</td><td>The unit already has a reading on that date.</td><td>Correct the existing reading, or use another date.</td></tr>
+      <tr><td>A different reading on that date has already been billed.</td><td>The reading for that date is on an issued invoice.</td><td>Leave it, and enter the next reading on a later date.</td></tr>
+      <tr><td>Someone saved a reading for this unit and date at the same time. Try again.</td><td>Two people saved together.</td><td>Refresh and check what was saved.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Billing and payments</h3>
+  <table class="ref">
+    <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>A billing run for that month already exists.</td><td>There is one run per month.</td><td>Open the existing run from <span class="ui">Billing</span>.</td></tr>
+      <tr><td>The billing period must be after the latest billing run.</td><td>You cannot generate a run for an earlier month.</td><td>Choose a month after the latest run.</td></tr>
+      <tr><td>This billing run has already been issued.</td><td>Nothing in the run is left to issue.</td><td>Refresh the page.</td></tr>
+      <tr><td>Only the most recent billing run can be refreshed.</td><td>Older runs are fixed.</td><td>Open the latest run.</td></tr>
+      <tr><td>Some tenancies were added after this run was generated and have no invoice in it yet. Refresh the run, check the new drafts, then issue.</td><td>Tenants were enrolled since the run was generated.</td><td>Refresh the run, review the new drafts, then issue.</td></tr>
+      <tr><td>Select at least one invoice to issue.</td><td>No drafts are ticked.</td><td>Tick the invoices you want, or issue the whole run.</td></tr>
+      <tr><td>One of the selected invoices is no longer a draft in this run. Refresh the page and try again.</td><td>Someone else issued or changed it.</td><td>Refresh and select again.</td></tr>
+      <tr><td>Only draft invoices can be changed.</td><td>The lines of an issued invoice are fixed.</td><td>If the invoice is wrong, void it.</td></tr>
+      <tr><td>Enter an amount, or both a quantity and a rate.</td><td>The invoice line is incomplete.</td><td>Complete the line.</td></tr>
+      <tr><td>Amount must not be zero.</td><td>A line or payment of nil cannot be saved.</td><td>Enter the amount.</td></tr>
+      <tr><td>Only "other" and "damages" lines can be negative.</td><td>Rent, water and similar lines cannot be below zero.</td><td>Use an "other" line for a deduction.</td></tr>
+      <tr><td>There is no earlier meter reading to bill water from.</td><td>Water needs a previous reading to measure from.</td><td>Enter the earlier reading for the unit.</td></tr>
+      <tr><td>Only an open invoice can be voided.</td><td>Draft, closed and void invoices cannot be voided.</td><td>Check the invoice's status.</td></tr>
+      <tr><td>This invoice has payments against it and cannot be voided.</td><td>Money has been received against it.</td><td>Reverse the payments first if they were recorded in error.</td></tr>
+      <tr><td>This tenancy has a draft invoice. Issue or remove it before voiding.</td><td>A draft is waiting for the same tenancy.</td><td>Issue the draft from its billing run, then void.</td></tr>
+      <tr><td>Only an admin can void an invoice that has a late payment penalty.</td><td>Staff cannot void an invoice that carries a penalty.</td><td>Ask a company admin.</td></tr>
+      <tr><td>A receipt is available once the invoice is paid in full.</td><td>The invoice still has a balance due.</td><td>Record or wait for the remaining payment.</td></tr>
+      <tr><td>A payment with this reference has already been recorded.</td><td>References are unique in your company.</td><td>Search <span class="ui">Payments</span> for the reference before entering it again.</td></tr>
+      <tr><td>The payment date cannot be in the future.</td><td>Payments are recorded on or after the day they were made.</td><td>Correct the date.</td></tr>
+      <tr><td>This payment has already been assigned or reversed.</td><td>It is no longer in <span class="ui">Suspense</span>.</td><td>Refresh the list.</td></tr>
+      <tr><td>This payment has already been reversed.</td><td>A payment is reversed once.</td><td>Nothing more to do.</td></tr>
+      <tr><td>This payment was changed by someone else. Refresh and try again.</td><td>Two people worked on it together.</td><td>Refresh and check it.</td></tr>
+      <tr><td>Add the responsible person's email address before sending them the request.</td><td>A maintenance request is sent on by email.</td><td>Add the email address, then send.</td></tr>
+      <tr><td>You have no active tenancy to report an issue against. Contact your property manager.</td><td>Shown in the portal when your tenancy has ended.</td><td>Contact your property manager.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Uploads and imports</h3>
+  <table class="ref">
+    <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>The file is too large. The limit is 5 MB.</td><td>M-Pesa statement files and import spreadsheets can be up to 5 MB.</td><td>Upload a smaller file, for example a shorter date range.</td></tr>
+      <tr><td>Upload the statement as a CSV or Excel (.xlsx) file.</td><td>The file type is not accepted. The Import page shows the same message.</td><td>Save the file as CSV or .xlsx and upload again.</td></tr>
+      <tr><td>No "Receipt No." header row was found in the file.</td><td>The file is not laid out like an M-Pesa PayBill statement.</td><td>Download the statement again from M-Pesa and upload it unchanged.</td></tr>
+      <tr><td>The statement needs the Receipt No., Completion Time and Paid In columns.</td><td>Columns have been removed or renamed.</td><td>Upload the original statement.</td></tr>
+      <tr><td>This statement has already been imported.</td><td>Its payments are already recorded.</td><td>Nothing more to do.</td></tr>
+      <tr><td>The agreement is too large. The limit is 10 MB.</td><td>The tenancy agreement file is too big.</td><td>Scan at a lower quality. Keep scans under about 4 MB.</td></tr>
+      <tr><td>Upload the agreement as a PDF, PNG or JPEG file.</td><td>Other file types are not accepted.</td><td>Convert the agreement and upload again.</td></tr>
+      <tr><td>The agreement file could not be found. Upload it again.</td><td>The stored file is missing.</td><td>Attach the agreement again.</td></tr>
+      <tr><td>The file has no rows to import. Fill in one row per tenancy under the template header.</td><td>The spreadsheet is empty.</td><td>Fill in the template and upload again.</td></tr>
+      <tr><td>The file is missing required columns. Start from the TenMS template.</td><td>The headings do not match the template.</td><td>Download the template and copy your data into it.</td></tr>
+      <tr><td>Some rows are no longer valid (the data changed since the preview). Check the errors and upload the file again.</td><td>Something changed in TenMS between preview and import.</td><td>Fix the rows listed and upload again.</td></tr>
+      <tr><td>This import has already been committed.</td><td>The preview has already been imported.</td><td>Refresh the page.</td></tr>
+      <tr><td>Invoices, payments, move-out charges or agreements already exist for these tenancies, so the import can no longer be rolled back.</td><td>Work has been done on the imported tenancies.</td><td>Correct the records one by one.</td></tr>
+      <tr><td>Some imported records are now in use (a tenant was invited, or units or readings were added), so the import cannot be rolled back.</td><td>The imported records have been built on.</td><td>Correct the records one by one.</td></tr>
+      <tr><td>Could not load the file</td><td>A PDF preview could not be opened.</td><td>Close the window and try again.</td></tr>
+    </tbody>
+  </table>
+  <div class="note"><strong>Note.</strong> A tenancy agreement can be a PDF, PNG or JPEG, up to 10 MB; on the hosted service a file larger than about 4 MB may be refused, so keep scans small.</div>
+
+  <h3>Settings</h3>
+  <table class="ref">
+    <thead><tr><th>Message</th><th>What it means</th><th>What to do</th></tr></thead>
+    <tbody>
+      <tr><td>Logo must be a PNG or JPEG image under 1 MB.</td><td>The logo file is the wrong type or too big.</td><td>Resize or convert the image.</td></tr>
+      <tr><td>A company needs at least one active admin.</td><td>You tried to deactivate or change the last admin.</td><td>Make someone else an admin first.</td></tr>
+      <tr><td>That person is already a member of this company.</td><td>The email is already a user here.</td><td>Find them in <span class="ui">Users</span>.</td></tr>
+      <tr><td>That email already has a TenMS account. Leave the starting password blank to send them an invitation instead.</td><td>You cannot set a password for someone who already has an account.</td><td>Clear the starting password and send an invitation.</td></tr>
+      <tr><td>You can only give or change permissions that you hold yourself.</td><td>You cannot grant more than your own role allows.</td><td>Ask a company admin to make the change.</td></tr>
+      <tr><td>Another role already has this name.</td><td>Role names must be different.</td><td>Use another name.</td></tr>
+      <tr><td>This role is still given to someone or to a pending invitation. Move them to another role first.</td><td>A role in use cannot be deleted.</td><td>Change those users' role, then delete.</td></tr>
+      <tr><td>The default role cannot be deleted.</td><td>Every company keeps its default role.</td><td>Change its permissions instead.</td></tr>
+      <tr><td>This company has reached the limit of 30 roles.</td><td>A company can have up to 30 roles.</td><td>Delete a role you no longer use.</td></tr>
+      <tr><td>An admin does not take a staff role.</td><td>Admins hold every permission already.</td><td>No role is needed.</td></tr>
+      <tr><td>Enter the consumer key and consumer secret from your Daraja app.</td><td>The M-Pesa settings are incomplete.</td><td>Enter both values and save.</td></tr>
+      <tr><td>Save your M-Pesa settings before registering the URLs.</td><td>Registration uses the saved settings.</td><td>Save, then register.</td></tr>
+      <tr><td>Safaricom could not be reached. Try again in a few minutes.</td><td>A temporary connection problem.</td><td>Wait and try again.</td></tr>
+      <tr><td>Safaricom refused the consumer key and secret. Check them and the environment.</td><td>The key, the secret or the chosen environment is wrong.</td><td>Copy them again from your Daraja app.</td></tr>
+      <tr><td>Safaricom refused to register the URLs.</td><td>Safaricom did not accept the registration.</td><td>Check the shortcode and your Daraja app, then try again.</td></tr>
+      <tr><td>The saved consumer key and secret can no longer be read. Enter them again and save.</td><td>The stored values need replacing.</td><td>Enter both again and save.</td></tr>
+      <tr><td>The M-Pesa settings changed while registering. Register the URLs again.</td><td>The settings were saved during registration.</td><td>Register again.</td></tr>
+    </tbody>
+  </table>
+
+  <h2>Things TenMS does not do</h2>
+  <p>Knowing these limits saves you looking for a button that is not there.</p>
+  <ul>
+    <li><strong>Payments.</strong> A payment cannot be edited or deleted, only reversed. Record it again correctly after reversing it.</li>
+    <li><strong>Paying from TenMS.</strong> There is no "pay now" button. Tenants pay to the PayBill from their own phone, and the payment reaches TenMS through the M-Pesa connection, a statement upload or manual entry.</li>
+    <li><strong>Bank statements.</strong> Only the M-Pesa PayBill statement (CSV or .xlsx) can be uploaded. Record bank payments by hand.</li>
+    <li><strong>Invoices.</strong> You cannot delete or void a draft invoice, and an invoice has no issue button of its own: issue all or selected drafts from the billing run.</li>
+    <li><strong>Archiving.</strong> An archived property or unit cannot be brought back.</li>
+    <li><strong>Meter readings.</strong> A saved reading cannot be deleted, only corrected.</li>
+    <li><strong>Users.</strong> An invitation cannot be resent or cancelled, and a deactivated user cannot be reactivated or removed.</li>
+    <li><strong>Passwords and profiles.</strong> There is no "change password" or "my profile" page, for staff or tenants. Change a password with <span class="ui">Forgot password?</span></li>
+    <li><strong>Company settings.</strong> A logo can be replaced but not removed, and the M-Pesa connection cannot be disconnected from the page.</li>
+    <li><strong>Maintenance.</strong> A request cannot be deleted, and its title and description cannot be edited. A tenant cannot comment on or cancel a request.</li>
+    <li><strong>Late penalties.</strong> The penalty is a percentage. A fixed amount is not available.</li>
+    <li><strong>Other.</strong> There is no chat, no landlord payouts and no phone app. Use TenMS in the browser on your phone.</li>
+  </ul>
+
+  <h2>Glossary</h2>
+  <table class="ref">
+    <thead><tr><th>Term</th><th>Meaning</th></tr></thead>
+    <tbody>
+      <tr><td>Account number</td><td>A tenancy's payment reference: what the tenant types as the account when paying to the PayBill. Incoming payments are matched on it. TenMS numbers it unless you type one.</td></tr>
+      <tr><td>Admin</td><td>A company admin: a back-office user who holds every permission.</td></tr>
+      <tr><td>Archived</td><td>A property or unit taken out of use. It is hidden unless you choose <span class="ui">Show archived</span>. Not possible while occupied, and it cannot be undone.</td></tr>
+      <tr><td>Arrears</td><td>Unpaid charges, not counting deposits. Reports age them in bands: 0–30 days, 31–60 days, 61–90 days, Over 90 days.</td></tr>
+      <tr><td>Assign</td><td>Give a payment in Suspense to a tenancy.</td></tr>
+      <tr><td>Balance B/F</td><td>Balance brought forward: what the tenancy owed, or had in credit, just before the invoice was issued. On a draft it is marked "(provisional)".</td></tr>
+      <tr><td>Balance due</td><td>An invoice's Total less what has been Paid against it.</td></tr>
+      <tr><td>Billing day</td><td>The company setting (1 to 28) for the day of the month the billing run is generated.</td></tr>
+      <tr><td>Billing run</td><td>The monthly batch that creates one draft invoice for each active tenancy. It is Draft while it still has drafts to issue, then Issued.</td></tr>
+      <tr><td>Callback</td><td>One payment notification from Safaricom: Recorded, Duplicate, Failed or Pending.</td></tr>
+      <tr><td>Charges (TenMS)</td><td>What TenMS charges a company for the service: an onboarding fee and a rate per unit.</td></tr>
+      <tr><td>Closed (invoice)</td><td>An issued invoice that has been replaced by a newer one for the same tenancy. It does not mean paid.</td></tr>
+      <tr><td>Company</td><td>One property-management business on TenMS. Its data is separate from every other company's. It is Pending, Active or Suspended.</td></tr>
+      <tr><td>CR</td><td>Credit: the tenant has paid more than is owed. It carries into the next Balance B/F.</td></tr>
+      <tr><td>Daraja</td><td>Safaricom's service that lets M-Pesa payments post to TenMS automatically.</td></tr>
+      <tr><td>Deposit charged</td><td>The deposit billed on the move-in invoice.</td></tr>
+      <tr><td>Deposit held</td><td>The deposit actually paid, less any part applied or refunded.</td></tr>
+      <tr><td>Draft</td><td>An invoice not yet issued: it has no number, is not on the tenant's statement, and its lines can still be edited.</td></tr>
+      <tr><td>Due day</td><td>The company setting (1 to 28) for the day of the month payment is due.</td></tr>
+      <tr><td>End tenancy</td><td>Record a move-out. The unit becomes vacant and a final invoice is issued if there is anything to bill.</td></tr>
+      <tr><td>Enrol</td><td>Register a tenant into a vacant unit. This starts the tenancy and issues the move-in invoice.</td></tr>
+      <tr><td>Flags</td><td>Warnings on a draft to check before issuing: No new reading, No previous reading, Lower than previous, Unusual jump.</td></tr>
+      <tr><td>Import</td><td>Bringing existing tenancies in from a spreadsheet: upload, preview, import, and roll back if needed.</td></tr>
+      <tr><td>Inbox</td><td>The company admins' list of invoices from TenMS for the service.</td></tr>
+      <tr><td>Invitation</td><td>An emailed link, valid for 7 days, that lets a staff member or tenant set up their sign-in.</td></tr>
+      <tr><td>Issue</td><td>Number an invoice, post its charges to the tenant's statement, make it Open and email it to the tenant.</td></tr>
+      <tr><td>Kind (invoice)</td><td>Move-in, Monthly or Final.</td></tr>
+      <tr><td>Late payment penalty</td><td>An automatic percentage charge on rent still unpaid after the due day plus the grace days. It can be waived with the <span class="ui">Waive late penalties</span> permission.</td></tr>
+      <tr><td>Matched</td><td>A payment tied to a tenancy.</td></tr>
+      <tr><td>Meter reading</td><td>A water meter value in cubic metres for a unit on a date. Previous is the latest earlier reading, and Used is the difference.</td></tr>
+      <tr><td>Move-out charges</td><td>Damages or Other charges recorded for an active tenancy and billed on the final invoice.</td></tr>
+      <tr><td>M-Pesa statement</td><td>The PayBill statement file (CSV or .xlsx) uploaded on Payments. Each row is Matched, Unmatched, Duplicate or Invalid.</td></tr>
+      <tr><td>New charges</td><td>An invoice's own lines, before the balance brought forward.</td></tr>
+      <tr><td>Open (invoice)</td><td>The tenancy's current issued invoice. Payments attach to it.</td></tr>
+      <tr><td>Opening balance</td><td>What a tenant owed or had in credit when imported. It is brought forward on the first invoice.</td></tr>
+      <tr><td>Paid (invoice)</td><td>The matched payments linked to the invoice.</td></tr>
+      <tr><td>PayBill</td><td>The M-Pesa business number tenants pay rent to. It is printed on invoices and shown in the portal.</td></tr>
+      <tr><td>Permission</td><td>One thing a staff member may do, such as <span class="ui">Record payments</span>. There are 23, in 9 groups.</td></tr>
+      <tr><td>Platform</td><td>The TenMS owner's area, where companies are approved, suspended and billed.</td></tr>
+      <tr><td>Portal</td><td>The tenant's own area.</td></tr>
+      <tr><td>Property</td><td>A building or site that holds units.</td></tr>
+      <tr><td>Pro-rated</td><td>Charged only for the days from move-in to the end of the month. Applies to the first month's rent and recurring charges, unless the company bills a full month or move-in is on the 1st.</td></tr>
+      <tr><td>Receipt</td><td>A PDF numbered "RCT-" followed by the invoice number, available once an invoice is paid in full.</td></tr>
+      <tr><td>Recurring charges</td><td>Monthly charges billed with rent: Internet, Service charge, Power, Garbage, Other.</td></tr>
+      <tr><td>Reference</td><td>A payment's receipt or slip number. For M-Pesa it is the M-Pesa receipt number. Each is used once per company.</td></tr>
+      <tr><td>Refresh (a run)</td><td>Add drafts for tenancies that joined after the run was generated. It does not recalculate existing drafts.</td></tr>
+      <tr><td>Refund</td><td>Record money paid back to a tenant out of a credit balance.</td></tr>
+      <tr><td>Request</td><td>A maintenance request or complaint. Statuses: Open, In progress, Resolved, Closed. Priorities: Urgent, High, Normal, Low.</td></tr>
+      <tr><td>Reverse</td><td>Cancel a recorded payment, with a reason. The payment stays on record as Reversed.</td></tr>
+      <tr><td>Role</td><td>A named set of permissions given to staff. <span class="ui">Staff</span> is the built-in default role.</td></tr>
+      <tr><td>Shortcode</td><td>The PayBill number entered in the M-Pesa settings.</td></tr>
+      <tr><td>Staff</td><td>A back-office user whose permissions come from their role.</td></tr>
+      <tr><td>Statement (of account)</td><td>A tenancy's running record of charges, payments and credits.</td></tr>
+      <tr><td>Suspense</td><td>The list, on the <span class="ui">Suspense</span> tab of Payments, of unmatched payments waiting to be assigned to a tenant.</td></tr>
+      <tr><td>Tenancy</td><td>One stay of a tenant in one unit, with its own rent, deposit, account number and balance. It is Active or Ended.</td></tr>
+      <tr><td>Tenant</td><td>The record of a person who rents from the company.</td></tr>
+      <tr><td>Token PayBill</td><td>The M-Pesa business number for prepaid electricity tokens, shown beside the rent PayBill.</td></tr>
+      <tr><td>Total (invoice)</td><td>Balance B/F plus New charges.</td></tr>
+      <tr><td>Unit</td><td>A rentable space in a property. Its label, such as A1, is unique within the property.</td></tr>
+      <tr><td>Unmatched</td><td>A payment that could not be tied to any account number. It waits in Suspense.</td></tr>
+      <tr><td>Vacant / Occupied</td><td>An active unit without, or with, an active tenancy.</td></tr>
+      <tr><td>Void (invoice)</td><td>A cancelled invoice whose charges were reversed. Its number is not reused.</td></tr>
+    </tbody>
+  </table>
+</section>

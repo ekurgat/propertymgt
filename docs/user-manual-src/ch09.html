@@ -1,0 +1,131 @@
+<section class="chapter" id="ch-9">
+  <h1><span class="num">9</span>For the platform owner</h1>
+  <p class="lead">This chapter is for the administrator at Double KG Technologies LTD who runs TenMS itself. It covers watching the whole platform, approving and suspending companies, and charging each company for TenMS.</p>
+
+  <h2>The platform area</h2>
+  <p>Platform pages are open only to a platform administrator. They sit in the side menu under the heading <span class="ui">Platform</span>: <span class="ui">Platform overview</span>, <span class="ui">Companies</span> and <span class="ui">Billing</span>. If your account belongs to no company, you land on <span class="ui">Platform overview</span> when you sign in and these are the only pages you see. If you also belong to a company, you land on that company's pages and find the <span class="ui">Platform</span> group in the same menu.</p>
+
+  <h2>Platform overview</h2>
+  <p>A view-only dashboard of every company on TenMS. Nothing is changed from this page.</p>
+  <figure>
+    <img src="shots/50-platform.png" alt="The Platform overview page">
+    <figcaption>Platform overview: totals across all companies, sign-ups by month and usage per company.</figcaption>
+  </figure>
+  <table class="ref">
+    <thead><tr><th>Card</th><th>What it counts</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">Companies enrolled</span></td><td>All companies in any status, with how many are active, suspended and new this month.</td></tr>
+      <tr><td><span class="ui">Awaiting approval</span></td><td>Sign-ups waiting for you. <span class="ui">Review</span> opens the Companies page.</td></tr>
+      <tr><td><span class="ui">Units managed</span></td><td>Active units across all companies, and how many are let.</td></tr>
+      <tr><td><span class="ui">Collected this month</span></td><td>Tenant payments matched this month, all companies.</td></tr>
+      <tr><td><span class="ui">Active tenancies</span></td><td>Current tenancies, and how many tenants have portal access.</td></tr>
+      <tr><td><span class="ui">Staff users</span></td><td>Company admins and staff.</td></tr>
+      <tr><td><span class="ui">Open maintenance</span></td><td>Requests that are open or in progress.</td></tr>
+      <tr><td><span class="ui">Properties</span></td><td>Active properties.</td></tr>
+    </tbody>
+  </table>
+  <p>Below the cards, <span class="ui">Sign-ups</span> charts new companies per month over the last 12 months, <span class="ui">Waiting for approval</span> lists up to 5 pending companies, oldest first, and <span class="ui">Companies</span> lists every company with its status, admin, properties, <span class="ui">Units let</span>, staff, <span class="ui">Collected this month</span>, sign-up date and <span class="ui">Last activity</span>. To act on a company, click <span class="ui">Manage companies</span>.</p>
+
+  <h2>Companies</h2>
+  <p>Every company has one of three statuses, and the page has a tab for each: <span class="ui">Pending</span> (opens first), <span class="ui">Active</span> and <span class="ui">Suspended</span>. Each tab lists <span class="ui">Company</span>, <span class="ui">Admin</span> (the email of the company's first admin), <span class="ui">Phone</span> and <span class="ui">Signed up</span>, newest first, with one action button per row.</p>
+  <figure>
+    <img src="shots/51-platform-companies.png" alt="The Companies page">
+    <figcaption>Companies: one tab per status, with the action for that status on each row.</figcaption>
+  </figure>
+  <table class="ref">
+    <thead><tr><th>Status</th><th>What it means for the company</th></tr></thead>
+    <tbody>
+      <tr><td>Pending</td><td>Just registered. Its users see "Awaiting approval" and cannot use TenMS. Not billed.</td></tr>
+      <tr><td>Active</td><td>Approved. Normal use. Billed monthly when its monthly invoice is switched on.</td></tr>
+      <tr><td>Suspended</td><td>Its staff and its tenants see "Access suspended" and cannot use TenMS. Not billed. Nothing is deleted.</td></tr>
+    </tbody>
+  </table>
+
+  <h3>Approve a newly registered company</h3>
+  <ol class="steps">
+    <li>Open <span class="ui">Companies</span>. The <span class="ui">Pending</span> tab lists the companies waiting.</li>
+    <li>Click <span class="ui">Approve</span> on the company's row.</li>
+    <li>In the dialog asking you to approve the company by name, click <span class="ui">Approve</span>. Nothing is saved until you confirm.</li>
+  </ol>
+  <p>You see "Company approved" and the company moves to the <span class="ui">Active</span> tab. At that moment every admin of the company is emailed with the subject "&lt;Company&gt; is approved on TenMS". The email says the account is now active, gives the sign-in link, and tells them to start by adding properties and units and then enrolling tenants.</p>
+
+  <h3>Suspend or reactivate a company</h3>
+  <ol class="steps">
+    <li>To suspend, open the <span class="ui">Active</span> tab, click <span class="ui">Suspend</span> on the row and confirm with <span class="ui">Suspend</span>. You see "Company suspended".</li>
+    <li>To restore access, open the <span class="ui">Suspended</span> tab, click <span class="ui">Reactivate</span> and confirm with <span class="ui">Reactivate</span>. You see "Company reactivated".</li>
+  </ol>
+  <ul>
+    <li>Suspending takes effect at once for everyone in the company, tenants included. Someone in the middle of work is sent to the "Access suspended" page on their next action.</li>
+    <li>Reactivating gives everyone their access back, with all the company's records as they were.</li>
+    <li>Neither action sends an email. Tell the company yourself.</li>
+    <li>The only moves are Pending to Active, Active to Suspended and Suspended to Active. You cannot reject or delete a company, or edit its details, from the platform area.</li>
+    <li>If someone else has already acted on the company you see "That company is no longer in the expected state. Refresh and try again."</li>
+  </ul>
+
+  <h2>Billing</h2>
+  <p>What each company pays for TenMS. The page has two tabs: <span class="ui">Charges</span> (what each company is charged) and <span class="ui">Invoices</span> (every TenMS invoice raised).</p>
+  <figure>
+    <img src="shots/52-platform-billing.png" alt="The platform Billing page">
+    <figcaption>Billing: each company's units, rate, monthly charge and invoice day on the Charges tab.</figcaption>
+  </figure>
+
+  <h3>How the monthly charge is worked out</h3>
+  <ul>
+    <li>The monthly charge is the company's number of active units, let or vacant, multiplied by one rate per unit.</li>
+    <li>The rate depends on the band the unit count falls in: <span class="ui">1 to 10 units</span>, <span class="ui">11 to 20 units</span> or <span class="ui">21 units and above</span>. That one rate applies to every unit. It is not charged band by band.</li>
+    <li>A one-off <span class="ui">Onboarding fee</span> is added to the company's first invoice only.</li>
+  </ul>
+  <table class="ref">
+    <thead><tr><th>Charge</th><th>Starting figure</th></tr></thead>
+    <tbody>
+      <tr><td>Onboarding fee</td><td>KSh 5,000.00, once</td></tr>
+      <tr><td>1 to 10 units</td><td>KSh 500.00 per unit per month</td></tr>
+      <tr><td>11 to 20 units</td><td>KSh 400.00 per unit per month</td></tr>
+      <tr><td>21 units and above</td><td>KSh 300.00 per unit per month</td></tr>
+      <tr><td>Invoice day</td><td>10th of the month</td></tr>
+    </tbody>
+  </table>
+  <p>For example, a company with 14 units is in the second band, so it pays 14 times KSh 400.00, which is KSh 5,600.00 a month. A company keeps these starting figures until you give it charges of its own.</p>
+
+  <h3>See and change a company's charges</h3>
+  <p>The <span class="ui">Charges</span> tab lists every company with its <span class="ui">Units</span>, <span class="ui">Rate per unit</span>, <span class="ui">Monthly</span> (units times rate), <span class="ui">Onboarding</span>, <span class="ui">Invoice day</span> (or <span class="ui">Off</span>) and <span class="ui">Unpaid</span>, the total of its unpaid invoices. The cards above give <span class="ui">Monthly subscriptions</span>, <span class="ui">Companies billed</span> and <span class="ui">Units billed</span>.</p>
+  <ol class="steps">
+    <li>Click <span class="ui">Edit charges</span> on the company's row.</li>
+    <li>Change the <span class="ui">Onboarding fee</span>, the <span class="ui">Invoice day</span> (1 to 28) or any of the three per-unit rates.</li>
+    <li>To stop billing the company, switch off <span class="ui">Send this company a monthly invoice</span>.</li>
+    <li>Click <span class="ui">Save charges</span> and confirm.</li>
+  </ol>
+  <p>You see "Charges for" and the company's name, then "saved". The new figures apply from the next invoice. Invoices already raised do not change. A money box left blank is saved as zero.</p>
+
+  <h3>When invoices are raised and sent</h3>
+  <p>TenMS raises invoices automatically. A company gets its invoice for the month when all of these are true: it is Active, its monthly invoice switch is on, the day of the month is on or after its invoice day, and it has no invoice for this month yet. No invoice is raised if the total would be zero.</p>
+  <ul>
+    <li>Each invoice is numbered TMS and five digits, for example TMS00012. The unit count and rate are fixed at the moment it is raised, and it is due 7 days after its date.</li>
+    <li>It is emailed to every admin of the company with the PDF attached, under the subject "TenMS invoice", the number and the month. It also appears in the company admin's <span class="ui">Inbox</span>.</li>
+    <li>To send without waiting, click <span class="ui">Send due invoices</span>, then <span class="ui">Send invoices</span>. Only companies that are due under the rules above get one. The message tells you how many were sent, or "No invoices are due today".</li>
+    <li>You cannot raise an invoice by hand for a chosen company or month, edit an invoice, or resend its email.</li>
+  </ul>
+
+  <h3>Work with an invoice</h3>
+  <p>The <span class="ui">Invoices</span> tab lists every invoice, newest first, with its company, month, units, rate, total, status, the dates sent, due and paid, and <span class="ui">Opened</span>, which reads Yes once a company admin has opened it in their inbox. The cards give the unpaid total with the number overdue, and the amounts invoiced and paid for the current month.</p>
+  <table class="ref">
+    <thead><tr><th>Button</th><th>What it does</th></tr></thead>
+    <tbody>
+      <tr><td><span class="ui">View invoice</span></td><td>Opens the invoice PDF, which you can download.</td></tr>
+      <tr><td><span class="ui">View email</span></td><td>Shows the subject and text of the email sent for this invoice, with a button that opens the attached PDF. View only.</td></tr>
+      <tr><td><span class="ui">Mark paid</span></td><td>Unpaid invoices only. Enter <span class="ui">Date paid</span> (not a future date), <span class="ui">Paid by</span> (M-Pesa, Bank transfer, Cheque or Cash) and an optional <span class="ui">Reference</span>, then confirm.</td></tr>
+      <tr><td><span class="ui">Receipt</span></td><td>Paid invoices only. Opens the receipt PDF.</td></tr>
+      <tr><td><span class="ui">Void</span></td><td>Unpaid invoices only. Cancels the invoice.</td></tr>
+    </tbody>
+  </table>
+  <p>An invoice is Unpaid (sent, awaiting payment), Paid or Void. Marking it paid always settles the full total. There is no part payment.</p>
+
+  <h3>Void an invoice</h3>
+  <ol class="steps">
+    <li>On the <span class="ui">Invoices</span> tab, click <span class="ui">Void</span> on an Unpaid invoice.</li>
+    <li>Type a <span class="ui">Reason</span> (required) and click <span class="ui">Void invoice</span>.</li>
+    <li>Confirm with <span class="ui">Void invoice</span>.</li>
+  </ol>
+  <p>You see the invoice number followed by "voided". The invoice stays in your list with the status Void, shown struck through, and it leaves the company's inbox.</p>
+  <div class="note warn"><strong>Careful.</strong> Marking an invoice paid and voiding an invoice cannot be undone. Check the company and the amount in the confirmation before you agree.</div>
+</section>
