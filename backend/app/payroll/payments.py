@@ -15,9 +15,10 @@ from sqlalchemy import select
 
 from app.audit import write_audit
 from app.errors import DomainError
-from app.exports.router import XLSX, ExportColumn, TableExportIn, build_pdf, build_xlsx
+from app.exports.router import XLSX, ExportColumn, TableExportIn, build_xlsx
 from app.models import Company, PayrollLine, PayrollRun
 from app.payroll import runs
+from app.reports import pdf
 
 ZERO = Decimal(0)
 # Kept in one place so the client's own upload template can be swapped in later.
@@ -58,6 +59,32 @@ def _rows(method: str, lines: list[PayrollLine]) -> list[list[str]]:
     return out
 
 
+def _check_destinations(lines: list[PayrollLine]) -> None:
+    missing = runs.missing_destinations(lines)
+    if missing:
+        raise DomainError(409, "payment_destination_missing", employees=missing)
+
+
+def _safe_cell(v: str) -> str:
+    """CSV text that a spreadsheet would read as a formula gets a leading quote."""
+    return "'" + v if v[:1] in ("=", "+", "-", "@", "\t", "\r") else v
+
+
+def _render_pdf(db, run, title: str, headers, rows, total_row, method: str) -> bytes:
+    cash = method == "cash"
+    weights = {"No.": 0.6, "Employee no.": 1.4, "Name": 3.0, "Amount": 1.6, "Signature": 4.5}
+    cols = [pdf.Col(field=str(i), label=h, kind="money" if h in _NUMERIC else "text",
+                    width=weights[h] if cash else 1.0 if h in _NUMERIC else 2.0)
+            for i, h in enumerate(headers)]
+    n = len(rows)
+    report = pdf.Report(
+        company_name=db.get(Company, run.company_id).name, title=title,
+        subtitle=[f"{n} record{'' if n == 1 else 's'}"],
+        blocks=[pdf.Table(columns=cols, rows=rows, totals=total_row,
+                          row_height=40 if cash else None)])
+    return pdf.render(report)
+
+
 def payment_filename(run: PayrollRun, method: str, ext: str) -> str:
     seq = f"-S{run.sequence}" if run.sequence > 1 else ""
     return f"Payroll-{run.year}-{run.month:02d}{seq}-{method}.{ext}"
@@ -70,13 +97,15 @@ def payment_list(db, run_id: int, method: str, fmt: str | None) -> Response:
     fmt = fmt or ("pdf" if method == "cash" else "csv")
     headers = {"mpesa": MPESA_COLUMNS, "bank": BANK_COLUMNS, "cash": CASH_COLUMNS}[method]
     lines = _lines(db, run, method)
+    _check_destinations(lines)
     rows = _rows(method, lines)
     name = payment_filename(run, method, fmt)
     if fmt == "csv":  # a clean upload file: header and payees only, no total row
         buf = StringIO()
         w = csv.writer(buf, lineterminator="\r\n")
         w.writerow(headers)
-        w.writerows(rows)
+        for r in rows:
+            w.writerow([v if h in _NUMERIC else _safe_cell(v) for h, v in zip(headers, r, strict=True)])
         return Response(buf.getvalue(), media_type="text/csv; charset=utf-8",
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
     total = sum((l.net for l in lines), ZERO)
@@ -94,9 +123,8 @@ def payment_list(db, run_id: int, method: str, fmt: str | None) -> Response:
                         headers={"Content-Disposition": f'attachment; filename="{name}"'})
     pdf_rows = [r[:amount_i] + [f"{Decimal(r[amount_i]):,.2f}"] + r[amount_i + 1:] for r in rows]
     total_row[amount_i] = f"{total:,.2f}"
-    body = TableExportIn(format="pdf", title=title, columns=cols, rows=[*pdf_rows, total_row])
-    company = db.get(Company, run.company_id)
-    return Response(build_pdf(body, company.name), media_type="application/pdf",
+    return Response(_render_pdf(db, run, title, headers, pdf_rows, total_row, method),
+                    media_type="application/pdf",
                     headers={"Content-Disposition": f'inline; filename="{name}"'})
 
 
@@ -113,6 +141,7 @@ def mark_paid(ctx, run_id: int, method: str | None, line_ids: list[int] | None,
         .with_for_update().order_by(PayrollLine.id))]
     if method is not None:
         targets = [l for l in payable if (l.snapshot or {}).get("pay_method") == method]
+        _check_destinations(targets)
     else:
         wanted = set(line_ids)
         in_run = {l.id: l for l in payable}

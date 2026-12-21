@@ -7,6 +7,7 @@ row they were approved against and the figures stored on their lines.
 """
 
 import calendar
+import re
 from collections import defaultdict
 from datetime import UTC, date, datetime
 from decimal import ROUND_HALF_UP, Decimal
@@ -31,6 +32,7 @@ from app.models import (
 from app.payroll.calc import Item, PayInput, PayResult, Prior, compute, gross_up, prorate
 from app.payroll.rules import Rules, lock_rate, rules_by_id, rules_for
 
+_MPESA_NUMBER = re.compile(r"^254[17]\d{8}$")
 CENT = Decimal("0.01")
 ZERO = Decimal(0)
 INPUT_KINDS = ("earning", "deduction", "relief")
@@ -50,6 +52,24 @@ def q(v) -> Decimal:
 
 def money(v) -> str:
     return f"{q(v):.2f}"
+
+
+def destination_missing(snap: dict | None) -> bool:
+    """True when a line's snapshot cannot be paid: M-Pesa without a valid number, or bank
+    without a bank name and account number."""
+    snap = snap or {}
+    if snap.get("pay_method") == "mpesa":
+        number = snap.get("mpesa_destination") or snap.get("mpesa_number") or snap.get("phone")
+        return not _MPESA_NUMBER.match(str(number or ""))
+    if snap.get("pay_method") == "bank":
+        return not (snap.get("bank_name") and snap.get("bank_account_number"))
+    return False
+
+
+def missing_destinations(lines) -> list[dict]:
+    return [{"line_id": l.id, "number": (l.snapshot or {}).get("number"),
+             "name": (l.snapshot or {}).get("full_name")}
+            for l in lines if l.net > 0 and not l.skipped and destination_missing(l.snapshot)]
 
 
 def _audit(ctx, action: str, entity: str, entity_id: int, data: dict | None = None) -> None:
@@ -472,6 +492,9 @@ def approve(ctx, run_id: int) -> PayrollRun:
     for line in lines:
         if line.net < 0:
             raise DomainError(409, "net_negative", line_id=line.id, employee_id=line.employee_id)
+    missing = missing_destinations(lines)
+    if missing:
+        raise DomainError(409, "payment_destination_missing", employees=missing)
     for line in lines:
         for li in _items(db, line.id):
             if li.loan_id is None:

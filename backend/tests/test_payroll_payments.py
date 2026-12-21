@@ -2,6 +2,7 @@
 
 import csv
 import io
+import re
 
 import pytest
 from openpyxl import load_workbook
@@ -152,3 +153,72 @@ def test_mark_paid_needs_approve_permission(admin, approved):
     assert staff.post(f"/api/payroll/runs/{approved['run']}/mark-paid",
                       json={"method": "cash"}).status_code == 403
     assert _list(staff, approved["run"], "cash").status_code == 403
+
+
+# --- fix round 1 ---------------------------------------------------------------------------
+
+
+def _blank_destination(owner_engine, line_id, **keys):
+    from sqlalchemy import text
+    with owner_engine.begin() as c:
+        for k, v in keys.items():
+            c.execute(text("update payroll_lines set snapshot = jsonb_set(snapshot, :k, :v) "
+                           "where id = :i"), {"k": "{%s}" % k, "v": f'"{v}"', "i": line_id})
+
+
+def test_approve_refuses_missing_destination(admin, owner_engine):
+    from sqlalchemy import text
+    ok = _emp(admin, full_name="Okay Mpesa", pay_method="mpesa", mpesa_number="0712345678")
+    bad = _emp(admin, full_name="Bad Bank")
+    with owner_engine.begin() as c:  # legacy record: bank method without bank details
+        c.execute(text("update employees set pay_method = 'bank' where id = :i"), {"i": bad})
+    run = _run(admin).json()
+    r = admin.post(f"/api/payroll/runs/{run['id']}/approve")
+    assert r.status_code == 409 and r.json()["detail"] == "payment_destination_missing"
+    emps = r.json()["employees"]
+    assert [e["name"] for e in emps] == ["Bad Bank"] and set(emps[0]) == {"line_id", "number", "name"}
+    # staff fix the employee, refresh the draft: the snapshot is rebuilt and approval passes
+    assert admin.patch(f"/api/hr/employees/{bad}", json={
+        "bank_name": "KCB", "bank_account_number": "99887766"}).status_code == 200
+    assert admin.post(f"/api/payroll/runs/{run['id']}/refresh").status_code == 200
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    assert ok
+
+
+def test_payment_list_and_mark_paid_backstop(admin, approved, owner_engine):
+    bob = _line(approved["detail"], approved["b"])["id"]
+    _blank_destination(owner_engine, bob, mpesa_destination="")
+    run = approved["run"]
+    for fmt in ("csv", "xlsx", "pdf"):
+        r = _list(admin, run, "mpesa", fmt)
+        assert r.status_code == 409 and r.json()["detail"] == "payment_destination_missing"
+        assert r.json()["employees"][0]["line_id"] == bob
+    assert _list(admin, run, "cash", "csv").status_code == 200  # other methods unaffected
+    r = admin.post(f"/api/payroll/runs/{run}/mark-paid", json={"method": "mpesa"})
+    assert r.status_code == 409 and r.json()["detail"] == "payment_destination_missing"
+    assert not _line(admin.get(f"/api/payroll/runs/{run}").json(), approved["d"])["paid_at"]
+
+
+def test_csv_injection_guarded(admin):
+    _emp(admin, full_name='=HYPERLINK("http://x","y")', pay_method="mpesa",
+         mpesa_number="0712345678")
+    run = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    rows = list(csv.reader(io.StringIO(_list(admin, run["id"], "mpesa").text)))
+    assert rows[1][0] == "'=HYPERLINK(\"http://x\",\"y\")"
+    assert rows[1][2][0].isdigit()
+
+
+def test_cash_pdf_layout_and_count(admin):
+    for n in ("Anne", "Bea", "Cy"):
+        _emp(admin, full_name=f"{n} Cash")
+    run = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    pdf = _list(admin, run["id"], "cash").content
+    t = _pdf_text(pdf)
+    assert "3 records" in t and "4 records" not in t and "Total" in t
+    w, h = map(float, re.search(rb"/MediaBox \[ ?0 0 ([\d.]+) ([\d.]+)", pdf).groups())
+    assert h > w  # A4 portrait
+    with open(r"C:\Users\Administrator\AppData\Local\Temp\claude\s\627154176545\scratchpad"
+              r"\cash-list-sample.pdf", "wb") as f:
+        f.write(pdf)

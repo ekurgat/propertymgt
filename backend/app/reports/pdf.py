@@ -108,6 +108,7 @@ class Table:
     rows: Sequence[Sequence[str]]  # formatted cells
     totals: Sequence[str] | None = None  # formatted cells ("" where none), bold
     title: str | None = None
+    row_height: float | None = None  # fixed height of each body row (e.g. room to sign)
 
 
 @dataclass
@@ -240,7 +241,10 @@ def _table_flowable(t: Table, width: float) -> RLTable:
                      for c, v in zip(cols, t.totals, strict=True)])
         style += [("BACKGROUND", (0, -1), (-1, -1), TOTALS),
                   ("LINEABOVE", (0, -1), (-1, -1), 0.8, SLATE)]
-    out = RLTable(data, colWidths=widths, repeatRows=1)
+    heights = None
+    if t.row_height and t.rows:
+        heights = [None] + [t.row_height] * len(t.rows) + [None] * (len(data) - 1 - len(t.rows))
+    out = RLTable(data, colWidths=widths, rowHeights=heights, repeatRows=1)
     out.setStyle(TableStyle(style))
     return out
 
