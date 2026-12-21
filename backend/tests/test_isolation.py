@@ -106,6 +106,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/payroll/runs/{payroll_run_id}", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/refresh", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/lines", {"employee_id": 1}),
+    ("POST", "/api/hr/import/{employee_import_id}/commit", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/approve", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/reopen", None),
     ("GET", "/api/payroll/lines/{payroll_line_id}/payslip", None),
@@ -274,6 +275,9 @@ def world(owner_engine, client):
                 text("insert into employee_recurring_items (company_id, employee_id, kind, name, "
                      "amount, from_month) values (:c, :e, 'earning', 'x', 1, '2026-01-01') "
                      "returning id"), {"c": co, "e": employee}).scalar_one()
+            employee_import = c.execute(
+                text("insert into employee_imports (company_id, filename) values (:c, 'e.csv') "
+                     "returning id"), {"c": co}).scalar_one()
             hr_loan = c.execute(
                 text("insert into employee_loans (company_id, employee_id, kind, principal, "
                      "instalment, start_month) values (:c, :e, 'loan', 100, 10, '2026-01-01') "
@@ -291,7 +295,7 @@ def world(owner_engine, client):
                      "returning id"), {"c": co, "l": payroll_line}).scalar_one()
             ids[key] = {
                 "payroll_run": payroll_run, "payroll_line": payroll_line, "line_item": line_item,
-                "hr_loan": hr_loan, "grade": grade, "employee": employee, "hr_item": hr_item,
+                "hr_loan": hr_loan, "employee_import": employee_import, "grade": grade, "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
                 "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
@@ -314,7 +318,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests", "company_roles",
                       "pay_grades", "employees", "employee_recurring_items",
-                      "employee_pay_history", "employee_loans", "payroll_runs",
+                      "employee_pay_history", "employee_loans", "employee_imports", "payroll_runs",
                       "payroll_lines", "payroll_line_items")
         }
 
@@ -413,7 +417,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
         role_id=b["role"], grade_id=b["grade"], employee_id=b["employee"], item_id=b["hr_item"],
         loan_id=b["hr_loan"], payroll_run_id=b["payroll_run"], payroll_line_id=b["payroll_line"],
-        line_item_id=b["line_item"],
+        line_item_id=b["line_item"], employee_import_id=b["employee_import"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

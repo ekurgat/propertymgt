@@ -3,10 +3,12 @@
 from datetime import date
 from typing import Annotated, Literal
 
-from fastapi import APIRouter, Depends, Response
+from fastapi import APIRouter, Depends, File, Response, UploadFile
 from sqlalchemy import select
 
 from app.auth.deps import CompanyContext
+from app.errors import DomainError
+from app.hr import imports as hr_imports
 from app.hr import service
 from app.hr.deps import can, require_hr
 from app.hr.schemas import (
@@ -24,6 +26,7 @@ from app.hr.schemas import (
     PayOut,
 )
 from app.models import Employee, PayGrade
+from app.payments import statements
 
 router = APIRouter(prefix="/api/hr", tags=["hr"])
 
@@ -148,3 +151,36 @@ def update_item(item_id: int, body: ItemPatch, ctx: PayRun):
 def delete_item(item_id: int, ctx: PayRun):
     service.delete_item(ctx, item_id)
     return Response(status_code=204)
+
+
+# --- employee import (needs both hr.manage and payroll.run) ---
+
+def _import_ctx(ctx: HrManage) -> CompanyContext:
+    if not can(ctx, "payroll.run"):
+        raise DomainError(403, "forbidden")
+    return ctx
+
+
+ImportCtx = Annotated[CompanyContext, Depends(_import_ctx)]
+
+
+@router.get("/import/template")
+def import_template(ctx: ImportCtx):
+    return Response(hr_imports.template_csv(), media_type="text/csv",
+                    headers={"Content-Disposition": 'attachment; filename="tenms-employee-import.csv"'})
+
+
+@router.post("/import/preview", response_model=hr_imports.ImportOut, status_code=201)
+def import_preview(ctx: ImportCtx, file: Annotated[UploadFile, File()]):
+    """Employee spreadsheet (CSV or XLSX, the template's columns) -> stored preview with
+    per-row errors. Nothing else is written."""
+    content = file.file.read(statements.MAX_BYTES + 1)
+    if len(content) > statements.MAX_BYTES:
+        raise DomainError(413, "file_too_large")
+    filename = file.filename or "import"
+    return hr_imports.preview(ctx, filename, statements.read_table(filename, content))
+
+
+@router.post("/import/{employee_import_id}/commit", response_model=hr_imports.ImportOut)
+def import_commit(employee_import_id: int, ctx: ImportCtx):
+    return hr_imports.commit(ctx, employee_import_id)

@@ -13,7 +13,8 @@ from app.emailer import OutboxSender, get_after_commit_sender
 from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models import Company, Employee
-from app.payroll import payments, payslip_pdf, runs
+from app.payroll import payments, payslip_pdf, reports, runs
+from app.reports import pdf
 from app.payroll.schemas import (
     ItemPatch,
     LineAddIn,
@@ -88,6 +89,50 @@ def patch_item(line_item_id: int, body: ItemPatch, ctx: PayRun):
 @router.delete("/line-items/{line_item_id}", response_model=LineOut)
 def delete_item(line_item_id: int, ctx: PayRun):
     return runs.line_detail(ctx.db, runs.delete_item(ctx, line_item_id))
+
+
+# --- reports ---------------------------------------------------------------------------------
+
+ReportFormat = Literal["json", "pdf"]
+
+
+def _company_name(ctx: CompanyContext) -> str:
+    return ctx.db.get(Company, ctx.company_id).name
+
+
+@router.get("/reports/summary", response_model=list[reports.SummaryRow])
+def summary_report(ctx: PayView, year: Annotated[int, Query(ge=2000, le=2100)],
+                   format: ReportFormat = "json"):
+    """Per month of `year`: headcount, gross, statutory deductions, employer contributions and
+    net, summed over the month's approved and paid runs."""
+    rows = reports.summary(ctx.db, year)
+    if format == "pdf":
+        return pdf.pdf_response(pdf.render(reports.summary_report(_company_name(ctx), year, rows)),
+                                f"payroll-summary-{year}")
+    return rows
+
+
+@router.get("/reports/by-property", response_model=list[reports.PropertyRow])
+def by_property_report(ctx: PayView, year: Annotated[int, Query(ge=2000, le=2100)],
+                       month: Annotated[int, Query(ge=1, le=12)], format: ReportFormat = "json"):
+    """One month's payroll per property (from each line's snapshot); unassigned staff are
+    grouped under "Head office"."""
+    rows = reports.by_property(ctx.db, year, month)
+    if format == "pdf":
+        return pdf.pdf_response(
+            pdf.render(reports.by_property_report(_company_name(ctx), year, month, rows)),
+            f"payroll-by-property-{year}-{month:02d}")
+    return rows
+
+
+@router.get("/reports/loans", response_model=list[reports.LoanRow])
+def loans_report(ctx: PayView, format: ReportFormat = "json"):
+    """Open staff loans and advances with their balances."""
+    rows = reports.open_loans(ctx.db)
+    if format == "pdf":
+        return pdf.pdf_response(pdf.render(reports.loans_report(_company_name(ctx), rows)),
+                                "payroll-loans")
+    return rows
 
 
 # --- payslips --------------------------------------------------------------------------------

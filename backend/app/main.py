@@ -63,7 +63,7 @@ CSRF_HEADER = "X-CSRF-Token"
 UPLOAD_ENVELOPE = 64 * 1024  # multipart boundaries and part headers around an uploaded file
 DEFAULT_BODY_LIMIT = 1024 * 1024  # every request without a bigger upload allowance
 UNSAFE_METHODS = {"POST", "PUT", "PATCH", "DELETE"}
-UPLOAD_PATHS = {"/api/statements", "/api/imports"}  # CSV/XLSX uploads (statements.MAX_BYTES)
+UPLOAD_PATHS = {"/api/statements", "/api/imports", "/api/hr/import/preview"}  # CSV/XLSX uploads (statements.MAX_BYTES)
 CSRF_EXEMPT = (
     "/api/auth/login",
     "/api/signup",
