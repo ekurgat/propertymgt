@@ -17,6 +17,7 @@ from app.auth.deps import CompanyContext
 from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models.hr import PayrollRun, StatutoryRate
+from app.payroll.rules import lock_rate
 from app.platform.router import Admin, PlatformDb
 
 platform_router = APIRouter(prefix="/api/platform/statutory-rates", tags=["platform"])
@@ -159,6 +160,7 @@ def create_rate(body: RateIn, admin: Admin, db: PlatformDb) -> RateOut:
 
 @platform_router.put("/{rate_id}", response_model=RateOut)
 def update_rate(rate_id: int, body: RateIn, admin: Admin, db: PlatformDb) -> RateOut:
+    lock_rate(db, rate_id, exclusive=True)  # waits for a payroll approval using this row
     row = db.get(StatutoryRate, rate_id)
     if row is None:
         raise DomainError(404, "not_found")

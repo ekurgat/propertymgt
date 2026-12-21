@@ -28,6 +28,7 @@ from app.payments import statements
 from app.payments.router import router as payments_router
 from app.payroll.rates_router import platform_router as statutory_rates_router
 from app.payroll.rates_router import router as payroll_rates_router
+from app.payroll.router import router as payroll_router
 from app.platform.billing import inbox_router
 from app.platform.billing import router as platform_billing_router
 from app.platform.router import router as platform_router
@@ -106,6 +107,7 @@ app.include_router(signup_router)
 app.include_router(platform_router)
 app.include_router(statutory_rates_router)
 app.include_router(payroll_rates_router)
+app.include_router(payroll_router)
 app.include_router(company_router)
 app.include_router(properties_router)
 app.include_router(staff_router)

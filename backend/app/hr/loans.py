@@ -53,14 +53,16 @@ class LoanOut(BaseModel):
 
 
 def _approved_recovered(db: Session, loan_id: int) -> Decimal:
-    """Sum of recoveries on this loan from runs that are no longer drafts."""
+    """Sum of recoveries on this loan from runs that are no longer drafts (skipped lines
+    recover nothing)."""
     return db.scalar(
         select(func.coalesce(func.sum(PayrollLineItem.amount), 0))
         .join(PayrollLine, (PayrollLine.id == PayrollLineItem.line_id)
               & (PayrollLine.company_id == PayrollLineItem.company_id))
         .join(PayrollRun, (PayrollRun.id == PayrollLine.run_id)
               & (PayrollRun.company_id == PayrollLine.company_id))
-        .where(PayrollLineItem.loan_id == loan_id, PayrollRun.status != "draft")
+        .where(PayrollLineItem.loan_id == loan_id, PayrollRun.status != "draft",
+               PayrollLine.skipped.is_(False))
     )
 
 

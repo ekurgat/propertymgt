@@ -103,6 +103,16 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/hr/employees/{employee_id}/loans",
      {"kind": "advance", "principal": "1", "start_month": "2026-12-01"}),
     ("POST", "/api/hr/loans/{loan_id}/write-off", None),
+    ("GET", "/api/payroll/runs/{payroll_run_id}", None),
+    ("POST", "/api/payroll/runs/{payroll_run_id}/refresh", None),
+    ("POST", "/api/payroll/runs/{payroll_run_id}/lines", {"employee_id": 1}),
+    ("POST", "/api/payroll/runs/{payroll_run_id}/approve", None),
+    ("POST", "/api/payroll/runs/{payroll_run_id}/reopen", None),
+    ("PATCH", "/api/payroll/lines/{payroll_line_id}", {"skipped": True}),
+    ("POST", "/api/payroll/lines/{payroll_line_id}/items",
+     {"kind": "earning", "name": "x", "amount": "1"}),
+    ("PATCH", "/api/payroll/line-items/{line_item_id}", {"amount": "1"}),
+    ("DELETE", "/api/payroll/line-items/{line_item_id}", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -263,7 +273,19 @@ def world(owner_engine, client):
                 text("insert into employee_loans (company_id, employee_id, kind, principal, "
                      "instalment, start_month) values (:c, :e, 'loan', 100, 10, '2026-01-01') "
                      "returning id"), {"c": co, "e": employee}).scalar_one()
+            payroll_run = c.execute(
+                text("insert into payroll_runs (company_id, year, month) values (:c, 2026, 1) "
+                     "returning id"), {"c": co}).scalar_one()
+            payroll_line = c.execute(
+                text("insert into payroll_lines (company_id, run_id, employee_id) values "
+                     "(:c, :r, :e) returning id"),
+                {"c": co, "r": payroll_run, "e": employee}).scalar_one()
+            line_item = c.execute(
+                text("insert into payroll_line_items (company_id, line_id, kind, code, name, "
+                     "amount, source) values (:c, :l, 'earning', 'MANUAL', 'x', 1, 'manual') "
+                     "returning id"), {"c": co, "l": payroll_line}).scalar_one()
             ids[key] = {
+                "payroll_run": payroll_run, "payroll_line": payroll_line, "line_item": line_item,
                 "hr_loan": hr_loan, "grade": grade, "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
                 "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
@@ -287,7 +309,8 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests", "company_roles",
                       "pay_grades", "employees", "employee_recurring_items",
-                      "employee_pay_history", "employee_loans")
+                      "employee_pay_history", "employee_loans", "payroll_runs",
+                      "payroll_lines", "payroll_line_items")
         }
 
 
@@ -384,7 +407,8 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
         penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
         role_id=b["role"], grade_id=b["grade"], employee_id=b["employee"], item_id=b["hr_item"],
-        loan_id=b["hr_loan"],
+        loan_id=b["hr_loan"], payroll_run_id=b["payroll_run"], payroll_line_id=b["payroll_line"],
+        line_item_id=b["line_item"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

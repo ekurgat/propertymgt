@@ -4,7 +4,7 @@ from dataclasses import dataclass
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import select
+from sqlalchemy import select, text
 from sqlalchemy.orm import Session
 
 from app.errors import DomainError
@@ -73,3 +73,15 @@ def rules_by_id(db: Session, rate_id: int) -> Rules:
     if row is None:
         raise DomainError(404, "not_found")
     return _to_rules(row)
+
+
+# Advisory-lock class for statutory rate rows. Approving a payroll takes it shared and a
+# platform edit of the row takes it exclusive, so a rate cannot change mid-approval. (The app
+# role cannot SELECT ... FOR SHARE on statutory_rates: that needs UPDATE privilege.)
+RATE_LOCK_CLASS = 7351027
+
+
+def lock_rate(db: Session, rate_id: int, *, exclusive: bool = False) -> None:
+    fn = "pg_advisory_xact_lock" if exclusive else "pg_advisory_xact_lock_shared"
+    db.execute(text(f"select {fn}(CAST(:k AS integer), CAST(:r AS integer))"),
+               {"k": RATE_LOCK_CLASS, "r": rate_id})
