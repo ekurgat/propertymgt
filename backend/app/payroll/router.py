@@ -14,7 +14,6 @@ from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models import Company, Employee
 from app.payroll import payments, payslip_pdf, reports, runs
-from app.reports import pdf
 from app.payroll.schemas import (
     ItemPatch,
     LineAddIn,
@@ -26,6 +25,7 @@ from app.payroll.schemas import (
     RunIn,
     RunOut,
 )
+from app.reports import pdf
 
 router = APIRouter(prefix="/api/payroll", tags=["payroll"])
 

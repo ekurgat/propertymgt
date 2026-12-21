@@ -126,7 +126,7 @@ def _allocate_number(db: Session) -> str:
             return candidate
 
 
-def _normalise(db: Session, d: dict, exclude_id: int | None) -> None:
+def normalise_employee(db: Session, d: dict, exclude_id: int | None) -> None:
     """Clean and validate the identity / payment fields of a (merged) employee dict."""
     if d.get("kra_pin"):
         d["kra_pin"] = normalise_pin(d["kra_pin"])
@@ -160,7 +160,7 @@ def mpesa_destination(e: Employee) -> str | None:
 
 def create_employee(ctx, data: dict) -> Employee:
     db = ctx.db
-    _normalise(db, data, None)
+    normalise_employee(db, data, None)
     e = Employee(company_id=ctx.company_id, number=_allocate_number(db), created_by=ctx.user.id, **data)
     db.add(e)
     db.flush()
@@ -186,7 +186,7 @@ def update_employee(ctx, employee_id: int, changes: dict) -> Employee:
             del changes[k]
     merged = {c.name: getattr(e, c.name) for c in Employee.__table__.columns}
     merged.update(changes)
-    _normalise(db, merged, e.id)
+    normalise_employee(db, merged, e.id)
     for k in changes:
         setattr(e, k, merged[k])
     db.flush()

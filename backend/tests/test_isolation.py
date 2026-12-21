@@ -295,7 +295,8 @@ def world(owner_engine, client):
                      "returning id"), {"c": co, "l": payroll_line}).scalar_one()
             ids[key] = {
                 "payroll_run": payroll_run, "payroll_line": payroll_line, "line_item": line_item,
-                "hr_loan": hr_loan, "employee_import": employee_import, "grade": grade, "employee": employee, "hr_item": hr_item,
+                "hr_loan": hr_loan, "employee_import": employee_import, "grade": grade,
+                "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
                 "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
@@ -318,7 +319,8 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests", "company_roles",
                       "pay_grades", "employees", "employee_recurring_items",
-                      "employee_pay_history", "employee_loans", "employee_imports", "payroll_runs",
+                      "employee_pay_history", "employee_loans", "employee_imports",
+                      "payroll_runs",
                       "payroll_lines", "payroll_line_items")
         }
 

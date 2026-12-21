@@ -87,7 +87,7 @@ def template_csv() -> str:
 
 # ---------------------------------------------------------------- parsing
 
-def _cell(v: Any) -> str | None:
+def cell(v: Any) -> str | None:
     """A cell as trimmed text (None when blank). XLSX dates → ISO; whole floats lose '.0'."""
     if v is None:
         return None
@@ -101,46 +101,48 @@ def _cell(v: Any) -> str | None:
     return s or None
 
 
-def _header(h: Any) -> str:
+def header_key(h: Any) -> str:
     return re.sub(r"[\s\-]+", "_", str(h or "").strip().lower())
 
 
-def parse(table: list[list[Any]]) -> list[dict]:
+def parse(table: list[list[Any]], columns: tuple[str, ...] = COLUMNS,
+          required: tuple[str, ...] = REQUIRED_COLUMNS) -> list[dict]:
     """Table → rows `{"line", "data": {column: text | None}}` (every template column).
 
     The header is the first non-blank row; columns are matched by name (case, spaces and
     hyphens ignored), unknown columns are ignored, blank rows skipped. 422 import_empty /
-    import_columns_missing (with `columns`).
+    import_columns_missing (with `columns`). `columns` / `required` default to the tenant
+    template's; the employee import passes its own.
     """
-    header_at = next((i for i, row in enumerate(table) if any(_cell(c) for c in row)), None)
+    header_at = next((i for i, row in enumerate(table) if any(cell(c) for c in row)), None)
     if header_at is None:
         raise DomainError(422, "import_empty")
     cols: dict[str, int] = {}
     for j, h in enumerate(table[header_at]):
-        key = _header(h)
-        if key in COLUMNS and key not in cols:
+        key = header_key(h)
+        if key in columns and key not in cols:
             cols[key] = j
-    missing = [c for c in REQUIRED_COLUMNS if c not in cols]
+    missing = [c for c in required if c not in cols]
     if missing:
         raise DomainError(422, "import_columns_missing", columns=missing)
     rows = []
     for i, row in enumerate(table[header_at + 1:], start=header_at + 2):
-        if not any(_cell(c) for c in row):
+        if not any(cell(c) for c in row):
             continue
         rows.append({"line": i, "data": {
-            c: (_cell(row[cols[c]]) if c in cols and cols[c] < len(row) else None)
-            for c in COLUMNS}})
+            c: (cell(row[cols[c]]) if c in cols and cols[c] < len(row) else None)
+            for c in columns}})
     if not rows:
         raise DomainError(422, "import_empty")
     return rows
 
 
-def _name_key(name: str) -> str:
+def name_key(name: str) -> str:
     """Names compare ignoring case and extra spaces."""
     return " ".join(name.split()).casefold()
 
 
-def _date(s: str) -> date | None:
+def parse_date(s: str) -> date | None:
     for fmt in DATE_FORMATS:
         try:
             return datetime.strptime(s, fmt).date()
@@ -214,7 +216,7 @@ class _Row:
         s = self.text(col, required=required)
         if s is None:
             return None
-        d = _date(s)
+        d = parse_date(s)
         if d is None:
             self.err(col, "invalid_date")
         elif d > self.today:
@@ -367,14 +369,14 @@ def validate(db: Session, rows: list[dict], today: date) -> tuple[list[dict], li
             existing = found["tenants"].get(email)
             if existing is not None:  # the company's tenant with this email: same person?
                 tenant_id = existing[0]
-                if name and _name_key(existing[1]) != _name_key(name):
+                if name and name_key(existing[1]) != name_key(name):
                     r.err("tenant_name", "email_name_mismatch")
             if email in seen_emails:
                 new_tenant = False
-                if name and seen_emails[email] != _name_key(name):
+                if name and seen_emails[email] != name_key(name):
                     r.err("tenant_name", "email_name_mismatch")
             else:
-                seen_emails[email] = _name_key(name or "")
+                seen_emails[email] = name_key(name or "")
             new_tenant = new_tenant and tenant_id is None
 
         if account:

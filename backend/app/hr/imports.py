@@ -5,7 +5,7 @@ upload -> `parse` + `validate` -> stored `preview` (`employee_imports`) -> `comm
 (all or nothing; no rollback in stage 1).
 
 Rows are validated exactly like employees added by hand: the `EmployeeIn` schema, then
-`service._normalise` (PIN / phone format, duplicates against existing employees, payment
+`service.normalise_employee` (PIN / phone format, duplicates against existing employees, payment
 details), then the pay checks of `service.add_pay`; each failure becomes a `{field, code}` error
 on the row instead of failing the request. Commit re-validates against the current data (an
 employee may have been added since the preview), then creates through `service.create_employee`
@@ -34,7 +34,8 @@ from app.audit import write_audit
 from app.errors import DomainError
 from app.hr import service
 from app.hr.schemas import EmployeeIn
-from app.imports.service import MAX_MONEY, _cell, _date, _header, _name_key
+from app.imports.service import MAX_MONEY, header_key, name_key, parse_date
+from app.imports.service import parse as parse_table
 from app.models import (
     EmployeeImport,
     EmployeeLoan,
@@ -54,7 +55,7 @@ TEMPLATE_COLUMNS = (
     "YTD taxable", "YTD PAYE", "YTD NSSF", "YTD SHIF", "YTD levy", "Loan principal",
     "Loan instalment", "Loan recovered", "Advance outstanding",
 )  # fmt: skip
-COLUMNS = tuple(_header(c) for c in TEMPLATE_COLUMNS)  # "Full name" -> "full_name"
+COLUMNS = tuple(header_key(c) for c in TEMPLATE_COLUMNS)  # "Full name" -> "full_name"
 REQUIRED_COLUMNS = ("full_name", "start_date", "pay_method", "pay_basis", "amount")
 YTD_MONEY = ("ytd_gross", "ytd_taxable", "ytd_paye", "ytd_nssf", "ytd_shif", "ytd_levy")
 
@@ -63,7 +64,7 @@ _FIELD_COLUMN = {"bank_name": "bank", "bank_branch": "branch",
                  "bank_account_number": "account_number", "bank_account_name": "account_name",
                  "disability_exempt": "disabled", "disability_cert_number": "disability_cert_no",
                  "mpesa_number": "m_pesa_number"}
-# DomainError code from service._normalise -> template column
+# DomainError code from service.normalise_employee -> template column
 _CODE_COLUMN = {"kra_pin_taken": "kra_pin", "id_number_taken": "id_number",
                 "mpesa_number_required": "m_pesa_number", "bank_details_required": "bank",
                 "invalid_kra_pin": "kra_pin", "property_not_found": "property"}
@@ -76,34 +77,10 @@ def template_csv() -> str:
     return buf.getvalue()
 
 
-# ---------------------------------------------------------------- parsing
-
-
 def parse(table: list[list[Any]]) -> list[dict]:
-    """Table -> rows `{"line", "data": {column: text | None}}` (every template column). The
-    header is the first non-blank row; columns match by name (case, spaces, hyphens ignored);
-    unknown columns are ignored; blank rows skipped. 422 import_empty / import_columns_missing."""
-    header_at = next((i for i, row in enumerate(table) if any(_cell(c) for c in row)), None)
-    if header_at is None:
-        raise DomainError(422, "import_empty")
-    cols: dict[str, int] = {}
-    for j, h in enumerate(table[header_at]):
-        key = _header(h)
-        if key in COLUMNS and key not in cols:
-            cols[key] = j
-    missing = [c for c in REQUIRED_COLUMNS if c not in cols]
-    if missing:
-        raise DomainError(422, "import_columns_missing", columns=missing)
-    rows = []
-    for i, row in enumerate(table[header_at + 1:], start=header_at + 2):
-        if not any(_cell(c) for c in row):
-            continue
-        rows.append({"line": i, "data": {
-            c: (_cell(row[cols[c]]) if c in cols and cols[c] < len(row) else None)
-            for c in COLUMNS}})
-    if not rows:
-        raise DomainError(422, "import_empty")
-    return rows
+    """The spreadsheet's rows `{"line", "data"}`: the tenant importer's parser, with this
+    template's columns."""
+    return parse_table(table, COLUMNS, REQUIRED_COLUMNS)
 
 
 # ---------------------------------------------------------------- validation
@@ -153,7 +130,7 @@ class _Row:
         s = self.text(col, required=required)
         if s is None:
             return None
-        d = _date(s)
+        d = parse_date(s)
         if d is None:
             self.err(col, "invalid_date")
         return d
@@ -180,12 +157,12 @@ class _Row:
 
 
 def _lookups(db: Session) -> dict:
-    props = {_name_key(p.name): p for p in db.scalars(select(Property))}
+    props = {name_key(p.name): p for p in db.scalars(select(Property))}
     grades: dict[str, PayGrade] = {}
     for g in db.scalars(select(PayGrade)):
-        grades.setdefault(_name_key(g.code), g)
+        grades.setdefault(name_key(g.code), g)
     for g in db.scalars(select(PayGrade)):
-        grades.setdefault(_name_key(g.name), g)
+        grades.setdefault(name_key(g.name), g)
     return {"properties": props, "grades": grades}
 
 
@@ -206,12 +183,12 @@ def _check(db: Session, raw: dict, look: dict, today: date, seen: dict) -> _Row 
 
     prop = None
     if (name := r.text("property")) is not None:
-        prop = look["properties"].get(_name_key(name))
+        prop = look["properties"].get(name_key(name))
         if prop is None:
             r.err("property", "unknown_property")
     grade = None
     if (g := r.text("grade")) is not None:
-        grade = look["grades"].get(_name_key(g))
+        grade = look["grades"].get(name_key(g))
         if grade is None:
             r.err("grade", "unknown_grade")
     if (grade is not None and basis == "gross" and amount is not None and grade.max_basic > 0
@@ -257,7 +234,7 @@ def _check(db: Session, raw: dict, look: dict, today: date, seen: dict) -> _Row 
             if v and v in seen[col]:
                 r.err(col, "duplicate_in_file")
         try:
-            service._normalise(db, clean, None)
+            service.normalise_employee(db, clean, None)
         except DomainError as e:
             r.err(_CODE_COLUMN.get(e.code, "full_name"), e.code)
 
