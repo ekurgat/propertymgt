@@ -8,10 +8,10 @@ import { MemoryRouter } from 'react-router-dom'
 import type { MeOut, MembershipRole } from '../api/types'
 import { cssVariablesResolver, theme } from '../theme'
 
-export function makeMe(role: MembershipRole = 'company_admin', admin = false): MeOut {
+export function makeMe(role: MembershipRole = 'company_admin', admin = false, hrEnabled = false): MeOut {
   return {
     user: { id: 1, email: 'a@b.co', full_name: 'Ann', is_platform_admin: admin },
-    companies: [{ id: 5, name: 'Co', role, roles: [role], status: 'active' }],
+    companies: [{ id: 5, name: 'Co', role, roles: [role], status: 'active', hr_enabled: hrEnabled }],
     active_company_id: 5,
   }
 }

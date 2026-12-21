@@ -51,7 +51,7 @@ const location = () => screen.getByRole('status', { name: 'location' })
 /** A user in company 5 (`roles`) and company 6 (`otherRoles`), active in 5. */
 function twoCompanies(roles: MembershipRole[], otherRoles: MembershipRole[]): MeOut {
   const m = withRoles(...roles)
-  m.companies.push({ id: 6, name: 'Other Co', role: otherRoles[0], roles: otherRoles, status: 'active' })
+  m.companies.push({ id: 6, name: 'Other Co', role: otherRoles[0], roles: otherRoles, status: 'active', hr_enabled: false })
   return m
 }
 
@@ -196,6 +196,26 @@ describe('BackOfficeShell rail', () => {
     renderShell('back', '/dashboard')
     expect(screen.getByText('Co')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Switch company/ })).not.toBeInTheDocument()
+  })
+
+  it('shows the HR & Payroll group only when the company has the module on', () => {
+    current = makeMe('company_admin', false, false)
+    const off = renderShell('back', '/dashboard')
+    expect(screen.queryByRole('region', { name: 'HR & Payroll' })).not.toBeInTheDocument()
+    off.unmount()
+    current = makeMe('company_admin', false, true)
+    renderShell('back', '/dashboard')
+    const group = screen.getByRole('region', { name: 'HR & Payroll' })
+    expect(within(group).getByRole('link', { name: 'Employees' })).toHaveAttribute('href', '/hr/employees')
+    expect(within(group).getByRole('link', { name: 'Payroll' })).toHaveAttribute('href', '/payroll')
+  })
+
+  it('HR & Payroll links follow the role permissions', async () => {
+    current = makeMe('company_staff', false, true) // /roles/mine grants no hr.* keys
+    renderShell('back', '/dashboard')
+    await screen.findByRole('link', { name: 'Tenants' })
+    expect(screen.queryByRole('link', { name: 'Employees' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'HR & Payroll' })).not.toBeInTheDocument()
   })
 
   it('badges Billing when a draft run is waiting and Payments with the unmatched count', async () => {

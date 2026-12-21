@@ -19,6 +19,7 @@ const STATUSES = {
   // tenancies, staff and companies
   active: { label: 'Active', color: 'green' },
   ended: { label: 'Ended', color: 'gray' },
+  exited: { label: 'Exited', color: 'gray' },
   inactive: { label: 'Inactive', color: 'gray' },
   pending: { label: 'Pending', color: 'orange' },
   suspended: { label: 'Suspended', color: 'red' },

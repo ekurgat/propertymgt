@@ -30,6 +30,9 @@ import { InvoiceDetailPage } from './pages/invoices/InvoiceDetailPage'
 import { InvoicesPage } from './pages/invoices/InvoicesPage'
 import { ReadingsPage } from './pages/readings/ReadingsPage'
 import { InboxPage } from './pages/inbox/InboxPage'
+import { ComingSoonPage } from './pages/ComingSoonPage'
+import { EmployeeDetailPage } from './pages/hr/EmployeeDetailPage'
+import { EmployeesPage } from './pages/hr/EmployeesPage'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
 import { PlatformBillingPage } from './pages/platform/PlatformBillingPage'
 import { PlatformDashboardPage } from './pages/platform/PlatformDashboardPage'
@@ -67,7 +70,7 @@ function Home() {
   return <Navigate to={homePath(me)} replace />
 }
 
-const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/maintenance', '/reports', '/settings', '/inbox', '/platform', '/portal']
+const SHELL_PREFIXES = ['/dashboard', '/properties', '/tenants', '/readings', '/billing', '/invoices', '/payments', '/maintenance', '/reports', '/settings', '/inbox', '/hr', '/payroll', '/platform', '/portal']
 
 export default function App() {
   const { pathname } = useLocation()
@@ -105,6 +108,10 @@ export default function App() {
             <Route path="/invoices" element={<RequirePerm perm="billing.view"><InvoicesPage /></RequirePerm>} />
             <Route path="/invoices/:id" element={<RequirePerm perm="billing.view"><InvoiceDetailPage /></RequirePerm>} />
             <Route path="/inbox" element={<InboxPage />} />
+            <Route path="/hr/employees" element={<RequirePerm perm="hr.view"><EmployeesPage /></RequirePerm>} />
+            <Route path="/hr/employees/:id" element={<RequirePerm perm="hr.view"><EmployeeDetailPage /></RequirePerm>} />
+            {/* Task 12 replaces this placeholder with the payroll screens */}
+            <Route path="/payroll" element={<RequirePerm perm="payroll.view"><ComingSoonPage title="Payroll" /></RequirePerm>} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />
             <Route path="/settings/staff" element={<StaffPage />} />
             <Route path="/settings/roles" element={<RequirePerm perm="settings.roles"><RolesPage /></RequirePerm>} />

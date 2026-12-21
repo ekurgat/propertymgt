@@ -5,7 +5,7 @@ import { homePath } from './home'
 function me(roles: MembershipRole[] | null, admin = false): MeOut {
   return {
     user: { id: 1, email: 'a@b.co', full_name: 'A', is_platform_admin: admin },
-    companies: roles ? [{ id: 5, name: 'Co', role: roles[0], roles, status: 'active' }] : [],
+    companies: roles ? [{ id: 5, name: 'Co', role: roles[0], roles, status: 'active', hr_enabled: false }] : [],
     active_company_id: roles ? 5 : null,
   }
 }

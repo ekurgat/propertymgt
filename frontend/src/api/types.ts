@@ -16,6 +16,8 @@ export interface CompanyMembership {
   /** Every active role the user holds in this company, highest first. */
   roles: MembershipRole[]
   status: string
+  /** The HR & Payroll module is switched on for this company (platform admin setting). */
+  hr_enabled: boolean
 }
 
 export interface MeOut {
@@ -138,6 +140,11 @@ export type PermissionKey =
   | 'settings.roles'
   | 'settings.mpesa'
   | 'settings.import'
+  | 'hr.view'
+  | 'hr.manage'
+  | 'payroll.view'
+  | 'payroll.run'
+  | 'payroll.approve'
 
 export interface PermissionInfo {
   key: PermissionKey
@@ -169,6 +176,7 @@ export interface PlatformCompany {
   phone: string | null
   created_at: string
   admin_email: string | null
+  hr_enabled: boolean
 }
 
 // ---------------------------------------------------------------- meter readings
@@ -1270,4 +1278,362 @@ export interface InboxInvoice {
 export interface Inbox {
   unread: number
   invoices: InboxInvoice[]
+}
+
+// ---------------------------------------------------------------- HR & payroll
+// Money is always a 2-decimal string. Fields marked "payroll.view" are null for callers without it.
+
+export type PayMethod = 'mpesa' | 'bank' | 'cash'
+export type EmploymentType = 'permanent' | 'contract' | 'casual' | 'intern'
+export type PayBasis = 'gross' | 'net'
+export type PayItemKind = 'earning' | 'deduction' | 'relief'
+
+export interface PayGrade {
+  id: number
+  name: string
+  code: string
+  /** null without payroll.view */
+  min_basic: string | null
+  max_basic: string | null
+  steps: string[] | null
+  sort_order: number
+}
+
+export interface PayGradeIn {
+  name: string
+  code: string
+  min_basic: string
+  max_basic: string
+  steps?: string[] | null
+  sort_order?: number
+}
+
+export interface Employee {
+  id: number
+  number: string
+  full_name: string
+  id_number: string | null
+  kra_pin: string | null
+  nssf_number: string | null
+  sha_number: string | null
+  phone: string | null
+  email: string | null
+  date_of_birth: string | null
+  gender: string | null
+  job_title: string | null
+  department: string | null
+  property_id: number | null
+  employment_type: EmploymentType
+  start_date: string
+  end_date: string | null
+  exit_reason: string | null
+  status: 'active' | 'exited'
+  disability_exempt: boolean
+  disability_cert_number: string | null
+  disability_cert_expiry: string | null
+  secondary_employment: boolean
+  pay_method: PayMethod
+  mpesa_number: string | null
+  bank_name: string | null
+  bank_branch: string | null
+  bank_account_number: string | null
+  bank_account_name: string | null
+  /** mpesa_number or phone; only when pay_method is mpesa */
+  mpesa_destination: string | null
+  /** payroll.view only */
+  basic: string | null
+  pay_basis: PayBasis | null
+}
+
+/** POST /hr/employees body (PATCH takes any subset). Blank optional text is sent as null. */
+export interface EmployeeIn {
+  full_name: string
+  id_number?: string | null
+  kra_pin?: string | null
+  nssf_number?: string | null
+  sha_number?: string | null
+  phone?: string | null
+  email?: string | null
+  date_of_birth?: string | null
+  gender?: string | null
+  job_title?: string | null
+  department?: string | null
+  property_id?: number | null
+  employment_type?: EmploymentType
+  start_date: string
+  disability_exempt?: boolean
+  disability_cert_number?: string | null
+  disability_cert_expiry?: string | null
+  secondary_employment?: boolean
+  pay_method?: PayMethod
+  mpesa_number?: string | null
+  bank_name?: string | null
+  bank_branch?: string | null
+  bank_account_number?: string | null
+  bank_account_name?: string | null
+}
+
+export interface EmployeeExitIn {
+  end_date: string
+  reason?: string | null
+}
+
+export interface EmployeePay {
+  id: number
+  employee_id: number
+  effective_from: string
+  pay_basis: PayBasis
+  amount: string
+  grade_id: number | null
+  step: number | null
+  reason: string | null
+}
+
+export interface EmployeePayIn {
+  effective_from: string
+  pay_basis: PayBasis
+  amount: string
+  grade_id?: number | null
+  step?: number | null
+  reason?: string | null
+}
+
+export interface RecurringItem {
+  id: number
+  employee_id: number
+  kind: PayItemKind
+  name: string
+  amount: string
+  taxable: boolean
+  reduces_taxable: boolean
+  relief_type: 'insurance' | null
+  /** First of the month, YYYY-MM-DD */
+  from_month: string
+  to_month: string | null
+}
+
+export interface RecurringItemIn {
+  kind: PayItemKind
+  name: string
+  amount: string
+  taxable?: boolean
+  reduces_taxable?: boolean
+  relief_type?: 'insurance' | null
+  from_month: string
+  to_month?: string | null
+}
+
+export type LoanKind = 'loan' | 'advance'
+
+export interface EmployeeLoan {
+  id: number
+  employee_id: number
+  kind: LoanKind
+  principal: string
+  instalment: string
+  opening_recovered: string
+  start_month: string
+  status: 'active' | 'cleared' | 'written_off' | string
+  notes: string | null
+  recovered: string
+  balance: string
+}
+
+export interface EmployeeLoanIn {
+  kind: LoanKind
+  principal: string
+  /** Required for a loan; an advance recovers in one go */
+  instalment?: string | null
+  start_month: string
+  opening_recovered?: string
+  notes?: string | null
+}
+
+export type PayrollRunKind = 'regular' | 'supplementary'
+export type PayrollRunStatus = 'draft' | 'approved' | 'paid'
+
+export interface PayrollRun {
+  id: number
+  year: number
+  month: number
+  kind: PayrollRunKind
+  sequence: number
+  status: PayrollRunStatus
+  statutory_rate_id: number | null
+  totals: Record<string, unknown> | null
+  approved_at: string | null
+  created_at: string
+}
+
+export interface PayrollRunIn {
+  year: number
+  month: number
+  kind?: PayrollRunKind
+}
+
+export interface PayrollLineItem {
+  id: number
+  kind: PayItemKind
+  code: string
+  name: string
+  amount: string
+  taxable: boolean
+  reduces_taxable: boolean
+  source: string
+  loan_id: number | null
+  recurring_item_id: number | null
+}
+
+export interface PayrollLine {
+  id: number
+  employee_id: number
+  /** Frozen copy of the employee at calculation time (full_name, number, pay_method, email, ...) */
+  snapshot: Record<string, unknown>
+  days_in_month: number | null
+  days_worked: number | null
+  basic: string
+  gross: string
+  taxable: string
+  nssf: string
+  shif: string
+  levy: string
+  paye: string
+  total_deductions: string
+  net: string
+  skipped: boolean
+  paid_at: string | null
+  low_net_warning: boolean
+  warnings: string[]
+  items: PayrollLineItem[]
+}
+
+export interface PayrollRunDetail extends PayrollRun {
+  lines: PayrollLine[]
+}
+
+export interface PayrollManualItemIn {
+  kind: PayItemKind
+  name: string
+  amount: string
+  taxable?: boolean
+  reduces_taxable?: boolean
+  relief_type?: 'insurance' | null
+}
+
+export interface MarkPaidIn {
+  method?: PayMethod | null
+  line_ids?: number[] | null
+  reference?: string | null
+}
+
+export interface MarkPaidOut {
+  marked: number
+  already_paid: number
+  run_status: PayrollRunStatus
+}
+
+export interface PayslipEmailOut {
+  queued: number
+  skipped_no_email: number
+}
+
+export interface PayrollSummaryRow {
+  month: number
+  headcount: number
+  gross: string
+  nssf: string
+  shif: string
+  levy: string
+  paye: string
+  other_deductions: string
+  net: string
+  employer_nssf: string
+  employer_levy: string
+}
+
+export interface PayrollPropertyRow extends Omit<PayrollSummaryRow, 'month'> {
+  property_id: number | null
+  property: string
+}
+
+export interface PayrollLoanRow {
+  loan_id: number
+  employee_id: number
+  employee_number: string
+  employee_name: string
+  kind: LoanKind
+  start_month: string
+  principal: string
+  instalment: string
+  recovered: string
+  balance: string
+}
+
+export interface PayeBand {
+  /** null = the open top band */
+  upto: string | null
+  /** 0-1 fraction as a decimal string */
+  rate: string
+}
+
+/** A statutory rate set (platform managed). Rates are 0-1 fractions with 5 decimals; amounts 2 decimals. */
+export interface StatutoryRate {
+  id: number
+  effective_from: string
+  paye_bands: PayeBand[]
+  personal_relief: string
+  disability_exemption: string
+  nssf_rate: string
+  nssf_lel: string
+  nssf_uel: string
+  shif_rate: string
+  shif_min: string
+  shif_cap: string | null
+  levy_employee_rate: string
+  levy_employer_rate: string
+  pension_cap: string
+  insurance_relief_rate: string
+  insurance_relief_cap: string
+  nssf_deductible: boolean
+  shif_deductible: boolean
+  levy_deductible: boolean
+  notes: string | null
+  rate_in_use: boolean
+}
+
+export type StatutoryRateIn = Omit<StatutoryRate, 'id' | 'rate_in_use' | 'notes'> & { notes?: string | null }
+
+export interface EmployeeImportRowError {
+  /** Template column, snake_case */
+  field: string
+  code: string
+}
+
+export interface EmployeeImportRow {
+  line: number
+  data: Record<string, string | null>
+  errors: EmployeeImportRowError[]
+  employee_id: number | null
+  employee_number: string | null
+}
+
+export interface EmployeeImportSummary {
+  rows: number
+  valid: number
+  invalid: number
+  opening_ytd: number
+  loans: number
+  advances: number
+  loan_balance: string
+}
+
+export interface EmployeeImport {
+  id: number
+  filename: string
+  status: 'preview' | 'committed'
+  created_at: string
+  committed_at: string | null
+  uploaded_by_name: string | null
+  summary: EmployeeImportSummary
+  rows: EmployeeImportRow[]
 }

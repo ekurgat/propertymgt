@@ -6,6 +6,7 @@ import {
   IconBuildingSkyscraper,
   IconChartPie,
   IconCash,
+  IconCashBanknote,
   IconChartBar,
   IconCheck,
   IconChevronDown,
@@ -22,6 +23,7 @@ import {
   IconSettings,
   IconShieldLock,
   IconTool,
+  IconUserSquare,
   IconUsers,
   IconUsersGroup,
   type Icon,
@@ -62,6 +64,11 @@ const OPERATIONS: NavItem[] = [
   { to: '/payments', label: 'Payments', icon: IconCash, perm: 'payments.view' },
   { to: '/maintenance', label: 'Maintenance', icon: IconTool, perm: 'maintenance.view' },
   { to: '/reports', label: 'Reports', icon: IconChartBar, perm: 'reports.view' },
+]
+/** Shown only in companies the platform has switched HR & Payroll on for. */
+const HR: NavItem[] = [
+  { to: '/hr/employees', label: 'Employees', icon: IconUserSquare, perm: 'hr.view' },
+  { to: '/payroll', label: 'Payroll', icon: IconCashBanknote, perm: 'payroll.view' },
 ]
 const SETTINGS: NavItem[] = [
   { to: '/inbox', label: 'Inbox', icon: IconInbox, adminOnly: true },
@@ -222,8 +229,9 @@ export function BackOfficeShell() {
   }
 
   const operations = active ? OPERATIONS.filter(allowed) : []
+  const hr = active?.hr_enabled ? HR.filter(allowed) : []
   const settings = active ? SETTINGS.filter(allowed) : []
-  const destinations = [...operations, ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
+  const destinations = [...operations, ...hr, ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
   const name = me.user.full_name || me.user.email
 
   const link = ({ to, label, icon: I }: NavItem) => {
@@ -319,6 +327,7 @@ export function BackOfficeShell() {
             {active && (
               <>
                 <Box>{operations.map(link)}</Box>
+                {hr.length > 0 && <RailGroup label="HR & Payroll">{hr.map(link)}</RailGroup>}
                 <RailGroup label="Settings">{settings.map(link)}</RailGroup>
               </>
             )}
