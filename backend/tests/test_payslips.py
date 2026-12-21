@@ -191,7 +191,7 @@ def test_email_queues_one_row_per_line_with_an_address(admin, approved, owner_en
     sender = use_sender(ConsoleEmailSender())
     r = admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips")
     assert r.status_code == 200, r.text
-    assert r.json() == {"queued": 2, "skipped_no_email": 1}
+    assert r.json() == {"queued": 2, "skipped": 0, "skipped_no_email": 1, "sending_later": 0}
     rows = _outbox(owner_engine)
     assert sorted(x.to_addr for x in rows) == ["anne@example.com", "cara@example.com"]
     ids = {_line(approved["detail"], approved[k])["id"] for k in ("a", "c")}
@@ -240,7 +240,8 @@ def test_attachment_only_for_the_lines_own_company(admin, approved, owner_engine
     sender = ConsoleEmailSender()
     monkeypatch.setattr("app.jobs.email_outbox.get_email_sender", lambda: sender)
     drain_outbox(None)
-    assert [e.attachments for e in sender.sent] == [()]
+    assert sender.sent == []  # never "your payslip is attached" without it
+    assert [x.status for x in _outbox(owner_engine)] == ["failed"]
 
 
 # --- fix round 1: text fitting and email fallback -------------------------------------------
@@ -288,7 +289,7 @@ def test_email_falls_back_to_current_employee_email(admin, approved, owner_engin
     r = admin.patch(f"/api/hr/employees/{approved['b']}", json={"email": "bob@example.com"})
     assert r.status_code == 200, r.text
     r = admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips")
-    assert r.json() == {"queued": 3, "skipped_no_email": 0}
+    assert r.json() == {"queued": 3, "skipped": 0, "skipped_no_email": 0, "sending_later": 0}
     assert "bob@example.com" in [x.to_addr for x in _outbox(owner_engine)]
 
 
@@ -339,3 +340,88 @@ def test_reliefs_block_is_drawn_below_the_last_deduction_row():
         last_row, reliefs = ys["Housing Levy"], ys["Reliefs (reduce PAYE)"]
         assert reliefs <= last_row - row, (size, last_row, reliefs)
         assert ys["Employer contributions (not deducted)"] <= reliefs - row
+
+
+# --- final review fixes: I-4 email at scale and payslip size, M-1, M-2 --------------------------
+
+
+def test_payslip_with_a_large_logo_stays_small(admin, approved):
+    import os
+    from io import BytesIO
+
+    from PIL import Image
+    big = BytesIO()
+    Image.frombytes("RGB", (560, 500), os.urandom(560 * 500 * 3)).save(big, "PNG")
+    assert len(big.getvalue()) > 700_000  # an incompressible ~0.8 MB upload
+    r = admin.post("/api/company/logo", files={"file": ("logo.png", big.getvalue(), "image/png")})
+    assert r.status_code == 200, r.text
+    line = _line(approved["detail"], approved["a"])
+    pdf = admin.get(f"/api/payroll/lines/{line['id']}/payslip").content
+    assert pdf.startswith(b"%PDF") and b"/DCTDecode" in pdf  # the logo is drawn, as a JPEG
+    assert len(pdf) < 150_000, len(pdf)
+    many = admin.get(f"/api/payroll/runs/{approved['run']}/payslips").content
+    assert len(many) < 150_000 * 3
+
+
+def test_email_twice_skips_lines_already_emailed_unless_resend(admin, approved, owner_engine,
+                                                              use_sender):  # noqa: F811
+    sender = use_sender(ConsoleEmailSender())
+    url = f"/api/payroll/runs/{approved['run']}/email-payslips"
+    assert admin.post(url).json()["queued"] == 2
+    r = admin.post(url)
+    assert r.json() == {"queued": 0, "skipped": 2, "skipped_no_email": 1, "sending_later": 0}
+    assert len(_outbox(owner_engine)) == 2 and len(sender.sent) == 2
+    # a failed payslip email is queued again without resend
+    with owner_engine.begin() as c:
+        c.execute(text("update email_outbox set status = 'failed' where to_addr = 'anne@example.com'"))
+    r = admin.post(url)
+    assert (r.json()["queued"], r.json()["skipped"]) == (1, 1)
+    r = admin.post(url, params={"resend": "true"})
+    assert (r.json()["queued"], r.json()["skipped"]) == (2, 0)
+    assert len(_outbox(owner_engine)) == 5
+
+
+def test_only_the_first_payslip_emails_are_sent_at_once(admin, approved, owner_engine,
+                                                        use_sender, monkeypatch):  # noqa: F811
+    sender = use_sender(ConsoleEmailSender())
+    monkeypatch.setattr("app.payroll.router.SEND_NOW", 1)
+    r = admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips")
+    assert r.json()["queued"] == 2 and r.json()["sending_later"] == 1
+    assert len(sender.sent) == 1
+    assert sorted(x.status for x in _outbox(owner_engine)) == ["pending", "sent"]
+    job = ConsoleEmailSender()
+    monkeypatch.setattr("app.jobs.email_outbox.get_email_sender", lambda: job)
+    drain_outbox(None)
+    assert len(job.sent) == 1 and job.sent[0].attachments
+    assert [x.status for x in _outbox(owner_engine)] == ["sent", "sent"]
+
+
+def test_payslip_email_of_a_reopened_run_is_not_sent(admin, approved, owner_engine, monkeypatch):
+    line = _line(approved["detail"], approved["a"])
+    with owner_engine.begin() as c:
+        c.execute(text("insert into email_outbox (company_id, to_addr, subject, body_enc, "
+                       "payroll_line_id) values (:c, 'anne@example.com', 'S', :b, :l)"),
+                  {"c": _company(owner_engine), "b": encrypt("attached"), "l": line["id"]})
+    assert admin.post(f"/api/payroll/runs/{approved['run']}/reopen").status_code == 200
+    sender = ConsoleEmailSender()
+    monkeypatch.setattr("app.jobs.email_outbox.get_email_sender", lambda: sender)
+    drain_outbox(None)
+    assert sender.sent == []
+    with owner_engine.connect() as c:
+        status, err = c.execute(text("select status, last_error from email_outbox")).one()
+    assert (status, err) == ("failed", "payslip_unavailable")
+
+
+def test_refresh_after_reopen_drops_an_emailed_ex_employee(admin, approved, owner_engine,
+                                                           use_sender):  # noqa: F811
+    use_sender(ConsoleEmailSender())
+    assert admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips").json()["queued"] == 2
+    assert admin.post(f"/api/payroll/runs/{approved['run']}/reopen").status_code == 200
+    r = admin.post(f"/api/hr/employees/{approved['a']}/exit", json={"end_date": "2026-10-31"})
+    assert r.status_code == 200, r.text
+    r = admin.post(f"/api/payroll/runs/{approved['run']}/refresh")
+    assert r.status_code == 200, r.text
+    assert approved["a"] not in {l["employee_id"] for l in r.json()["lines"]}
+    rows = _outbox(owner_engine)
+    by_addr = {x.to_addr: x.payroll_line_id for x in rows}
+    assert by_addr["anne@example.com"] is None and by_addr["cara@example.com"] is not None

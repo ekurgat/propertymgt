@@ -185,7 +185,7 @@ function PayslipsTab({ run, fail, canEmail }: { run: PayrollRunDetail; fail: (e:
   const [sent, setSent] = useState<PayslipEmailOut | null>(null)
   const qc = useQueryClient()
   const email = useMutation({
-    mutationFn: () => api<PayslipEmailOut>(`/payroll/runs/${run.id}/email-payslips`, { method: 'POST' }),
+    mutationFn: (resend: boolean) => api<PayslipEmailOut>(`/payroll/runs/${run.id}/email-payslips${resend ? '?resend=true' : ''}`, { method: 'POST' }),
     onSuccess: (r) => {
       setSent(r)
       invalidateRuns(qc, run.id)
@@ -234,9 +234,9 @@ function PayslipsTab({ run, fail, canEmail }: { run: PayrollRunDetail; fail: (e:
               onClick={() =>
                 confirmAction({
                   title: 'Email payslips?',
-                  message: 'Each employee with an email address receives their payslip as a PDF.',
+                  message: 'Each employee with an email address receives their payslip as a PDF. Employees already emailed for this run are skipped.',
                   confirm: 'Send payslips',
-                  onConfirm: () => email.mutate(),
+                  onConfirm: () => email.mutate(false),
                 })
               }
             >
@@ -248,7 +248,29 @@ function PayslipsTab({ run, fail, canEmail }: { run: PayrollRunDetail; fail: (e:
     >
       {sent && (
         <Alert color="green" variant="light" m="md">
-          Queued: {sent.queued}. Skipped, no email: {sent.skipped_no_email}.
+          <Group gap="sm" justify="space-between" wrap="nowrap">
+            <span>
+              {sent.queued} queued, {sent.skipped} already sent. Skipped, no email: {sent.skipped_no_email}.
+              {sent.sending_later > 0 && ` ${sent.sending_later} will be sent later by the email job.`}
+            </span>
+            {sent.skipped > 0 && canEmail && (
+              <Button
+                size="compact-xs"
+                variant="default"
+                onClick={() =>
+                  confirmAction({
+                    title: 'Send payslips again?',
+                    message: `The ${sent.skipped} employee${sent.skipped === 1 ? '' : 's'} already emailed receive their payslip a second time.`,
+                    confirm: 'Resend payslips',
+                    danger: true,
+                    onConfirm: () => email.mutate(true),
+                  })
+                }
+              >
+                Resend to all
+              </Button>
+            )}
+          </Group>
         </Alert>
       )}
       {rows.length === 0 ? <EmptyState title="No payslips" description="Every employee is skipped in this run." /> : <DataTable caption="Payslips" rows={rows} rowKey={(l) => l.id} columns={columns} minWidth={640} />}

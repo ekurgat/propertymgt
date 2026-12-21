@@ -12,7 +12,7 @@ from app.auth.deps import CompanyContext
 from app.emailer import OutboxSender, get_after_commit_sender
 from app.errors import DomainError
 from app.hr.deps import require_hr
-from app.models import Company, Employee
+from app.models import Company, EmailOutbox, Employee
 from app.payroll import payments, payslip_pdf, reports, runs
 from app.payroll.schemas import (
     ItemPatch,
@@ -164,13 +164,27 @@ def run_payslips(payroll_run_id: int, ctx: PayView, per_page: Annotated[int, Que
     return _pdf(payslip_pdf.payslips_filename(run), payslip_pdf.render_payslips_pdf(datas, per_page))
 
 
+SEND_NOW = 20  # payslip emails delivered right after the request; the email job sends the rest
+
+
 @router.post("/runs/{payroll_run_id}/email-payslips")
-def email_payslips(payroll_run_id: int, ctx: PayApprove, sender: Sender) -> dict:
+def email_payslips(payroll_run_id: int, ctx: PayApprove, sender: Sender,
+                   resend: bool = False) -> dict:
+    """Queue one payslip email per printable line with an address. Lines that already have a
+    pending or sent payslip email are skipped (`skipped`) unless `resend`; a failed one is
+    queued again. The first SEND_NOW go out right after the response, the rest with the email
+    job."""
     run = payslip_pdf.approved_run(ctx.db, payroll_run_id)
     company = ctx.db.get(Company, ctx.company_id).name
     month = f"{date(run.year, run.month, 1):%B %Y}"
-    queued = skipped = 0
+    queued = skipped = already = 0
     lines = payslip_pdf.printable_lines(ctx.db, run)
+    if not resend and lines:
+        emailed = set(ctx.db.scalars(select(EmailOutbox.payroll_line_id).where(
+            EmailOutbox.payroll_line_id.in_([l.id for l in lines]),
+            EmailOutbox.status != "failed")))
+        already = sum(1 for l in lines if l.id in emailed)
+        lines = [l for l in lines if l.id not in emailed]
     # an address is contact info, not a frozen figure: fall back to the employee's current one
     missing = [l.employee_id for l in lines if not (l.snapshot or {}).get("email")]
     current = {i: e for i, e in ctx.db.execute(select(Employee.id, Employee.email)
@@ -184,12 +198,14 @@ def email_payslips(payroll_run_id: int, ctx: PayApprove, sender: Sender) -> dict
         sender.send(to, f"Payslip {month} \u2013 {company}",
                     f"Dear {snap.get('full_name') or 'colleague'},\n\n"
                     f"Your payslip for {month} is attached to this email.\n\n{company}\n",
-                    payroll_line_id=line.id)
+                    payroll_line_id=line.id, deliver_now=queued < SEND_NOW)
         queued += 1
+    out = {"queued": queued, "skipped": already, "skipped_no_email": skipped,
+           "sending_later": max(queued - SEND_NOW, 0)}
     write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
                 action="payroll.payslips.emailed", entity_type="payroll_run", entity_id=run.id,
-                data={"queued": queued, "skipped_no_email": skipped})
-    return {"queued": queued, "skipped_no_email": skipped}
+                data={**out, "resend": resend})
+    return out
 
 
 # --- payment lists ---------------------------------------------------------------------------

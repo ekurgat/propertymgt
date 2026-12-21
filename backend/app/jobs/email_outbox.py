@@ -59,6 +59,14 @@ def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | No
             return None
         try:
             attachments = _attachments(db, row)
+            if row.payroll_line_id is not None and not attachments:
+                # "Your payslip is attached" without the payslip (the run was reopened, the
+                # line skipped, or another company's line): never send it.
+                row.status, row.body_enc = "failed", None
+                row.last_error = "payslip_unavailable"
+                logger.warning("jobs: email_outbox %s: payslip unavailable, not sent", row.id)
+                db.commit()
+                return "failed"
             if attachments:  # only then: senders without attachment support keep working
                 sender.send(row.to_addr, row.subject, decrypt(row.body_enc or ""), attachments)
             else:

@@ -53,7 +53,8 @@ beforeEach(() => {
     if (path === '/roles/mine') return { permissions }
     if (path === '/payroll/runs/9' && !init?.method) return run
     if (init?.method && fail) throw fail
-    if (path === '/payroll/runs/9/email-payslips') return { queued: 2, skipped_no_email: 1 }
+    if (path === '/payroll/runs/9/email-payslips') return { queued: 2, skipped: 3, skipped_no_email: 1, sending_later: 0 }
+    if (path === '/payroll/runs/9/email-payslips?resend=true') return { queued: 5, skipped: 0, skipped_no_email: 1, sending_later: 0 }
     if (path === '/payroll/runs/9/mark-paid') return { marked: 1, already_paid: 0, run_status: 'approved' }
     if (path === '/properties') return [{ id: 3, name: 'Elim Springs' }]
     if (path.startsWith('/payroll/line-items/')) return lines[0]
@@ -180,8 +181,20 @@ describe('PayrollRunPage', () => {
     await waitFor(() => expect(mockedBlob).toHaveBeenCalledWith('/payroll/lines/100/payslip'))
     await user.click(await screen.findByRole('button', { name: 'Close preview' }))
     await user.click(screen.getByRole('button', { name: 'Email payslips' }))
-    expect(await screen.findByText(/Queued: 2/)).toBeInTheDocument()
+    expect(await screen.findByText(/2 queued, 3 already sent/)).toBeInTheDocument()
     expect(screen.getByText(/Skipped, no email: 1/)).toBeInTheDocument()
+  })
+
+  it('Payslips tab: offers a resend when some were already sent', async () => {
+    const user = userEvent.setup()
+    run = detail({ status: 'approved' })
+    show()
+    await openTab(user, 'Payslips')
+    await user.click(await screen.findByRole('button', { name: 'Email payslips' }))
+    expect(mocked).toHaveBeenCalledWith('/payroll/runs/9/email-payslips', expect.objectContaining({ method: 'POST' }))
+    await user.click(await screen.findByRole('button', { name: 'Resend to all' })) // confirm runs at once in tests
+    expect(await screen.findByText(/5 queued, 0 already sent/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Resend to all' })).not.toBeInTheDocument()
   })
 
   it('Payments tab: downloads each method list and marks a method paid', async () => {

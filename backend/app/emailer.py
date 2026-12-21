@@ -123,8 +123,10 @@ class OutboxSender:
         return OutboxSender(db, self.sender, self.tasks)
 
     def send(self, to: str, subject: str, body: str, *,
-             payroll_line_id: int | None = None) -> None:
-        """`payroll_line_id`: attach that payslip (rendered when the email is delivered)."""
+             payroll_line_id: int | None = None, deliver_now: bool = True) -> None:
+        """`payroll_line_id`: attach that payslip (rendered when the email is delivered).
+        `deliver_now=False` only queues it: the email job sends it (bulk sends, so one request
+        does not try to deliver hundreds of emails after its response)."""
         # the app role may only INSERT (no RETURNING): take the id from the sequence first
         outbox_id, company_id = self.db.execute(text(
             "select nextval(pg_get_serial_sequence('email_outbox', 'id')), "
@@ -134,7 +136,8 @@ class OutboxSender:
                  "payroll_line_id) values (:id, :c, :to, :s, :b, :l)"),
             {"id": outbox_id, "c": company_id, "to": to, "s": subject, "b": encrypt(body),
              "l": payroll_line_id})
-        self.tasks.add_task(_deliver_after_commit, outbox_id, self.sender)
+        if deliver_now:
+            self.tasks.add_task(_deliver_after_commit, outbox_id, self.sender)
 
 
 def _deliver_after_commit(outbox_id: int, sender: EmailSender) -> None:

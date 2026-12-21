@@ -7,12 +7,14 @@ points from the top-left of its slot and scaled down when a slip with many items
 otherwise fit the slot.
 """
 
+import hashlib
 import re
 from datetime import date, datetime
 from decimal import Decimal
 from io import BytesIO
 from typing import Any, Literal
 
+from PIL import Image
 from reportlab.lib.colors import white
 from reportlab.lib.pagesizes import A4
 from reportlab.lib.utils import ImageReader
@@ -72,11 +74,42 @@ def loan_balance_after(db: Session, loan_id: int, run: PayrollRun) -> Decimal:
     return loan.principal - loan.opening_recovered - paid
 
 
+LOGO_BOX_PX = (300, 120)  # the logo is drawn at most 90 x 36 pt: ~240 dpi at this size
+_small_logos: dict[bytes, bytes | None] = {}  # sha256 of the uploaded logo -> payslip logo
+
+
+def small_logo(raw: bytes | None) -> bytes | None:
+    """The company logo as a payslip needs it: scaled down to fit LOGO_BOX_PX and re-encoded as
+    JPEG (transparency flattened onto the white page), so a payslip stays a few tens of KB
+    instead of carrying the full upload. Cached per logo content, so print-all and each
+    payslip email decode the upload once per process. None when it cannot be decoded."""
+    if not raw:
+        return None
+    key = hashlib.sha256(raw).digest()
+    if key in _small_logos:
+        return _small_logos[key]
+    try:
+        with Image.open(BytesIO(raw)) as im:
+            im.thumbnail(LOGO_BOX_PX)
+            rgba = im.convert("RGBA")
+            flat = Image.new("RGB", rgba.size, (255, 255, 255))
+            flat.paste(rgba, mask=rgba.getchannel("A"))
+            out = BytesIO()
+            flat.save(out, "JPEG", quality=85, optimize=True)
+            small = out.getvalue()
+    except (OSError, ValueError, Image.DecompressionBombError):
+        small = None
+    if len(_small_logos) >= 32:
+        _small_logos.clear()
+    _small_logos[key] = small
+    return small
+
+
 def company_profile(db: Session, company_id: int) -> dict[str, Any]:
     co = db.get(Company, company_id)
     return {"name": co.name, "email": co.email, "phone": co.phone, "po_box": co.po_box,
             "address": co.address,
-            "logo_file": storage.read(co.logo_path) if co.logo_path else None}
+            "logo_file": small_logo(storage.read(co.logo_path)) if co.logo_path else None}
 
 
 def approved_run(db: Session, run_id: int) -> PayrollRun:
