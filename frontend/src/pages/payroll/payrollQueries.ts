@@ -30,6 +30,8 @@ export const kindLabel = (k: string) => (k === 'supplementary' ? 'Supplementary'
 export const lineName = (l: PayrollLine) => String(l.snapshot.full_name ?? `Employee ${l.employee_id}`)
 export const linePayMethod = (l: PayrollLine) => String(l.snapshot.pay_method ?? '')
 
+export const RATES_CHANGED = 'Statutory rates changed — refresh the payroll first.'
+
 const MESSAGES: Record<string, string> = {
   run_stale: 'Payroll inputs changed since this draft was calculated. Refresh the draft, then approve.',
   net_unreachable: 'The net pay cannot be reached with the current items.',
@@ -59,6 +61,7 @@ export function payrollError(err: unknown, lines: PayrollLine[] = []): string {
       const names = list.map((e) => e.name ?? e.number).filter(Boolean).join(', ')
       return names ? `${friendlyError(err)} Missing for: ${names}.` : friendlyError(err)
     }
+    if (err.code === 'run_stale' && err.extra.reason === 'rates_changed') return RATES_CHANGED
     if (MESSAGES[err.code]) return MESSAGES[err.code]
   }
   return friendlyError(err)

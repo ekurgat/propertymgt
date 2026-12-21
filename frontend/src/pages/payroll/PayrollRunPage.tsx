@@ -17,6 +17,15 @@ import { invalidateLoans, invalidateRuns, kindLabel, lineName, linePayMethod, mo
 
 type Act = (fn: () => Promise<unknown>, done?: string, loans?: boolean) => void
 
+/** Warnings the server puts on a line's snapshot, shown as badges next to the employee. */
+const LINE_WARNINGS: Record<string, { label: string; hint: string }> = {
+  no_pay_set: { label: 'No pay set', hint: 'This employee has no basic pay for this month. Add a pay change on their Pay tab, then refresh.' },
+  disability_cert_expired: {
+    label: 'Disability cert expired',
+    hint: 'The disability exemption certificate expired before this month, so PAYE is charged in full. Update the expiry date on the employee, then refresh.',
+  },
+}
+
 // ---------------------------------------------------------------- lines
 
 function LinesTab({ run, canEdit, act }: { run: PayrollRunDetail; canEdit: boolean; act: Act }) {
@@ -35,6 +44,14 @@ function LinesTab({ run, canEdit, act }: { run: PayrollRunDetail; canEdit: boole
               <Badge size="xs" variant="light" color="orange">Low net</Badge>
             </Tooltip>
           )}
+          {l.warnings.map((w) => {
+            const known = LINE_WARNINGS[w]
+            return (
+              <Tooltip key={w} label={known?.hint ?? w}>
+                <Badge size="xs" variant="light" color="red">{known?.label ?? w}</Badge>
+              </Tooltip>
+            )
+          })}
         </Group>
       ),
     },

@@ -133,6 +133,8 @@ const MESSAGES: Record<string, string> = {
   item_not_found: 'That item could not be found.',
   loan_not_found: 'That loan could not be found.',
   loan_not_active: 'Only an active loan or advance can be written off.',
+  loan_balance_exceeded: 'A loan deduction in this run is more than the loan still owes (another run already recovered it). Refresh the draft, then approve.',
+  item_in_use: 'This item is already on an approved payroll, so it cannot be removed. End it from a month instead.',
   month_not_month_start: 'Choose the first day of a month.',
   instalment_required: 'Enter the monthly instalment for a loan.',
   instalment_exceeds_principal: 'The instalment cannot be more than the amount lent.',

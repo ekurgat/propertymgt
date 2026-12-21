@@ -59,6 +59,7 @@ def test_mpesa_csv(admin, approved):
     assert len(rows) == 3
     assert rows[1] == ["Bob Mpesa", "254712345678", f"{float(_net(approved, 'b')):.2f}"]
     assert rows[2][0] == "Dan Mpesa" and rows[2][1] == "254722000111"
+    assert all(row[2].endswith(".00") for row in rows[1:])  # M-Pesa pays whole shillings
 
 
 def test_bank_csv(admin, approved):

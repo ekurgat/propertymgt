@@ -1,5 +1,6 @@
 """Payroll runs: monthly and supplementary runs, draft editing, approve, reopen."""
 
+from decimal import ROUND_HALF_UP
 from decimal import Decimal as D
 
 import pytest
@@ -43,6 +44,11 @@ def _line(detail, emp):
 
 def _item(line, code):
     return next(i for i in line["items"] if i["code"] == code)
+
+
+def _whole(v) -> D:
+    """Net pay as paid: rounded half-up to a whole shilling."""
+    return D(v).quantize(D(1), rounding=ROUND_HALF_UP)
 
 
 def _audit(owner_engine, action):
@@ -100,9 +106,9 @@ def test_regular_run_lines_and_proration(admin, three, owner_engine):
 def test_30k_line_matches_calculator(admin, three):
     run = _run(admin).json()
     f = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), three["full"])
-    assert (f["gross"], f["nssf"], f["shif"], f["levy"]) == ("30000.00", "1800.00", "825.00", "450.00")
+    assert (f["gross"], f["nssf"], f["shif"], f["levy"]) == ("30000.25", "1800.00", "825.00", "450.00")
     assert (f["taxable"], f["paye"], f["total_deductions"], f["net"]) == (
-        "26925.00", "731.25", "3806.25", "26193.75")
+        "26925.00", "731.25", "3806.25", "26194.00")  # net rounded: +0.25
     assert _item(f, "NSSF_ER")["amount"] == "1800.00" and _item(f, "LEVY_ER")["kind"] == "employer"
     assert _item(f, "PAYE")["kind"] == "statutory"
     assert f["low_net_warning"] is False and f["warnings"] == []
@@ -120,7 +126,7 @@ def test_net_basis_grosses_up_to_agreed_net(admin):
     e = _emp(admin, amount="26193.75", basis="net")
     run = _run(admin).json()
     line = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), e)
-    assert line["basic"] == "30000.00" and line["net"] == "26193.75"
+    assert line["basic"] == "30000.00" and line["net"] == "26194.00"  # rounded
 
 
 def test_second_regular_run_is_refused(admin, three):
@@ -141,7 +147,7 @@ def test_loan_due_appears_as_deduction(admin, three):
     f = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), three["full"])
     loan = _item(f, "LOAN")
     assert (loan["kind"], loan["source"], loan["amount"]) == ("deduction", "loan", "2000.00")
-    assert f["net"] == "24193.75" and f["paye"] == "731.25"
+    assert f["net"] == "24194.00" and f["paye"] == "731.25"
 
 
 def test_manual_allowance_recomputes_paye_and_delete(admin, three, owner_engine):
@@ -152,8 +158,9 @@ def test_manual_allowance_recomputes_paye_and_delete(admin, three, owner_engine)
     assert r.status_code == 201, r.text
     line = r.json()
     expected = compute(PayInput(D(40000), (), False, False), seed_rules())
-    assert line["gross"] == "40000.00" and line["paye"] == f"{expected.paye:.2f}"
-    assert line["net"] == f"{expected.net:.2f}"
+    assert D(line["gross"]) - D(_item(line, "ROUNDING")["amount"]) == D(40000)
+    assert line["paye"] == f"{expected.paye:.2f}"
+    assert D(line["net"]) == _whole(expected.net)
     manual = _item(line, "MANUAL")
     assert manual["source"] == "manual"
     r = admin.delete(f"/api/payroll/line-items/{_item(line, 'PAYE')['id']}")
@@ -167,13 +174,13 @@ def test_manual_allowance_recomputes_paye_and_delete(admin, three, owner_engine)
 def test_skip_removes_from_totals(admin, three, owner_engine):
     run = _run(admin).json()
     d = admin.get(f"/api/payroll/runs/{run['id']}").json()
-    assert d["totals"]["headcount"] == 2 and d["totals"]["gross"] == "60000.00"
+    assert d["totals"]["headcount"] == 2 and d["totals"]["gross"] == "60000.50"  # 2 x 0.25 rounding
     j = _line(d, three["joiner"])
     r = admin.patch(f"/api/payroll/lines/{j['id']}", json={"skipped": True})
     assert r.status_code == 200 and r.json()["skipped"] is True
     t = admin.get(f"/api/payroll/runs/{run['id']}").json()["totals"]
-    assert t["headcount"] == 1 and t["gross"] == "30000.00" and t["paye"] == "731.25"
-    assert t["net"] == "26193.75" and t["employer_nssf"] == "1800.00"
+    assert t["headcount"] == 1 and t["gross"] == "30000.25" and t["paye"] == "731.25"
+    assert t["net"] == "26194.00" and t["employer_nssf"] == "1800.00"
     assert _audit(owner_engine, "payroll.line.skipped") == 1
 
 
@@ -207,7 +214,8 @@ def test_refresh_picks_up_new_employee_and_keeps_manual(admin, three, owner_engi
     assert r.status_code == 200
     d = r.json()
     assert late in {l["employee_id"] for l in d["lines"]}
-    assert _line(d, three["full"])["gross"] == "31000.00"
+    f = _line(d, three["full"])
+    assert D(f["gross"]) - D(_item(f, "ROUNDING")["amount"]) == D(31000)
     assert _audit(owner_engine, "payroll.run.refreshed") == 1
 
 
@@ -326,13 +334,13 @@ def test_supplementary_run(admin, three):
     combined = compute(PayInput(D(30000), (Item("earning", "MANUAL", "Bonus", D(10000)),),
                                 False, False), rules)
     single = compute(PayInput(D(30000), (), False, False), rules)
-    assert b["gross"] == "10000.00"
+    assert D(b["gross"]) - D(_item(b, "ROUNDING")["amount"]) == D(10000)
     assert D(b["paye"]) == combined.paye - single.paye
     assert D(b["nssf"]) == combined.nssf - single.nssf
     assert D(b["shif"]) == combined.shif - single.shif
     assert D(b["levy"]) == combined.levy - single.levy
-    assert D(b["net"]) == D(10000) - (combined.paye - single.paye) - (
-        combined.nssf - single.nssf) - (combined.shif - single.shif) - (combined.levy - single.levy)
+    assert D(b["net"]) == _whole(D(10000) - (combined.paye - single.paye) - (
+        combined.nssf - single.nssf) - (combined.shif - single.shif) - (combined.levy - single.levy))
 
     assert admin.post(f"/api/payroll/runs/{sup['id']}/approve").status_code == 200
     # a later supplementary run blocks reopening the regular run
@@ -437,3 +445,127 @@ def test_prior_ignores_later_runs(admin, three, owner_engine, world):
                                 False, False), rules)
     single = compute(PayInput(D(30000), (), False, False), rules)
     assert D(_line(d, three["full"])["paye"]) == combined.paye - single.paye
+
+
+# --- final review fixes: I-1 rates changed, I-5 rounding, I-6 certificate expiry, M-7 ---------
+
+
+def test_newer_rate_row_blocks_approve_until_refresh(admin, three, owner_engine):
+    run = _run(admin).json()
+    newer = _add_rate(owner_engine, "2026-11-01")  # e.g. a corrected rate set for the month
+    assert newer != run["statutory_rate_id"]
+    r = admin.post(f"/api/payroll/runs/{run['id']}/approve")
+    assert r.status_code == 409, r.text
+    assert (r.json()["detail"], r.json()["reason"]) == ("run_stale", "rates_changed")
+    d = admin.post(f"/api/payroll/runs/{run['id']}/refresh").json()
+    assert d["statutory_rate_id"] == newer
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+
+
+def test_supplementary_approve_keeps_regular_rates(admin, three, owner_engine):
+    reg = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{reg['id']}/approve").status_code == 200
+    sup = _run(admin, kind="supplementary").json()
+    admin.post(f"/api/payroll/runs/{sup['id']}/lines", json={"employee_id": three["full"]})
+    _add_rate(owner_engine, "2026-11-01")
+    assert admin.post(f"/api/payroll/runs/{sup['id']}/approve").status_code == 200
+
+
+def test_net_pay_rounded_up_with_a_rounding_earning(admin, three):
+    run = _run(admin).json()
+    f = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), three["full"])
+    rounding = _item(f, "ROUNDING")
+    assert (rounding["kind"], rounding["source"], rounding["name"], rounding["amount"]) == (
+        "earning", "rounding", "Rounding", "0.25")
+    assert rounding["taxable"] is False
+    # statutory figures are those of the unrounded 30k payslip
+    assert (f["paye"], f["nssf"], f["shif"], f["levy"], f["taxable"]) == (
+        "731.25", "1800.00", "825.00", "450.00", "26925.00")
+    assert (f["gross"], f["total_deductions"], f["net"]) == ("30000.25", "3806.25", "26194.00")
+
+
+def test_net_pay_rounded_down_with_a_rounding_deduction(admin, three):
+    run = _run(admin).json()
+    f = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), three["full"])
+    r = admin.post(f"/api/payroll/lines/{f['id']}/items",
+                   json={"kind": "deduction", "name": "Canteen", "amount": "0.30"})
+    assert r.status_code == 201, r.text
+    line = r.json()
+    rounds = [i for i in line["items"] if i["code"] == "ROUNDING"]
+    assert len(rounds) == 1  # replaced, never stacked
+    assert (rounds[0]["kind"], rounds[0]["amount"]) == ("deduction", "0.45")
+    assert rounds[0]["reduces_taxable"] is False
+    assert (line["gross"], line["net"], line["paye"]) == ("30000.00", "26193.00", "731.25")
+    r = admin.patch(f"/api/payroll/line-items/{rounds[0]['id']}", json={"amount": "1"})
+    assert r.status_code == 409 and r.json()["detail"] == "item_not_editable"
+    r = admin.delete(f"/api/payroll/line-items/{rounds[0]['id']}")
+    assert r.status_code == 409 and r.json()["detail"] == "item_not_manual"
+    # approve still matches (the stored rounding item is part of the stored figures)
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+
+
+def test_whole_net_needs_no_rounding_item(admin):
+    e = _emp(admin, amount="26194", basis="net")
+    run = _run(admin).json()
+    line = _line(admin.get(f"/api/payroll/runs/{run['id']}").json(), e)
+    assert line["net"] == "26194.00"
+    assert not [i for i in line["items"] if i["code"] == "ROUNDING"]
+
+
+def test_run_totals_and_payment_list_are_whole_shillings(admin, three):
+    run = _run(admin).json()
+    d = admin.get(f"/api/payroll/runs/{run['id']}").json()
+    assert all(D(l["net"]) == D(l["net"]).to_integral_value() for l in d["lines"])
+    assert d["totals"]["net"] == "52388.00"
+    assert D(d["totals"]["gross"]) - D(d["totals"]["nssf"]) - D(d["totals"]["shif"]) - D(
+        d["totals"]["levy"]) - D(d["totals"]["paye"]) - D(d["totals"]["other_deductions"]) == D(
+        d["totals"]["net"])
+
+
+def test_supplementary_net_is_rounded_and_prior_rounding_ignored(admin, three):
+    reg = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{reg['id']}/approve").status_code == 200
+    sup = _run(admin, kind="supplementary").json()
+    line = admin.post(f"/api/payroll/runs/{sup['id']}/lines",
+                      json={"employee_id": three["full"]}).json()
+    b = admin.post(f"/api/payroll/lines/{line['id']}/items",
+                   json={"kind": "earning", "name": "Bonus", "amount": "10000"}).json()
+    rules = seed_rules()
+    combined = compute(PayInput(D(30000), (Item("earning", "MANUAL", "Bonus", D(10000)),),
+                                False, False), rules)
+    single = compute(PayInput(D(30000), (), False, False), rules)
+    assert D(b["paye"]) == combined.paye - single.paye
+    unrounded = D(10000) - (combined.paye - single.paye) - (combined.nssf - single.nssf) - (
+        combined.shif - single.shif) - (combined.levy - single.levy)
+    assert D(b["net"]) == _whole(unrounded)
+    assert D(b["net"]) == D(b["net"]).to_integral_value()
+    assert admin.post(f"/api/payroll/runs/{sup['id']}/approve").status_code == 200
+
+
+def test_expired_disability_certificate_is_not_exempt(admin):
+    expired = _emp(admin, amount="200000", full_name="Expired Cert", disability_exempt=True,
+                   disability_cert_number="NCPWD/1", disability_cert_expiry="2026-10-31")
+    valid = _emp(admin, amount="200000", full_name="Valid Cert", disability_exempt=True,
+                 disability_cert_number="NCPWD/2", disability_cert_expiry="2026-11-01")
+    plain = _emp(admin, amount="200000", full_name="Not Disabled")
+    run = _run(admin).json()
+    d = admin.get(f"/api/payroll/runs/{run['id']}").json()
+    x, v, p = _line(d, expired), _line(d, valid), _line(d, plain)
+    assert x["snapshot"]["disability_exempt"] is False
+    assert x["warnings"] == ["disability_cert_expired"]
+    assert x["paye"] == p["paye"]
+    assert v["snapshot"]["disability_exempt"] is True and v["warnings"] == []
+    assert D(v["paye"]) < D(x["paye"])
+
+
+def test_over_recovery_at_approve_is_loan_balance_exceeded(admin, three):
+    r = admin.post(f"/api/hr/employees/{three['full']}/loans",
+                   json={"kind": "loan", "principal": "3000", "instalment": "2000",
+                         "start_month": "2026-10-01"})
+    assert r.status_code == 201, r.text
+    oct_run = _run(admin, month=10).json()
+    nov_run = _run(admin, month=11).json()  # both drafts carry a 2,000 instalment
+    assert admin.post(f"/api/payroll/runs/{oct_run['id']}/approve").status_code == 200
+    r = admin.post(f"/api/payroll/runs/{nov_run['id']}/approve")
+    assert r.status_code == 409 and r.json()["detail"] == "loan_balance_exceeded"
+    assert r.json()["employee_id"] == three["full"]

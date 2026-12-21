@@ -11,7 +11,7 @@ import { confirmAction } from '../../ui/confirm'
 import { invalidateRuns, lineName, payrollError, runQuery } from './payrollQueries'
 
 const KIND_LABEL: Record<string, string> = { earning: 'Earning', deduction: 'Deduction', relief: 'Relief', statutory: 'Statutory' }
-const SOURCE_LABEL: Record<string, string> = { basic: 'Basic pay', recurring: 'Recurring', manual: 'This run', loan: 'Loan', advance: 'Advance', statutory: 'Calculated' }
+const SOURCE_LABEL: Record<string, string> = { basic: 'Basic pay', recurring: 'Recurring', manual: 'This run', loan: 'Loan', advance: 'Advance', statutory: 'Calculated', rounding: 'Net pay to whole shillings' }
 
 function ItemRow({ item, onWrite }: { item: PayrollLineItem; onWrite: (fn: () => Promise<unknown>, done: string, onOk?: () => void) => void }) {
   const editable = ['manual', 'loan', 'advance'].includes(item.source)

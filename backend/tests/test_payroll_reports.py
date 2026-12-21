@@ -86,7 +86,7 @@ def test_by_property_groups_unassigned_under_head_office(admin, approved, prop):
     totals = approved["run"]["totals"]
     for f in FIGS:
         assert sum(D(x[f]) for x in rows) == D(totals[f]), f
-    assert D(rows[1]["gross"]) == D("60000")
+    assert D(rows[1]["gross"]) == D("60000.35")  # 60,000 basic + 0.35 net-pay rounding
     assert admin.get("/api/payroll/reports/by-property?year=2026&month=10").json() == []
 
 

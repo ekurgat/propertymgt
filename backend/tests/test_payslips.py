@@ -65,7 +65,7 @@ def test_single_payslip_pdf(admin, approved):
     assert r.content.startswith(b"%PDF")
     assert re.search(r'filename="Payslip-[^"]+-2026-11\.pdf"', r.headers["content-disposition"])
     t = _pdf_text(r.content)
-    for s in ("Anne Cash", "26,193.75", "PAYE", "NSSF", "SHIF", "Housing Levy", "PAYSLIP",
+    for s in ("Anne Cash", "26,194.00", "Rounding", "0.25", "PAYE", "NSSF", "SHIF", "Housing Levy", "PAYSLIP",
               "November 2026", "A001234567B", "Caretaker", "Sunrise", "30,000.00",
               "not deducted", "Personal relief", "NET PAY", "Cash"):
         assert s in t, s

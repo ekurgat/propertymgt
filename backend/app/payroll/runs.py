@@ -43,11 +43,21 @@ EMPLOYER = (("NSSF_ER", "employer_nssf", "NSSF (employer)"),
             ("LEVY_ER", "employer_levy", "Housing Levy (employer)"))
 LOAN_NAMES = {"loan": "Loan repayment", "advance": "Salary advance"}
 _KIND_ORDER = {"earning": 0, "deduction": 1, "relief": 2, "statutory": 3, "employer": 4}
-_SOURCE_ORDER = {"basic": 0, "recurring": 1, "loan": 2, "advance": 2, "manual": 3, "statutory": 4}
+_SOURCE_ORDER = {"basic": 0, "recurring": 1, "loan": 2, "advance": 2, "manual": 3, "rounding": 4,
+                 "statutory": 5}
+WHOLE = Decimal(1)
 
 
 def q(v) -> Decimal:
     return Decimal(v).quantize(CENT, rounding=ROUND_HALF_UP)
+
+
+def net_rounding(net: Decimal) -> Decimal:
+    """The one rounding rule for pay: every employee's net pay is paid in whole shillings,
+    rounded half-up. Returns the adjustment (|x| <= 0.50) that the line's "Rounding" item
+    carries: a non-taxable earning when positive, a deduction (not reducing taxable pay) when
+    negative, so no statutory figure moves."""
+    return q(net).quantize(WHOLE, rounding=ROUND_HALF_UP) - q(net)
 
 
 def money(v) -> str:
@@ -161,7 +171,8 @@ def prior_for(db: Session, run: PayrollRun, employee_id: int) -> Prior | None:
         if r.kind == "statutory":
             stat[r.code] += r.amount
     return Prior(
-        items=tuple(_calc_item(r) for r in rows if r.kind in INPUT_KINDS and r.source != "basic"),
+        items=tuple(_calc_item(r) for r in rows
+                    if r.kind in INPUT_KINDS and r.source not in ("basic", "rounding")),
         basic=sum((r.amount for r in rows if r.source == "basic"), ZERO),
         paye=stat["PAYE"], nssf=stat["NSSF"], shif=stat["SHIF"], levy=stat["LEVY"])
 
@@ -188,11 +199,22 @@ def _stored_figures(line: PayrollLine, items: list[PayrollLineItem]) -> dict[str
 
 
 def recompute_line(db: Session, run: PayrollRun, line: PayrollLine, rules: Rules) -> None:
-    """Replace the line's statutory/employer items and figures from its current input items."""
+    """Replace the line's statutory/employer items, its "Rounding" item and its figures from
+    its current input items."""
+    db.execute(delete(PayrollLineItem).where(
+        PayrollLineItem.line_id == line.id,
+        PayrollLineItem.kind.in_(("statutory", "employer")) | (PayrollLineItem.source == "rounding")))
     items = _items(db, line.id)
     res = _compute(db, run, line, items, rules)
-    db.execute(delete(PayrollLineItem).where(PayrollLineItem.line_id == line.id,
-                                             PayrollLineItem.kind.in_(("statutory", "employer"))))
+    adj = net_rounding(res.net)
+    if adj:
+        rounding = PayrollLineItem(
+            company_id=line.company_id, line_id=line.id,
+            kind="earning" if adj > 0 else "deduction", code="ROUNDING", name="Rounding",
+            amount=abs(adj), taxable=False, reduces_taxable=False, source="rounding")
+        db.add(rounding)
+        items.append(rounding)
+        res = _compute(db, run, line, items, rules)
     for kind, group in (("statutory", STATUTORY), ("employer", EMPLOYER)):
         for code, field, name in group:
             db.add(PayrollLineItem(company_id=line.company_id, line_id=line.id, kind=kind,
@@ -209,9 +231,14 @@ def recompute_line(db: Session, run: PayrollRun, line: PayrollLine, rules: Rules
 # --- building lines ----------------------------------------------------------------------
 
 
-def _snapshot(db: Session, e: Employee, pay) -> dict:
+def _snapshot(db: Session, e: Employee, pay, first: date) -> dict:
+    """What the line records about the employee for the month starting `first`. The disability
+    exemption holds only while the certificate is valid on the first of the month; a flagged
+    employee whose certificate has expired is taxed in full and warned about."""
     grade = db.get(PayGrade, pay.grade_id) if pay is not None and pay.grade_id else None
     prop = db.get(Property, e.property_id) if e.property_id else None
+    cert_expired = (e.disability_exempt and e.disability_cert_expiry is not None
+                    and e.disability_cert_expiry < first)
     return {
         "full_name": e.full_name, "number": e.number, "kra_pin": e.kra_pin,
         "nssf_number": e.nssf_number, "sha_number": e.sha_number, "id_number": e.id_number,
@@ -220,10 +247,11 @@ def _snapshot(db: Session, e: Employee, pay) -> dict:
         "bank_name": e.bank_name, "bank_branch": e.bank_branch,
         "bank_account_number": e.bank_account_number, "bank_account_name": e.bank_account_name,
         "grade": grade.name if grade else None,
-        "disability_exempt": e.disability_exempt, "secondary_employment": e.secondary_employment,
+        "disability_exempt": e.disability_exempt and not cert_expired,
+        "secondary_employment": e.secondary_employment,
         "property_id": e.property_id, "property": prop.name if prop else None,
         "pay_basis": pay.pay_basis if pay is not None else None,
-        "warnings": [],
+        "warnings": ["disability_cert_expired"] if cert_expired else [],
     }
 
 
@@ -254,7 +282,7 @@ def _build_regular(db: Session, run: PayrollRun, e: Employee, rules: Rules,
                                              PayrollLineItem.source != "manual"))
     pay = current_pay(db, e.id, run.year, run.month)
     worked = _days_worked(e, first, last)
-    snap = _snapshot(db, e, pay)
+    snap = _snapshot(db, e, pay, first)
 
     def add(**kw) -> PayrollLineItem:
         li = PayrollLineItem(company_id=run.company_id, line_id=line.id, **kw)
@@ -275,7 +303,7 @@ def _build_regular(db: Session, run: PayrollRun, e: Employee, rules: Rules,
 
     if pay is None:
         basic = ZERO
-        snap["warnings"] = ["no_pay_set"]
+        snap["warnings"] = ["no_pay_set", *snap["warnings"]]
     elif pay.pay_basis == "net":
         # The agreed take-home covers the recurring package; loans and one-off manual items
         # come on top of (or out of) it.
@@ -283,7 +311,7 @@ def _build_regular(db: Session, run: PayrollRun, e: Employee, rules: Rules,
         snap["agreed_net"] = money(target)
         try:
             basic = gross_up(target, tuple(_calc_item(r) for r in recurring),
-                             e.disability_exempt, e.secondary_employment, rules)
+                             snap["disability_exempt"], e.secondary_employment, rules)
         except ValueError:
             raise DomainError(422, "net_unreachable", employee_id=e.id) from None
     else:
@@ -302,7 +330,7 @@ def _refresh_supplementary(db: Session, run: PayrollRun, line: PayrollLine, rule
     for li in _items(db, line.id):
         if li.loan_id is not None and db.get(EmployeeLoan, li.loan_id).status != "active":
             db.delete(li)
-    line.snapshot = _snapshot(db, e, current_pay(db, e.id, run.year, run.month))
+    line.snapshot = _snapshot(db, e, current_pay(db, e.id, run.year, run.month), first)
     line.days_in_month, line.days_worked = days, _days_worked(e, first, last)
     db.flush()
     recompute_line(db, run, line, rules)
@@ -480,14 +508,23 @@ def totals(db: Session, run: PayrollRun) -> dict[str, object]:
 def approve(ctx, run_id: int) -> PayrollRun:
     db = ctx.db
     run = lock_draft(db, run_id)
-    lock_rate(db, run.statutory_rate_id)  # a platform edit of this rate row waits for us
+    if run.kind == "regular":
+        # A rate row added since the draft was built (e.g. a corrected rate set for this
+        # month) must be applied by a refresh before approval, never silently skipped.
+        current = rules_for(db, run.year, run.month).id
+        lock_rate(db, current)  # a platform edit of this rate row waits for us
+        if current != run.statutory_rate_id:
+            raise DomainError(409, "run_stale", reason="rates_changed")
+    else:
+        lock_rate(db, run.statutory_rate_id)
     rules = _rules(db, run)
     lines = list(db.scalars(select(PayrollLine).where(PayrollLine.run_id == run.id,
                                                       PayrollLine.skipped.is_(False))
                             .order_by(PayrollLine.id)))
     for line in lines:  # figures staff reviewed must still be what the rules give
         items = _items(db, line.id)
-        if _figures(_compute(db, run, line, items, rules)) != _stored_figures(line, items):
+        if (_figures(_compute(db, run, line, items, rules)) != _stored_figures(line, items)
+                or net_rounding(line.net)):  # a draft built before net-pay rounding
             raise DomainError(409, "run_stale", line_id=line.id, employee_id=line.employee_id)
     for line in lines:
         if line.net < 0:
@@ -500,8 +537,11 @@ def approve(ctx, run_id: int) -> PayrollRun:
             if li.loan_id is None:
                 continue
             loan = db.get(EmployeeLoan, li.loan_id, with_for_update=True, populate_existing=True)
-            if loan.status != "active" or li.amount > loan.principal - hr_loans.recovered(db, loan):
+            if loan.status != "active":
                 raise DomainError(409, "loan_not_active", line_id=line.id,
+                                  employee_id=line.employee_id, loan_id=loan.id)
+            if li.amount > loan.principal - hr_loans.recovered(db, loan):
+                raise DomainError(409, "loan_balance_exceeded", line_id=line.id,
                                   employee_id=line.employee_id, loan_id=loan.id)
     run.status = "approved"
     run.approved_by, run.approved_at = ctx.user.id, datetime.now(UTC)

@@ -112,6 +112,22 @@ describe('PayrollRunPage', () => {
     expect(await screen.findByText(/Peter Kimani/, { selector: '[class*="Alert-message"]' })).toHaveTextContent(/Deductions cannot be more than/)
   })
 
+  it('approving after a statutory rate change asks for a refresh', async () => {
+    const user = userEvent.setup()
+    fail = new ApiError(409, 'run_stale', { reason: 'rates_changed' })
+    show()
+    await screen.findByText('Jane Wambui')
+    await user.click(screen.getByRole('button', { name: 'Approve' }))
+    expect(await screen.findByText('Statutory rates changed — refresh the payroll first.')).toBeInTheDocument()
+  })
+
+  it('shows line warnings such as an expired disability certificate', async () => {
+    run = detail({ lines: [line({ warnings: ['disability_cert_expired'] }), lines[1]] })
+    show()
+    const jane = (await screen.findByText('Jane Wambui')).closest('tr')!
+    expect(within(jane).getByText('Disability cert expired')).toBeInTheDocument()
+  })
+
   it('approving refreshes the employee loans', async () => {
     const user = userEvent.setup()
     show()

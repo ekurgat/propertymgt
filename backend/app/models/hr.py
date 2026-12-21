@@ -249,7 +249,8 @@ class PayrollLineItem(IdMixin, Base):
     amount: Mapped[Decimal] = mapped_column(Numeric(12, 2))
     taxable: Mapped[bool] = mapped_column(Boolean, server_default=_FALSE)
     reduces_taxable: Mapped[bool] = mapped_column(Boolean, server_default=_FALSE)
-    source: Mapped[str] = mapped_column(Text)  # basic|recurring|loan|advance|manual|statutory
+    # basic|recurring|loan|advance|manual|statutory|rounding
+    source: Mapped[str] = mapped_column(Text)
     loan_id: Mapped[int | None] = mapped_column(BigInteger)
     recurring_item_id: Mapped[int | None] = mapped_column(BigInteger)
 
