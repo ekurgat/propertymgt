@@ -99,6 +99,10 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
      {"kind": "earning", "name": "x", "amount": "1", "from_month": "2026-12-01"}),
     ("PATCH", "/api/hr/items/{item_id}", {"amount": "1"}),
     ("DELETE", "/api/hr/items/{item_id}", None),
+    ("GET", "/api/hr/employees/{employee_id}/loans", None),
+    ("POST", "/api/hr/employees/{employee_id}/loans",
+     {"kind": "advance", "principal": "1", "start_month": "2026-12-01"}),
+    ("POST", "/api/hr/loans/{loan_id}/write-off", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -255,8 +259,12 @@ def world(owner_engine, client):
                 text("insert into employee_recurring_items (company_id, employee_id, kind, name, "
                      "amount, from_month) values (:c, :e, 'earning', 'x', 1, '2026-01-01') "
                      "returning id"), {"c": co, "e": employee}).scalar_one()
+            hr_loan = c.execute(
+                text("insert into employee_loans (company_id, employee_id, kind, principal, "
+                     "instalment, start_month) values (:c, :e, 'loan', 100, 10, '2026-01-01') "
+                     "returning id"), {"c": co, "e": employee}).scalar_one()
             ids[key] = {
-                "grade": grade, "employee": employee, "hr_item": hr_item,
+                "hr_loan": hr_loan, "grade": grade, "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
                 "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
@@ -279,7 +287,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
                       "statement_imports", "imports", "maintenance_requests", "company_roles",
                       "pay_grades", "employees", "employee_recurring_items",
-                      "employee_pay_history")
+                      "employee_pay_history", "employee_loans")
         }
 
 
@@ -376,6 +384,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
         penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
         role_id=b["role"], grade_id=b["grade"], employee_id=b["employee"], item_id=b["hr_item"],
+        loan_id=b["hr_loan"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]
