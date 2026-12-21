@@ -398,3 +398,42 @@ def test_reopen(admin, three, owner_engine):
 def test_unknown_run_is_404(admin):
     assert admin.get("/api/payroll/runs/999999").status_code == 404
     assert admin.post("/api/payroll/runs/999999/approve").status_code == 404
+
+
+def test_supplementary_refused_while_a_run_is_draft(admin, three):
+    reg = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{reg['id']}/approve").status_code == 200
+    assert _run(admin, kind="supplementary").status_code == 201
+    r = _run(admin, kind="supplementary")
+    assert r.status_code == 409 and r.json()["detail"] == "draft_run_exists"
+
+
+def test_prior_ignores_later_runs(admin, three, owner_engine, world):
+    reg = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{reg['id']}/approve").status_code == 200
+    sup = _run(admin, kind="supplementary").json()
+    line = admin.post(f"/api/payroll/runs/{sup['id']}/lines",
+                      json={"employee_id": three["full"]}).json()
+    admin.post(f"/api/payroll/lines/{line['id']}/items",
+               json={"kind": "earning", "name": "Bonus", "amount": "10000"})
+    # a hypothetical approved run with a higher sequence, holding a big bonus and its PAYE
+    with owner_engine.begin() as c:
+        later = c.execute(text(
+            "insert into payroll_runs (company_id, year, month, kind, sequence, status, "
+            "statutory_rate_id) values (:c, 2026, 11, 'supplementary', 3, 'approved', :s) "
+            "returning id"), {"c": world["company"], "s": reg["statutory_rate_id"]}).scalar_one()
+        ln = c.execute(text("insert into payroll_lines (company_id, run_id, employee_id) "
+                            "values (:c, :r, :e) returning id"),
+                       {"c": world["company"], "r": later, "e": three["full"]}).scalar_one()
+        for kind, code, amount, src in (("earning", "MANUAL", 100000, "manual"),
+                                        ("statutory", "PAYE", 30000, "statutory")):
+            c.execute(text("insert into payroll_line_items (company_id, line_id, kind, code, "
+                           "name, amount, taxable, source) values (:c, :l, :k, :code, 'x', :a, "
+                           "true, :s)"), {"c": world["company"], "l": ln, "k": kind,
+                                          "code": code, "a": amount, "s": src})
+    d = admin.post(f"/api/payroll/runs/{sup['id']}/refresh").json()
+    rules = seed_rules()
+    combined = compute(PayInput(D(30000), (Item("earning", "MANUAL", "Bonus", D(10000)),),
+                                False, False), rules)
+    single = compute(PayInput(D(30000), (), False, False), rules)
+    assert D(_line(d, three["full"])["paye"]) == combined.paye - single.paye

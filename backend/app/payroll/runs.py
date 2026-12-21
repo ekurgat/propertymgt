@@ -120,7 +120,8 @@ def _calc_item(li: PayrollLineItem) -> Item:
 
 
 def prior_for(db: Session, run: PayrollRun, employee_id: int) -> Prior | None:
-    """What the month's other approved runs already paid and deducted for this employee."""
+    """What the month's earlier (lower-sequence) approved runs already paid and deducted for
+    this employee."""
     if run.kind == "regular":
         return None
     rows = db.scalars(
@@ -130,7 +131,7 @@ def prior_for(db: Session, run: PayrollRun, employee_id: int) -> Prior | None:
         .join(PayrollRun, (PayrollRun.id == PayrollLine.run_id)
               & (PayrollRun.company_id == PayrollLine.company_id))
         .where(PayrollRun.year == run.year, PayrollRun.month == run.month,
-               PayrollRun.id != run.id, PayrollRun.status != "draft",
+               PayrollRun.sequence < run.sequence, PayrollRun.status != "draft",
                PayrollLine.employee_id == employee_id, PayrollLine.skipped.is_(False))
         .order_by(PayrollLineItem.id)).all()
     if not rows:
@@ -314,6 +315,11 @@ def create_run(ctx, year: int, month: int, kind: str) -> PayrollRun:
             .with_for_update()).first()
         if regular is None or regular.status == "draft":
             raise DomainError(409, "regular_not_approved")
+        # One open run at a time: a later run must never be approved before an earlier one,
+        # or the earlier run's prior would rest on a run that can still be reopened.
+        if db.scalar(select(exists().where(PayrollRun.year == year, PayrollRun.month == month,
+                                           PayrollRun.status == "draft"))):
+            raise DomainError(409, "draft_run_exists")
         seq = db.scalar(select(func.max(PayrollRun.sequence)).where(
             PayrollRun.year == year, PayrollRun.month == month)) + 1
         run = PayrollRun(company_id=ctx.company_id, year=year, month=month, kind="supplementary",
