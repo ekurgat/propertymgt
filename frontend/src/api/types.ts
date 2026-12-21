@@ -1473,7 +1473,8 @@ export interface PayrollRunIn {
 
 export interface PayrollLineItem {
   id: number
-  kind: PayItemKind
+  /** `statutory` rows (NSSF, SHIF, levy, PAYE) are calculated, never edited */
+  kind: PayItemKind | 'statutory'
   code: string
   name: string
   amount: string

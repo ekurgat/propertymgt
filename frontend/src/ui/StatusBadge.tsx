@@ -9,6 +9,8 @@ const STATUSES = {
   // TenMS invoices to a company (void as above)
   sent: { label: 'Unpaid', color: 'orange' },
   paid: { label: 'Paid', color: 'green' },
+  // payroll runs (draft and paid as above)
+  approved: { label: 'Approved', color: 'blue' },
   // payments
   matched: { label: 'Matched', color: 'green' },
   unmatched: { label: 'Unmatched', color: 'orange' },
