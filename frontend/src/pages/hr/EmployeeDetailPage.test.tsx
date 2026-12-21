@@ -26,18 +26,21 @@ const pay: EmployeePay[] = [{ id: 1, employee_id: 7, effective_from: '2026-01-01
 const items: RecurringItem[] = [{ id: 4, employee_id: 7, kind: 'earning', name: 'House allowance', amount: '5000.00', taxable: true, reduces_taxable: false, relief_type: null, from_month: '2026-01-01', to_month: null }]
 const loans: EmployeeLoan[] = [{ id: 9, employee_id: 7, kind: 'loan', principal: '60000.00', instalment: '10000.00', opening_recovered: '0.00', start_month: '2026-06-01', status: 'active', notes: null, recovered: '30000.00', balance: '30000.00' }]
 
+let current7: Employee = employee
 beforeEach(() => {
+  current7 = employee
   current = makeMe()
   permissions = []
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => {
     if (path === '/roles/mine') return { permissions }
-    if (path === '/hr/employees/7') return employee
+    if (path === '/hr/employees/7') return current7
     if (path === '/hr/employees/7/pay') return pay
     if (path === '/hr/employees/7/items') return items
     if (path === '/hr/employees/7/loans') return loans
     if (path === '/hr/grades') return []
     if (path === '/properties') return []
+    if (path === '/properties?include_archived=true') return [{ id: 3, name: 'Old Court' }]
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -68,6 +71,30 @@ describe('EmployeeDetailPage', () => {
     expect(screen.queryByRole('tab', { name: 'Pay' })).not.toBeInTheDocument()
     expect(screen.queryByRole('tab', { name: 'Loans' })).not.toBeInTheDocument()
     expect(mocked).not.toHaveBeenCalledWith('/hr/employees/7/pay')
+  })
+
+  it('editing only the job title sends just that field', async () => {
+    const user = userEvent.setup()
+    current7 = { ...employee, pay_method: 'bank', mpesa_number: '0799000111', bank_name: 'KCB' }
+    show()
+    await user.click(await screen.findByRole('button', { name: /edit details/i }))
+    const title = await screen.findByLabelText(/job title/i)
+    await user.clear(title)
+    await user.type(title, 'Head caretaker')
+    await user.click(screen.getByRole('button', { name: 'Save employee' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees/7', { method: 'PATCH', json: { job_title: 'Head caretaker' } }))
+  })
+
+  it('keeps an archived property (not sent) and labels it', async () => {
+    const user = userEvent.setup()
+    current7 = { ...employee, property_id: 3 }
+    show()
+    await user.click(await screen.findByRole('button', { name: /edit details/i }))
+    expect(await screen.findByDisplayValue('Old Court (archived)')).toBeInTheDocument()
+    const title = screen.getByLabelText(/job title/i)
+    await user.type(title, ' II')
+    await user.click(screen.getByRole('button', { name: 'Save employee' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees/7', { method: 'PATCH', json: { job_title: 'Caretaker II' } }))
   })
 
   it('Pay tab lists the pay history without KSh in the cells', async () => {

@@ -9,7 +9,7 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import type { Employee, EmployeeLoan, EmployeeLoanIn, EmployeePay, EmployeePayIn, PayGrade, PayItemKind, RecurringItem, RecurringItemIn } from '../../api/types'
 import { formatDate, formatMonth, todayISO } from '../../dates'
-import { toMoneyString } from '../../format'
+import { formatKsh, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { usePermissions } from '../../auth/permissions'
 import { Dash, DataTable, EmptyState, Money, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
@@ -364,7 +364,7 @@ export function LoansTab({ employee }: { employee: Employee }) {
                   size="compact-xs"
                   variant="default"
                   color="red"
-                  onClick={() => confirmAction({ title: 'Write off this balance?', message: `The remaining ${l.balance} is no longer recovered through payroll.`, confirm: 'Write off', danger: true, onConfirm: () => writeOff.mutate(l.id) })}
+                  onClick={() => confirmAction({ title: 'Write off this balance?', message: `The remaining ${formatKsh(l.balance)} is no longer recovered through payroll.`, confirm: 'Write off', danger: true, onConfirm: () => writeOff.mutate(l.id) })}
                 >
                   Write off
                 </Button>

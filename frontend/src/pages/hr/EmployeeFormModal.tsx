@@ -3,6 +3,8 @@ import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
+import { queryOptions } from '@tanstack/react-query'
+import type { Property } from '../../api/types'
 import type { Employee, EmployeeIn, EmploymentType, PayMethod } from '../../api/types'
 import { todayISO } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
@@ -85,6 +87,13 @@ const toBody = (v: Values): EmployeeIn => ({
   bank_account_name: v.pay_method === 'bank' ? orNull(v.bank_account_name) : null,
 })
 
+/** On edit, send only what the person changed, so untouched stored values are never cleared. */
+function changedFields(before: EmployeeIn, after: EmployeeIn): Partial<EmployeeIn> {
+  const out: Record<string, unknown> = {}
+  for (const k of Object.keys(after) as (keyof EmployeeIn)[]) if (after[k] !== before[k]) out[k] = after[k]
+  return out as Partial<EmployeeIn>
+}
+
 /** Server error codes that belong to one field of the form. */
 const FIELD_ERRORS: Record<string, keyof Values> = {
   invalid_phone: 'phone',
@@ -100,6 +109,14 @@ const FIELD_ERRORS: Record<string, keyof Values> = {
 export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: Employee; onClose: () => void; onSaved?: (e: Employee) => void }) {
   const qc = useQueryClient()
   const properties = useQuery(propertiesQuery())
+  // An employee at an archived property: look it up so the select can show (and keep) it.
+  const missingProperty = Boolean(employee?.property_id && properties.data && !properties.data.some((p) => p.id === employee.property_id))
+  const archived = useQuery({ ...queryOptions({ queryKey: ['properties', { archived: true }], queryFn: () => api<Property[]>('/properties?include_archived=true') }), enabled: missingProperty })
+  const propertyOptions = [...(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))]
+  if (missingProperty && employee?.property_id) {
+    const name = archived.data?.find((p) => p.id === employee.property_id)?.name ?? 'Archived property'
+    propertyOptions.push({ value: String(employee.property_id), label: `${name} (archived)` })
+  }
   const form = useForm<Values>({
     initialValues: toValues(employee),
     validate: {
@@ -109,7 +126,7 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
     },
   })
   const save = useMutation({
-    mutationFn: (body: EmployeeIn) =>
+    mutationFn: (body: Partial<EmployeeIn>) =>
       employee
         ? api<Employee>(`/hr/employees/${employee.id}`, { method: 'PATCH', json: body })
         : api<Employee>('/hr/employees', { method: 'POST', json: body }),
@@ -134,7 +151,7 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
           confirmAction({
             title: employee ? 'Save changes to this employee?' : 'Add this employee?',
             confirm: employee ? 'Save changes' : 'Add employee',
-            onConfirm: () => save.mutate(toBody(values)),
+            onConfirm: () => save.mutate(employee ? changedFields(toBody(toValues(employee)), toBody(values)) : toBody(values)),
           }),
         )}
       >
@@ -147,7 +164,7 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
               label="Property"
               placeholder="Head office"
               clearable
-              data={(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))}
+              data={propertyOptions}
               {...form.getInputProps('property_id')}
             />
             <Select label="Employment type" allowDeselect={false} data={EMPLOYMENT_TYPES} {...form.getInputProps('employment_type')} />
