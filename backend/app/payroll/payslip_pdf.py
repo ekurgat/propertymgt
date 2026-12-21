@@ -190,6 +190,17 @@ def payslip_attachment(db: Session, line_id: int,
 # --- drawing ---------------------------------------------------------------------------------
 
 
+def fit_text(c: canvas.Canvas, s: str, width: float, size: float, bold: bool = False) -> str:
+    """`s` cut (with "...") so it is at most `width` points wide; "" if not even that fits."""
+    font = "Helvetica-Bold" if bold else "Helvetica"
+    s = str(s)
+    if c.stringWidth(s, font, size) <= width:
+        return s
+    while s and c.stringWidth(s + "...", font, size) > width:
+        s = s[:-1]
+    return s + "..." if s else ""
+
+
 class _Slip:
     """One payslip drawn into a slot: origin top-left, y grows downward in `_y` terms."""
 
@@ -207,11 +218,7 @@ class _Slip:
          "center": c.drawCentredString}[align](x, -(self.y + dy), s)
 
     def _fit(self, s: str, width: float, size=None, bold=False) -> str:
-        font = "Helvetica-Bold" if bold else "Helvetica"
-        s = str(s)
-        while s and self.c.stringWidth(s, font, size or self.size) > width:
-            s = s[:-2] + "..." if len(s) > 3 else ""
-        return s
+        return fit_text(self.c, s, width, size or self.size, bold)
 
     def _rule(self, colour=LINE):
         self.c.setStrokeColor(colour)
@@ -254,9 +261,12 @@ class _Slip:
     def employee(self):
         e, d = self.d["employee"], self.d
         top = self.y
-        self._t(self.x0, e["name"], bold=True, size=self.size + 3, dy=11)
+        number = f"Employee No: {e['number']}"
+        room = self.x1 - self.x0 - self.c.stringWidth(number, "Helvetica-Bold", self.size) - 12
+        self._t(self.x0, self._fit(e["name"], room, self.size + 3, True), bold=True,
+                size=self.size + 3, dy=11)
         role = " | ".join(x for x in (e["job_title"], e["grade"]) if x)
-        self._t(self.x1, f"Employee No: {e['number']}", bold=True, align="right", dy=11)
+        self._t(self.x1, number, bold=True, align="right", dy=11)
         self.y = top + 17
         mid = self.x0 + (self.x1 - self.x0) / 2
         left = [("Position", role or "-"), ("Property", e["property"] or "-"),

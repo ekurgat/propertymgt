@@ -5,13 +5,14 @@ from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+from sqlalchemy import select
 
 from app.audit import write_audit
 from app.auth.deps import CompanyContext
 from app.emailer import OutboxSender, get_after_commit_sender
 from app.errors import DomainError
 from app.hr.deps import require_hr
-from app.models import Company
+from app.models import Company, Employee
 from app.payroll import payslip_pdf, runs
 from app.payroll.schemas import (
     ItemPatch,
@@ -123,12 +124,18 @@ def email_payslips(payroll_run_id: int, ctx: PayApprove, sender: Sender) -> dict
     company = ctx.db.get(Company, ctx.company_id).name
     month = f"{date(run.year, run.month, 1):%B %Y}"
     queued = skipped = 0
-    for line in payslip_pdf.printable_lines(ctx.db, run):
+    lines = payslip_pdf.printable_lines(ctx.db, run)
+    # an address is contact info, not a frozen figure: fall back to the employee's current one
+    missing = [l.employee_id for l in lines if not (l.snapshot or {}).get("email")]
+    current = {i: e for i, e in ctx.db.execute(select(Employee.id, Employee.email)
+                                  .where(Employee.id.in_(missing)))} if missing else {}
+    for line in lines:
         snap = line.snapshot or {}
-        if not snap.get("email"):
+        to = snap.get("email") or current.get(line.employee_id)
+        if not to:
             skipped += 1
             continue
-        sender.send(snap["email"], f"Payslip {month} \u2013 {company}",
+        sender.send(to, f"Payslip {month} \u2013 {company}",
                     f"Dear {snap.get('full_name') or 'colleague'},\n\n"
                     f"Your payslip for {month} is attached to this email.\n\n{company}\n",
                     payroll_line_id=line.id)

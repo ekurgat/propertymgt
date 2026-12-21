@@ -241,3 +241,52 @@ def test_attachment_only_for_the_lines_own_company(admin, approved, owner_engine
     monkeypatch.setattr("app.jobs.email_outbox.get_email_sender", lambda: sender)
     drain_outbox(None)
     assert [e.attachments for e in sender.sent] == [()]
+
+
+# --- fix round 1: text fitting and email fallback -------------------------------------------
+
+
+def test_fit_text_terminates_and_fits():
+    import time
+
+    from reportlab.pdfgen import canvas
+
+    from app.payroll.payslip_pdf import fit_text
+    c = canvas.Canvas(None)
+    t0 = time.monotonic()
+    for s in ("x" * 120, "Wide Wide Wide " * 20, "ab", ""):
+        out = fit_text(c, s, 60, 8.5)
+        assert c.stringWidth(out, "Helvetica", 8.5) <= 60
+    assert fit_text(c, "short", 200, 8.5) == "short"
+    assert fit_text(c, "x" * 50, 1, 8.5) == ""  # not even the ellipsis fits
+    assert fit_text(c, "x" * 50, 40, 8.5).endswith("...")
+    assert time.monotonic() - t0 < 2
+
+
+def test_long_texts_render(admin, three, owner_engine, world):
+    import time
+    with owner_engine.begin() as c:
+        c.execute(text("update companies set address = :a where id = :c"),
+                  {"a": "Very Long Street " * 15, "c": world["company"]})
+    run = _run(admin).json()
+    d = admin.get(f"/api/payroll/runs/{run['id']}").json()
+    lid = _line(d, three["a"])["id"]
+    assert admin.post(f"/api/payroll/lines/{lid}/items",
+                      json={"kind": "deduction", "name": "N" * 120, "amount": "10"}).status_code == 201
+    admin.patch(f"/api/hr/employees/{three['c']}", json={"full_name": "Longname " * 12})
+    admin.post(f"/api/payroll/runs/{run['id']}/refresh")
+    admin.post(f"/api/payroll/runs/{run['id']}/approve")
+    t0 = time.monotonic()
+    for pp in (1, 2):
+        r = admin.get(f"/api/payroll/runs/{run['id']}/payslips", params={"per_page": pp})
+        assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert time.monotonic() - t0 < 20
+
+
+def test_email_falls_back_to_current_employee_email(admin, approved, owner_engine, use_sender):  # noqa: F811
+    use_sender(ConsoleEmailSender())
+    r = admin.patch(f"/api/hr/employees/{approved['b']}", json={"email": "bob@example.com"})
+    assert r.status_code == 200, r.text
+    r = admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips")
+    assert r.json() == {"queued": 3, "skipped_no_email": 0}
+    assert "bob@example.com" in [x.to_addr for x in _outbox(owner_engine)]
