@@ -1,6 +1,6 @@
 import { Badge, Button, Group, Progress, Select, SimpleGrid, Stack, Tabs, Text } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
-import { IconAlertCircle, IconBuilding, IconChartLine, IconCoins, IconShield, IconTable, IconTool, IconUsers } from '@tabler/icons-react'
+import { IconAlertCircle, IconBuilding, IconCash, IconChartLine, IconCoins, IconReceipt2, IconShield, IconTable, IconTool, IconUsers, IconUsersGroup } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Fragment, useState } from 'react'
@@ -12,9 +12,13 @@ import { formatKsh, fromCents, toCents } from '../../format'
 import { plural } from '../payments/payments'
 import { ArrearsReport } from './ArrearsReport'
 import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard, type DataColumn } from '../../ui'
+import { usePermissions } from '../../auth/permissions'
+import { useAuth } from '../../auth/AuthProvider'
+import { activeMembership } from '../../auth/home'
 import { DepositsReport } from './DepositsReport'
 import { ExecutiveReport } from './ExecutiveReport'
 import { MaintenanceReport } from './MaintenanceReport'
+import { PayrollByPropertyReport, PayrollLoansReport, PayrollSummaryReport } from './PayrollReports'
 import { RegisterReport } from './RegisterReport'
 import { RentRollReport } from './RentRollReport'
 import { ReportActions, ReportBody } from './shared'
@@ -32,10 +36,15 @@ const TABS = [
   { value: 'occupancy', label: 'Occupancy', icon: IconBuilding, group: 2 },
   { value: 'register', label: 'Tenant register', icon: IconUsers, group: 2 },
   { value: 'maintenance', label: 'Maintenance', icon: IconTool, group: 2 },
+  // Payroll reports: only with the HR & Payroll module on and payroll.view (see `visibleTabs`).
+  { value: 'payroll-summary', label: 'Payroll summary', icon: IconCash, group: 3 },
+  { value: 'payroll-property', label: 'Payroll by property', icon: IconReceipt2, group: 3 },
+  { value: 'payroll-loans', label: 'Staff loans', icon: IconUsersGroup, group: 3 },
 ] as const
 type ReportTab = (typeof TABS)[number]['value']
 /** Arrears stays the landing tab: the dashboard links to it and it is the report staff open most. */
 const DEFAULT_TAB: ReportTab = 'arrears'
+const isPayrollTab = (v: string) => v.startsWith('payroll-')
 
 interface ReportProps {
   /** The property chosen at the top of the page; null for all properties. */
@@ -204,8 +213,12 @@ function OccupancyReport({ propertyId }: ReportProps) {
 
 export function ReportsPage() {
   const [params, setParams] = useSearchParams()
+  const { can } = usePermissions()
+  const { me } = useAuth()
+  const showPayroll = Boolean((me && activeMembership(me))?.hr_enabled) && can('payroll.view')
+  const visibleTabs = TABS.filter((t) => showPayroll || !isPayrollTab(t.value))
   const requested = params.get('tab')
-  const tab: ReportTab = TABS.find((t) => t.value === requested)?.value ?? DEFAULT_TAB
+  const tab: ReportTab = visibleTabs.find((t) => t.value === requested)?.value ?? DEFAULT_TAB
   // One property filter for every report (?property=<id>): it stays put while switching tabs.
   const { data: properties } = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties') })
   const property = properties?.find((p) => String(p.id) === params.get('property'))
@@ -248,11 +261,11 @@ export function ReportsPage() {
       />
       <Tabs value={tab} onChange={(v) => update('tab', v ?? DEFAULT_TAB)} keepMounted={false}>
         <Tabs.List mb="md" className="tenms-report-tabs">
-          {TABS.map((t, i) => {
+          {visibleTabs.map((t, i) => {
             const count = counts[t.value]
             return (
               <Fragment key={t.value}>
-                {i > 0 && TABS[i - 1].group !== t.group && <span className="tenms-report-tabs-rule" role="presentation" />}
+                {i > 0 && visibleTabs[i - 1].group !== t.group && <span className="tenms-report-tabs-rule" role="presentation" />}
                 <Tabs.Tab
                   value={t.value}
                   leftSection={<t.icon size={16} stroke={1.75} aria-hidden />}
@@ -291,6 +304,19 @@ export function ReportsPage() {
         <Tabs.Panel value="maintenance">
           <MaintenanceReport propertyId={propertyId} />
         </Tabs.Panel>
+        {showPayroll && (
+          <>
+            <Tabs.Panel value="payroll-summary">
+              <PayrollSummaryReport />
+            </Tabs.Panel>
+            <Tabs.Panel value="payroll-property">
+              <PayrollByPropertyReport />
+            </Tabs.Panel>
+            <Tabs.Panel value="payroll-loans">
+              <PayrollLoansReport />
+            </Tabs.Panel>
+          </>
+        )}
         <Tabs.Panel value="executive">
           <ExecutiveReport propertyId={propertyId} propertyName={property?.name} />
         </Tabs.Panel>

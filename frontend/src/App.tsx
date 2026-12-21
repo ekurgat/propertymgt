@@ -36,6 +36,7 @@ import { PayrollRunPage } from './pages/payroll/PayrollRunPage'
 import { PayrollRunsPage } from './pages/payroll/PayrollRunsPage'
 import { CompaniesPage } from './pages/platform/CompaniesPage'
 import { PlatformBillingPage } from './pages/platform/PlatformBillingPage'
+import { StatutoryRatesPage } from './pages/platform/StatutoryRatesPage'
 import { PlatformDashboardPage } from './pages/platform/PlatformDashboardPage'
 import { PropertiesPage } from './pages/properties/PropertiesPage'
 import { PropertyDetailPage } from './pages/properties/PropertyDetailPage'
@@ -93,6 +94,7 @@ export default function App() {
             <Route path="/platform" element={<PlatformDashboardPage />} />
             <Route path="/platform/companies" element={<CompaniesPage />} />
             <Route path="/platform/billing" element={<PlatformBillingPage />} />
+            <Route path="/platform/statutory" element={<StatutoryRatesPage />} />
           </Route>
         </Route>
         <Route element={<RequireAuth />}>

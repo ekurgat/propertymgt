@@ -144,6 +144,11 @@ const MESSAGES: Record<string, string> = {
   run_not_approved: 'Approve the payroll run first.',
   no_statutory_rates: 'No statutory rates are set up yet. Contact TenMS support.',
   net_negative: 'Deductions cannot be more than the employee earns.',
+  rate_in_use: 'This rate set was already used by an approved payroll run, so it can no longer be edited. Add a new rate set instead.',
+  effective_date_taken: 'Another rate set already starts on that date.',
+  invalid_bands: 'Check the PAYE bands: limits ascending, one open band, and it must be last.',
+  invalid_rate: 'Rates must be between 0 and 100 per cent.',
+  unknown_grade: 'That grade is not in the salary scale.',
   import_has_errors: 'Some rows have errors. Fix the file and upload it again.',
   import_committed: 'This import has already been committed.',
 }

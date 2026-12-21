@@ -1,5 +1,8 @@
 import { confirmAction } from '../../ui/confirm'
-import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Switch, Text, TextInput } from '@mantine/core'
+import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedControl, SimpleGrid, Skeleton, Stack, Switch, Tabs, Text, TextInput } from '@mantine/core'
+import { useAuth } from '../../auth/AuthProvider'
+import { activeMembership } from '../../auth/home'
+import { SalaryScaleTab } from './SalaryScaleTab'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
@@ -81,6 +84,10 @@ export function CompanySettingsPage() {
   const { can } = usePermissions()
   const qc = useQueryClient()
   const canEdit = can('settings.company')
+  const { me } = useAuth()
+  // The salary scale is HR & Payroll's: a tab only where the platform switched the module on.
+  const showSalary = Boolean((me && activeMembership(me))?.hr_enabled) && can('hr.view')
+  const [tab, setTab] = useState('company')
   const { data, isLoading, isError } = useQuery({ queryKey: ['company'], queryFn: () => api<Company>('/company') })
   const logoVersion = useQuery({ queryKey: ['company-logo'], queryFn: () => Date.now(), staleTime: Infinity })
   const form = useForm({
@@ -158,9 +165,7 @@ export function CompanySettingsPage() {
       </>
     )
   const ro = !canEdit
-  return (
-    <>
-      {header}
+  const content = (
       <Stack gap="lg">
         {ro && (
           <Alert color="gray" variant="light">
@@ -272,6 +277,24 @@ export function CompanySettingsPage() {
           </Stack>
         </form>
       </Stack>
+  )
+  return (
+    <>
+      {header}
+      {showSalary ? (
+        <Tabs value={tab} onChange={(v) => v && setTab(v)} keepMounted={false}>
+          <Tabs.List mb="md">
+            <Tabs.Tab value="company">Company</Tabs.Tab>
+            <Tabs.Tab value="salary">Salary scale</Tabs.Tab>
+          </Tabs.List>
+          <Tabs.Panel value="company">{content}</Tabs.Panel>
+          <Tabs.Panel value="salary">
+            <SalaryScaleTab />
+          </Tabs.Panel>
+        </Tabs>
+      ) : (
+        content
+      )}
     </>
   )
 }

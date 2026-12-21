@@ -18,6 +18,7 @@ import {
   IconInbox,
   IconLayoutDashboard,
   IconLogout,
+  IconPercentage,
   IconReceipt2,
   IconSearch,
   IconSettings,
@@ -82,6 +83,7 @@ const PLATFORM: NavItem[] = [
   { to: '/platform', label: 'Platform overview', icon: IconChartPie },
   { to: '/platform/companies', label: 'Companies', icon: IconBuildingSkyscraper },
   { to: '/platform/billing', label: 'Billing', icon: IconReceipt2 },
+  { to: '/platform/statutory', label: 'Statutory rates', icon: IconPercentage },
 ]
 
 function RailGroup({ label, children }: { label: string; children: ReactNode }) {

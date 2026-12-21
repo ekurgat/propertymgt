@@ -1,5 +1,5 @@
 import { confirmAction } from '../../ui/confirm'
-import { Button, Tabs } from '@mantine/core'
+import { Button, Switch, Tabs } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
 import { api } from '../../api/client'
@@ -30,10 +30,41 @@ export function CompaniesPage() {
     },
     onError: notifyError,
   })
+  const setHr = useMutation({
+    mutationFn: ({ id, enabled }: { id: number; enabled: boolean }) => api(`/platform/companies/${id}/hr`, { method: 'POST', json: { enabled } }),
+    onSuccess: (_, v) => {
+      void qc.invalidateQueries({ queryKey: ['platform-companies'] })
+      notifyOk(`HR & Payroll switched ${v.enabled ? 'on' : 'off'}`)
+    },
+    onError: notifyError,
+  })
+  const confirmHr = (c: PlatformCompany, enabled: boolean) =>
+    confirmAction({
+      title: `Switch ${enabled ? 'on' : 'off'} HR & Payroll for ${c.name}?`,
+      message: enabled
+        ? 'Their staff with HR permissions get the Employees and Payroll pages, the salary scale and the payroll reports.'
+        : 'This hides employees, payroll runs and payroll reports from every user of the company. Nothing is deleted: switching it back on restores everything.',
+      confirm: enabled ? 'Switch on' : 'Switch off',
+      danger: !enabled,
+      onConfirm: () => setHr.mutate({ id: c.id, enabled }),
+    })
   const columns: DataColumn<PlatformCompany>[] = [
     { key: 'name', label: 'Company', render: (c) => <RowKey>{c.name}</RowKey> },
     { key: 'admin', label: 'Admin', render: (c) => c.admin_email ?? <Dash /> },
     { key: 'phone', label: 'Phone', render: (c) => c.phone ?? <Dash /> },
+    {
+      key: 'hr',
+      label: 'HR & Payroll',
+      render: (c) => (
+        <Switch
+          size="sm"
+          aria-label={`HR & Payroll for ${c.name}`}
+          checked={c.hr_enabled}
+          disabled={setHr.isPending && setHr.variables?.id === c.id}
+          onChange={(e) => confirmHr(c, e.currentTarget.checked)}
+        />
+      ),
+    },
     { key: 'signed_up', label: 'Signed up', numeric: true, render: (c) => formatDate(c.created_at) },
     {
       key: 'actions',

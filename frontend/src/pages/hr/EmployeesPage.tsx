@@ -1,4 +1,5 @@
-import { Alert, Button, Group, SegmentedControl } from '@mantine/core'
+import { Alert, Button, Group, SegmentedControl, Tabs } from '@mantine/core'
+import { EmployeeImportPage } from './EmployeeImportPage'
 import { IconUserPlus, IconUsersGroup } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
@@ -16,6 +17,8 @@ export function EmployeesPage() {
   const properties = useQuery(propertiesQuery())
   const propertyName = useMemo(() => new Map((properties.data ?? []).map((p) => [p.id, p.name])), [properties.data])
   const showBasic = can('payroll.view')
+  const canImport = can('hr.manage') && can('payroll.run')
+  const [tab, setTab] = useState('register')
 
   const columns: DataColumn<Employee>[] = [
     { key: 'number', label: 'Number', render: (e) => e.number },
@@ -42,6 +45,17 @@ export function EmployeesPage() {
           )
         }
       />
+      <Tabs value={canImport ? tab : 'register'} onChange={(v) => v && setTab(v)} keepMounted={false}>
+        {canImport && (
+          <Tabs.List mb="md">
+            <Tabs.Tab value="register">Register</Tabs.Tab>
+            <Tabs.Tab value="import">Import</Tabs.Tab>
+          </Tabs.List>
+        )}
+        <Tabs.Panel value="import">
+          <EmployeeImportPage />
+        </Tabs.Panel>
+        <Tabs.Panel value="register">
       <SectionCard flush>
         <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="sm">
           <SegmentedControl
@@ -74,6 +88,8 @@ export function EmployeesPage() {
           </div>
         )}
       </SectionCard>
+        </Tabs.Panel>
+      </Tabs>
       {adding && <EmployeeFormModal onClose={() => setAdding(false)} />}
     </>
   )
