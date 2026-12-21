@@ -8,8 +8,12 @@ partial, two in arrears, one M-Pesa statement with an unmatched payment in suspe
 run for the current month and one tenant with a portal login.
 
 Everything goes through the API, so the ledger rules are the application's own. Idempotent:
-when a company with the name already exists it does nothing (pass --name for another one;
+when a company with the name already exists its seed is skipped (pass --name for another one;
 removing a company is not offered because the ledger is append-only by design).
+
+Finally HR & Payroll is switched on for the company and 4 employees are added (M-Pesa, bank,
+cash and a disability-exempt one with a staff loan) with 2 pay grades, unless it already has
+employees.
 
 The demo logins are written to backend/.env (gitignored) as DEMO_ADMIN_EMAIL /
 DEMO_ADMIN_PASSWORD, DEMO_STAFF_EMAIL / DEMO_STAFF_PASSWORD and DEMO_TENANT_EMAIL /
@@ -25,7 +29,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from devapi import Api, invitation_token, outbox_mark, platform_admin, set_env_values
+from devapi import Api, invitation_token, outbox_mark, platform_admin, read_env, set_env_values
 
 TZ = ZoneInfo("Africa/Nairobi")
 D = Decimal
@@ -320,6 +324,87 @@ class Seeder:
         print(f"draft run {self.current:%B %Y} generated")
 
 
+# ---------------------------------------------------------------- HR & payroll
+# name, job title, department, pay method, basic (gross), extra fields
+EMPLOYEES = [
+    ("Joyce Wambui", "Caretaker", "Maintenance", "mpesa", 18000,
+     {"phone": "0712 000 101", "id_number": "27145501", "kra_pin": "A001234567B",
+      "start": -8}),
+    ("Hassan Omar", "Security Guard", "Security", "bank", 22000,
+     {"phone": "0722 000 102", "id_number": "28245502", "kra_pin": "A002345678C",
+      "bank_name": "Equity Bank", "bank_branch": "Kilimani",
+      "bank_account_number": "0170192837465", "bank_account_name": "Hassan Omar",
+      "start": -14}),
+    ("Lucy Naliaka", "Cleaner", "Maintenance", "cash", 14000,
+     {"phone": "0733 000 103", "id_number": "29345503", "kra_pin": "A003456789D",
+      "start": -5}),
+    ("Peter Njenga", "Property Manager", "Management", "mpesa", 85000,
+     {"phone": "0745 000 104", "id_number": "24445504", "kra_pin": "A004567890E",
+      "disability_exempt": True, "disability_cert_number": "NCPWD/2024/0457",
+      "start": -30, "loan": True}),
+]
+
+
+def seed_hr(base: str, name: str) -> None:
+    """Switch HR on for the company and add demo employees through the API. Idempotent: does
+    nothing when the company already has employees."""
+    domain = f"{slug(name)}.test"
+    platform = Api(base)
+    try:
+        platform.login(*platform_admin())
+        company = next(c for c in platform.get("/platform/companies")
+                       if c["name"].strip().lower() == name.strip().lower())
+        platform.post(f"/platform/companies/{company['id']}/hr", {"enabled": True})
+    finally:
+        platform.close()
+
+    env = read_env()
+    email = env.get("DEMO_ADMIN_EMAIL", f"admin@{domain}")
+    password = env.get("DEMO_ADMIN_PASSWORD")
+    if not password:
+        print("HR switched on; DEMO_ADMIN_PASSWORD not in backend/.env, employees not seeded.")
+        return
+    api = Api(base)
+    try:
+        api.login(email, password)
+        if api.get("/hr/employees"):
+            print("HR on; employees already exist: nothing to add.")
+            return
+        today = datetime.now(TZ).date()
+        month = today.replace(day=1)
+        props = api.get("/properties")
+        grades = {}
+        for gname, code, lo, hi in (("Support staff", "S1", 10000, 30000),
+                                    ("Management", "M1", 60000, 120000)):
+            grades[code] = api.post("/hr/grades", {"name": gname, "code": code,
+                                                   "min_basic": str(lo), "max_basic": str(hi)},
+                                    expect=201)
+        for i, (full, title, dept, method, basic, extra) in enumerate(EMPLOYEES):
+            extra = dict(extra)
+            start = add_months(month, extra.pop("start"))
+            loan = extra.pop("loan", False)
+            body = {"full_name": full, "job_title": title, "department": dept,
+                    "pay_method": method, "start_date": start.isoformat(),
+                    "employment_type": "permanent", "property_id": props[i % len(props)]["id"],
+                    **extra}
+            if method == "mpesa":
+                body["mpesa_number"] = extra["phone"]
+            emp = api.post("/hr/employees", body, expect=201)
+            grade = grades["M1"] if basic >= 60000 else grades["S1"]
+            api.post(f"/hr/employees/{emp['id']}/pay", {
+                "effective_from": start.isoformat(), "pay_basis": "gross",
+                "amount": str(basic), "grade_id": grade["id"], "reason": "Appointment"},
+                expect=201)
+            if loan:
+                api.post(f"/hr/employees/{emp['id']}/loans", {
+                    "kind": "loan", "principal": "60000", "instalment": "10000",
+                    "start_month": month.isoformat(), "notes": "Staff loan (demo)"}, expect=201)
+            print(f"employee {emp['number']} {full} ({method}"
+                  f"{', loan' if loan else ''}{', disability exempt' if body.get('disability_exempt') else ''})")
+    finally:
+        api.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base-url", default="http://localhost:8000")
@@ -333,13 +418,15 @@ def main() -> int:
     finally:
         platform.close()
     if args.name.strip().lower() in names:
-        print(f"'{args.name}' already exists: nothing to do (use --name for another company).")
-        return 0
-    seeder = Seeder(args.base_url, args.name)
-    try:
-        seeder.run()
-    finally:
-        seeder.staff.close()
+        print(f"'{args.name}' already exists: skipping the company seed "
+              "(use --name for another company).")
+    else:
+        seeder = Seeder(args.base_url, args.name)
+        try:
+            seeder.run()
+        finally:
+            seeder.staff.close()
+    seed_hr(args.base_url, args.name)
     return 0
 
 
