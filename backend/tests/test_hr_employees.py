@@ -226,3 +226,54 @@ def test_mpesa_destination_follows_phone_and_is_never_copied(admin):
     nophone = _emp(admin, full_name="D")
     r = admin.patch(f"/api/hr/employees/{nophone['id']}", json={"pay_method": "mpesa"})
     assert r.status_code == 422 and r.json()["detail"] == "mpesa_number_required"
+
+
+# --- final review fixes: I-2 employment types, I-3 removing a used recurring item ----------------
+
+
+@pytest.mark.parametrize("kind", ["permanent", "contract", "casual"])
+def test_each_offered_employment_type_can_be_created(admin, kind):
+    e = _emp(admin, employment_type=kind)
+    assert e["employment_type"] == kind
+    r = admin.patch(f"/api/hr/employees/{e['id']}", json={"employment_type": kind})
+    assert r.status_code == 200, r.text
+
+
+def test_intern_is_refused_cleanly(admin):
+    r = admin.post("/api/hr/employees", json=employee_body(employment_type="intern"))
+    assert r.status_code == 422
+
+
+def _pay_and_item(admin):
+    e = _emp(admin)
+    assert admin.post(f"/api/hr/employees/{e['id']}/pay", json={
+        "effective_from": "2026-01-01", "pay_basis": "gross", "amount": "30000"}).status_code == 201
+    item = admin.post(f"/api/hr/employees/{e['id']}/items", json={
+        "kind": "earning", "name": "Housing", "amount": "5000", "from_month": "2026-01-01"}).json()
+    return e, item
+
+
+def test_item_on_an_approved_run_cannot_be_removed_but_can_be_ended(admin):
+    _, item = _pay_and_item(admin)
+    run = admin.post("/api/payroll/runs", json={"year": 2026, "month": 11, "kind": "regular"}).json()
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    r = admin.delete(f"/api/hr/items/{item['id']}")
+    assert r.status_code == 409 and r.json()["detail"] == "item_in_use"
+    r = admin.patch(f"/api/hr/items/{item['id']}", json={"to_month": "2026-11-01"})
+    assert r.status_code == 200 and r.json()["to_month"] == "2026-11-01"
+    dec = admin.post("/api/payroll/runs", json={"year": 2026, "month": 12, "kind": "regular"}).json()
+    line = admin.get(f"/api/payroll/runs/{dec['id']}").json()["lines"][0]
+    assert not [i for i in line["items"] if i["source"] == "recurring"]
+
+
+def test_item_on_a_draft_run_is_removed_from_it(admin, owner_engine):
+    _, item = _pay_and_item(admin)
+    run = admin.post("/api/payroll/runs", json={"year": 2026, "month": 11, "kind": "regular"}).json()
+    before = admin.get(f"/api/payroll/runs/{run['id']}").json()["lines"][0]
+    assert before["gross"].startswith("35000")
+    assert admin.delete(f"/api/hr/items/{item['id']}").status_code == 204
+    after = admin.get(f"/api/payroll/runs/{run['id']}").json()["lines"][0]
+    assert not [i for i in after["items"] if i["source"] == "recurring"]
+    assert after["gross"].startswith("30000") and after["paye"] == "731.25"
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    assert _audit(owner_engine, "hr.item.deleted") == 1

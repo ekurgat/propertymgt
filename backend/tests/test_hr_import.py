@@ -147,7 +147,7 @@ def test_commit_creates_everything(admin, prop, owner_engine, world):
         assert len(emp) == 2 and emp[0][1] == prop and emp[1][1] is None
         pay = db.execute(text("select effective_from, amount from employee_pay_history "
                               "where company_id = :c order by employee_id"), {"c": co}).all()
-        assert [p[0] for p in pay] == [date(2026, 7, 1), date(2026, 9, 1)]
+        assert [p[0] for p in pay] == [date(2025, 3, 1), date(2026, 9, 1)]  # start months
         assert str(pay[0][1]) == "50000.00"
         ytd = db.execute(text("select tax_year, gross, paye, nssf, shif from employee_opening_ytd "
                               "where company_id = :c"), {"c": co}).all()
@@ -214,3 +214,54 @@ def test_missing_columns_and_audit_and_permissions(admin, client, world, owner_e
     staff = as_user(client, "staff@acme.co.ke")
     assert staff.get("/api/hr/import/template").status_code == 403
     assert _upload(staff, _row()).status_code == 403
+
+
+# --- final review fixes: I-2 employment types, I-7 effective months -----------------------------
+
+
+def test_intern_is_not_an_employment_type(admin):
+    r = _upload(admin, _row(**{"Employment type": "Intern"}),
+                _row(**{"Full name": "Cas", "Employment type": "casual"}))
+    body = r.json()
+    assert _errors(body, 2) == {"employment_type": "invalid_employment_type"}
+    assert _errors(body, 3) == {}
+
+
+def test_pay_from_start_month_so_last_month_is_paid(admin, owner_engine, world, monkeypatch):
+    """Imported on 2 January: the December run pays the imported staff their basic."""
+    monkeypatch.setattr(clock, "today", lambda: date(2027, 1, 2))
+    r = _upload(admin, _row(**{"Start date": "2024-05-20", "Amount": "30000"}),
+                _row(**{"Full name": "Dec Joiner", "Start date": "2026-12-01",
+                        "Amount": "40000"}))
+    assert r.json()["summary"]["invalid"] == 0, r.text
+    assert admin.post(f"/api/hr/import/{r.json()['id']}/commit").status_code == 200
+    run = admin.post("/api/payroll/runs", json={"year": 2026, "month": 12, "kind": "regular"})
+    assert run.status_code == 201, run.text
+    d = admin.get(f"/api/payroll/runs/{run.json()['id']}").json()
+    assert sorted(l["basic"] for l in d["lines"]) == ["30000.00", "40000.00"]
+    assert all(l["warnings"] == [] for l in d["lines"])
+
+
+def test_loans_start_in_the_chosen_first_payroll_month(admin, owner_engine, world, monkeypatch):
+    monkeypatch.setattr(clock, "today", lambda: date(2027, 1, 2))
+    r = _upload(admin, _row(**{"Loan principal": "6000", "Loan instalment": "2000",
+                               "Advance outstanding": "1000"}))
+    iid = r.json()["id"]
+    c = admin.post(f"/api/hr/import/{iid}/commit", json={"first_payroll_month": "2026-12-01"})
+    assert c.status_code == 200, c.text
+    with owner_engine.connect() as db:
+        months = db.execute(text("select start_month from employee_loans where company_id = :c"),
+                            {"c": world["company"]}).scalars().all()
+    assert months == [date(2026, 12, 1), date(2026, 12, 1)]
+    run = admin.post("/api/payroll/runs", json={"year": 2026, "month": 12, "kind": "regular"})
+    line = admin.get(f"/api/payroll/runs/{run.json()['id']}").json()["lines"][0]
+    assert {i["code"] for i in line["items"]} >= {"LOAN", "ADVANCE"}
+
+
+def test_loans_default_to_the_current_month(admin, owner_engine, world):
+    r = _upload(admin, _row(**{"Advance outstanding": "1000"}))
+    assert admin.post(f"/api/hr/import/{r.json()['id']}/commit").status_code == 200
+    with owner_engine.connect() as db:
+        month = db.execute(text("select start_month from employee_loans where company_id = :c"),
+                           {"c": world["company"]}).scalar_one()
+    assert month == date(2026, 7, 1)

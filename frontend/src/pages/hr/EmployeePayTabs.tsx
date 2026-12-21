@@ -1,7 +1,7 @@
 import { Button, Group, Modal, NumberInput, Select, Stack, Switch, Text, TextInput } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
-import { IconPlus, IconTrash } from '@tabler/icons-react'
+import { IconCalendarOff, IconPlus, IconTrash } from '@tabler/icons-react'
 import { ActionIcon, Tooltip } from '@mantine/core'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import dayjs from 'dayjs'
@@ -205,6 +205,7 @@ export function ItemsTab({ employee }: { employee: Employee }) {
   const { can } = usePermissions()
   const qc = useQueryClient()
   const [adding, setAdding] = useState(false)
+  const [ending, setEnding] = useState<RecurringItem | null>(null)
   const items = useQuery(employeeItemsQuery(employee.id))
   const remove = useMutation({
     mutationFn: (id: number) => api(`/hr/items/${id}`, { method: 'DELETE' }),
@@ -227,16 +228,31 @@ export function ItemsTab({ employee }: { employee: Employee }) {
             label: 'Actions',
             hideLabel: true,
             render: (i: RecurringItem) => (
-              <Tooltip label="Remove item">
-                <ActionIcon
-                  variant="subtle"
-                  color="red"
-                  aria-label={`Remove ${i.name}`}
-                  onClick={() => confirmAction({ title: `Remove ${i.name}?`, message: 'Payroll runs not yet approved stop including it.', confirm: 'Remove item', danger: true, onConfirm: () => remove.mutate(i.id) })}
-                >
-                  <IconTrash size={16} stroke={1.75} />
-                </ActionIcon>
-              </Tooltip>
+              <Group gap={4} wrap="nowrap" justify="flex-end">
+                <Tooltip label="End from a month">
+                  <ActionIcon variant="subtle" color="gray" aria-label={`End ${i.name}`} onClick={() => setEnding(i)}>
+                    <IconCalendarOff size={16} stroke={1.75} />
+                  </ActionIcon>
+                </Tooltip>
+                <Tooltip label="Remove item">
+                  <ActionIcon
+                    variant="subtle"
+                    color="red"
+                    aria-label={`Remove ${i.name}`}
+                    onClick={() =>
+                      confirmAction({
+                        title: `Remove ${i.name}?`,
+                        message: 'Only for an item entered by mistake: draft payroll runs drop it now. An item already paid in an approved payroll cannot be removed; end it from a month instead.',
+                        confirm: 'Remove item',
+                        danger: true,
+                        onConfirm: () => remove.mutate(i.id),
+                      })
+                    }
+                  >
+                    <IconTrash size={16} stroke={1.75} />
+                  </ActionIcon>
+                </Tooltip>
+              </Group>
             ),
           },
         ]
@@ -258,7 +274,57 @@ export function ItemsTab({ employee }: { employee: Employee }) {
     >
       {(items.data ?? []).length === 0 ? <EmptyState title="No recurring items" description="Housing allowance, SACCO deductions and similar go here." /> : <DataTable caption="Recurring items" rows={items.data ?? []} rowKey={(i) => i.id} columns={columns} minWidth={640} />}
       {adding && <ItemModal employee={employee} onClose={() => setAdding(false)} />}
+      {ending && <EndItemModal employee={employee} item={ending} onClose={() => setEnding(null)} />}
     </Section>
+  )
+}
+
+/** Stop a recurring item: it is paid up to and including the chosen month (its `to_month`). */
+function EndItemModal({ employee, item, onClose }: { employee: Employee; item: RecurringItem; onClose: () => void }) {
+  const qc = useQueryClient()
+  const [last, setLast] = useState<string | null>(item.to_month ?? todayISO())
+  const save = useMutation({
+    mutationFn: (to_month: string) => api<RecurringItem>(`/hr/items/${item.id}`, { method: 'PATCH', json: { to_month } }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: employeeItemsKey(employee.id) })
+      notifyOk('Item end month saved')
+      onClose()
+    },
+    onError: notifyError,
+  })
+  return (
+    <Modal opened onClose={onClose} title={`End ${item.name}`}>
+      <Stack gap="sm">
+        <DateInput
+          label="Last month paid"
+          description="Paid up to and including this month; payroll runs after it leave the item out."
+          required
+          valueFormat="MMM YYYY"
+          minDate={item.from_month}
+          value={last}
+          onChange={(v) => setLast(v ? String(v) : null)}
+        />
+        <Group justify="flex-end">
+          <Button variant="default" onClick={onClose}>
+            Cancel
+          </Button>
+          <Button
+            disabled={!last}
+            loading={save.isPending}
+            onClick={() =>
+              confirmAction({
+                title: `End ${item.name}?`,
+                message: `${item.name} is last paid in ${formatMonth(monthStart(last)!)}.`,
+                confirm: 'End item',
+                onConfirm: () => save.mutate(monthStart(last)!),
+              })
+            }
+          >
+            End item
+          </Button>
+        </Group>
+      </Stack>
+    </Modal>
   )
 }
 

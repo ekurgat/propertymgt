@@ -76,8 +76,13 @@ describe('EmployeeImportPage', () => {
     expect(mocked).not.toHaveBeenCalledWith('/hr/import/9/commit', expect.anything())
     const dialog = await screen.findByRole('dialog', { name: 'Import 2 employees?' })
     expect(dialog).toHaveTextContent('12,000.00')
+    expect(dialog).toHaveTextContent(/recovered from the \w+ \d{4} payroll/)
+    expect(screen.getByLabelText('First payroll month')).toBeInTheDocument()
     await user.click(within(dialog).getByRole('button', { name: 'Import' }))
-    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/import/9/commit', { method: 'POST' }))
+    // loans start in the chosen month (default: this month), sent as its first day
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/hr/import/9/commit', { method: 'POST', json: { first_payroll_month: expect.stringMatching(/^\d{4}-\d{2}-01$/) } }),
+    )
     expect(await screen.findByText('Import complete')).toBeInTheDocument()
   })
 

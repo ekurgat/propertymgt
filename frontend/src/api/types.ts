@@ -1284,7 +1284,7 @@ export interface Inbox {
 // Money is always a 2-decimal string. Fields marked "payroll.view" are null for callers without it.
 
 export type PayMethod = 'mpesa' | 'bank' | 'cash'
-export type EmploymentType = 'permanent' | 'contract' | 'casual' | 'intern'
+export type EmploymentType = 'permanent' | 'contract' | 'casual'
 export type PayBasis = 'gross' | 'net'
 export type PayItemKind = 'earning' | 'deduction' | 'relief'
 
@@ -1535,7 +1535,11 @@ export interface MarkPaidOut {
 
 export interface PayslipEmailOut {
   queued: number
+  /** Lines that already had a payslip email (pending or sent); emailed again only with resend. */
+  skipped: number
   skipped_no_email: number
+  /** Of `queued`, how many the email job sends later (the first ones go out at once). */
+  sending_later: number
 }
 
 export interface PayrollSummaryRow {

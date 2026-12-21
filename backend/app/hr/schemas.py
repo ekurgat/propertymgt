@@ -9,7 +9,7 @@ from app.tenants.schemas import MoneyOut, OptEmail
 
 Amount = Annotated[Decimal, Field(ge=0, max_digits=12, decimal_places=2)]
 PayMethod = Literal["mpesa", "bank", "cash"]
-EmploymentType = Literal["permanent", "contract", "casual", "intern"]
+EmploymentType = Literal["permanent", "contract", "casual"]  # = the employees CHECK (0027)
 PayBasis = Literal["gross", "net"]
 ItemKind = Literal["earning", "deduction", "relief"]
 

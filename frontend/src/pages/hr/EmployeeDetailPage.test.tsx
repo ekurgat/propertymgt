@@ -41,6 +41,7 @@ beforeEach(() => {
     if (path === '/hr/grades') return []
     if (path === '/properties') return []
     if (path === '/properties?include_archived=true') return [{ id: 3, name: 'Old Court' }]
+    if (path === '/hr/items/4') return { ...items[0], to_month: '2026-11-01' }
     throw new Error(`unexpected ${path}`)
   })
 })
@@ -112,6 +113,19 @@ describe('EmployeeDetailPage', () => {
     await user.click(await screen.findByRole('tab', { name: 'Items' }))
     const row = (await screen.findByText('House allowance')).closest('tr')!
     expect(within(row).getByText('5,000.00')).toBeInTheDocument()
+  })
+
+  it('Items tab ends an item from a month instead of removing it', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('tab', { name: 'Items' }))
+    await user.click(await screen.findByRole('button', { name: 'End House allowance' }))
+    const dialog = await screen.findByRole('dialog', { name: 'End House allowance' })
+    expect(within(dialog).getByLabelText(/Last month paid/)).toBeInTheDocument()
+    await user.click(within(dialog).getByRole('button', { name: 'End item' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/hr/items/4', { method: 'PATCH', json: { to_month: expect.stringMatching(/^\d{4}-\d{2}-01$/) } }),
+    )
   })
 
   it('Loans tab shows recovered and balance', async () => {

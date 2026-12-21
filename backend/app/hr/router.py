@@ -1,11 +1,11 @@
 """Salary scale, employee register, pay history and recurring items."""
 
-from datetime import date
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, File, Response, UploadFile
 from sqlalchemy import select
 
+from app import clock
 from app.auth.deps import CompanyContext
 from app.errors import DomainError
 from app.hr import imports as hr_imports
@@ -86,14 +86,14 @@ def list_employees(ctx: HrView, status: Literal["active", "exited"] | None = Non
     if property_id is not None:
         q = q.where(Employee.property_id == property_id)
     rows = ctx.db.scalars(q).all()
-    pays = service.latest_pay_by_employee(ctx.db, date.today()) if can(ctx, "payroll.view") else {}
+    pays = service.latest_pay_by_employee(ctx.db, clock.today()) if can(ctx, "payroll.view") else {}
     return [_out(ctx, e, pays.get(e.id)) for e in rows]
 
 
 def _one(ctx: CompanyContext, e: Employee) -> EmployeeOut:
     pay = None
     if can(ctx, "payroll.view"):
-        today = date.today()
+        today = clock.today()
         pay = service.current_pay(ctx.db, e.id, today.year, today.month)
     return _out(ctx, e, pay)
 
@@ -182,5 +182,7 @@ def import_preview(ctx: ImportCtx, file: Annotated[UploadFile, File()]):
 
 
 @router.post("/import/{employee_import_id}/commit", response_model=hr_imports.ImportOut)
-def import_commit(employee_import_id: int, ctx: ImportCtx):
-    return hr_imports.commit(ctx, employee_import_id)
+def import_commit(employee_import_id: int, ctx: ImportCtx,
+                  body: hr_imports.ImportCommitIn | None = None):
+    return hr_imports.commit(ctx, employee_import_id,
+                             body.first_payroll_month if body else None)

@@ -1,7 +1,10 @@
 import { Alert, Anchor, Button, FileInput, Group, SimpleGrid, Stack, Text } from '@mantine/core'
+import { DateInput } from '@mantine/dates'
 import { IconDownload, IconFileImport, IconFileSpreadsheet } from '@tabler/icons-react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
+import dayjs from 'dayjs'
 import { useState } from 'react'
+import { formatMonth, todayISO } from '../../dates'
 import { ApiError, api } from '../../api/client'
 import type { EmployeeImport, EmployeeImportRow } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
@@ -154,8 +157,10 @@ export function EmployeeImportPage() {
   const qc = useQueryClient()
   const allowed = can('hr.manage') && can('payroll.run')
   const [imp, setImp] = useState<EmployeeImport | null>(null)
+  const [firstMonth, setFirstMonth] = useState<string | null>(todayISO())
+  const firstPayrollMonth = firstMonth ? dayjs(firstMonth).startOf('month').format('YYYY-MM-DD') : null
   const commit = useMutation({
-    mutationFn: (id: number) => api<EmployeeImport>(`/hr/import/${id}/commit`, { method: 'POST' }),
+    mutationFn: (id: number) => api<EmployeeImport>(`/hr/import/${id}/commit`, { method: 'POST', json: { first_payroll_month: firstPayrollMonth } }),
     onSuccess: (next) => {
       setImp(next)
       void qc.invalidateQueries({ queryKey: ['hr'] })
@@ -180,7 +185,7 @@ export function EmployeeImportPage() {
       title: `Import ${plural(s.valid, 'employee')}?`,
       message: `Adds ${plural(s.valid, 'employee')} to the register with their pay${s.opening_ytd ? `, ${plural(s.opening_ytd, 'year-to-date figure')}` : ''}${
         s.loans + s.advances ? `, and ${plural(s.loans + s.advances, 'loan or advance')} with an outstanding balance of ${formatKsh(s.loan_balance)}` : ''
-      }. Nothing in the file is imported partly, and an import cannot be rolled back.`,
+      }${s.loans + s.advances && firstPayrollMonth ? `, recovered from the ${formatMonth(firstPayrollMonth)} payroll` : ''}. Pay applies from each employee's start month. Nothing in the file is imported partly, and an import cannot be rolled back.`,
       confirm: 'Import',
       onConfirm: () => commit.mutate(p.id),
     })
@@ -213,9 +218,20 @@ export function EmployeeImportPage() {
             description={`${plural(imp.summary.rows, 'row')} read from ${imp.filename}, in file order.`}
             actions={
               preview && (
-                <Button size="xs" leftSection={<IconFileImport size={14} stroke={2} />} disabled={!canCommit} loading={commit.isPending} onClick={() => confirmCommit(preview)}>
-                  Commit import
-                </Button>
+                <Group gap="sm" align="flex-end" wrap="nowrap">
+                  <DateInput
+                    size="xs"
+                    w={150}
+                    label="First payroll month"
+                    title="Imported loans and advances are first recovered in this month's payroll"
+                    valueFormat="MMM YYYY"
+                    value={firstMonth}
+                    onChange={(v) => setFirstMonth(v ? String(v) : null)}
+                  />
+                  <Button size="xs" leftSection={<IconFileImport size={14} stroke={2} />} disabled={!canCommit || !firstPayrollMonth} loading={commit.isPending} onClick={() => confirmCommit(preview)}>
+                    Commit import
+                  </Button>
+                </Group>
               )
             }
           >

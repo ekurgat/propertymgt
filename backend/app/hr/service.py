@@ -4,7 +4,7 @@ import re
 from datetime import date
 from decimal import Decimal
 
-from sqlalchemy import func, select, text
+from sqlalchemy import delete, func, select, text
 from sqlalchemy.orm import Session
 
 from app.audit import write_audit
@@ -14,6 +14,9 @@ from app.models import (
     EmployeePayHistory,
     EmployeeRecurringItem,
     PayGrade,
+    PayrollLine,
+    PayrollLineItem,
+    PayrollRun,
     Property,
 )
 
@@ -326,8 +329,37 @@ def update_item(ctx, item_id: int, changes: dict) -> EmployeeRecurringItem:
 
 
 def delete_item(ctx, item_id: int) -> None:
-    item = _get_item(ctx.db, item_id)
-    ctx.db.delete(item)
-    ctx.db.flush()
+    """Remove a recurring item. Once an approved (or paid) payroll used it, it is history:
+    409 `item_in_use`, and the way to stop it is ending it from a month (`to_month`). Draft
+    lines that carry it lose it now and are recalculated, as a refresh would do."""
+    from app.payroll import runs as payroll_runs  # payroll.runs imports this module
+
+    db = ctx.db
+    item = _get_item(db, item_id)
+    used = db.execute(
+        select(PayrollLineItem.line_id, PayrollRun.id, PayrollRun.status)
+        .join(PayrollLine, (PayrollLine.id == PayrollLineItem.line_id)
+              & (PayrollLine.company_id == PayrollLineItem.company_id))
+        .join(PayrollRun, (PayrollRun.id == PayrollLine.run_id)
+              & (PayrollRun.company_id == PayrollLine.company_id))
+        .where(PayrollLineItem.recurring_item_id == item.id)).all()
+    if any(status != "draft" for _, _, status in used):
+        raise DomainError(409, "item_in_use")
+    if used:
+        drafts = {}
+        for run_id in sorted({run_id for _, run_id, _ in used}):
+            try:
+                drafts[run_id] = payroll_runs.lock_draft(db, run_id)
+            except DomainError as e:  # approved since we looked
+                if e.code == "run_locked":
+                    raise DomainError(409, "item_in_use") from None
+                raise
+        db.execute(delete(PayrollLineItem).where(PayrollLineItem.recurring_item_id == item.id))
+        for line_id, run_id, _ in used:
+            run = drafts[run_id]
+            payroll_runs.recompute_line(db, run, db.get(PayrollLine, line_id),
+                                        payroll_runs.rules_by_id(db, run.statutory_rate_id))
+    db.delete(item)
+    db.flush()
     _audit(ctx, "hr.item.deleted", "employee_recurring_item", item_id,
            {"employee_id": item.employee_id, "name": item.name})

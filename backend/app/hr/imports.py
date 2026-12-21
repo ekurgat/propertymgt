@@ -12,10 +12,11 @@ employee may have been added since the preview), then creates through `service.c
 and `service.add_pay`.
 
 Per valid row commit writes: the employee (numbered as usual); a pay row effective the first of
-the later of the start month and the current month; the opening YTD row (when YTD columns are
-given); a loan (principal, instalment, `opening_recovered`) and/or an advance (principal =
-the outstanding amount, recovered in one instalment), both starting the first of the current
-month.
+the employee's start month (so a payroll for a month already worked, e.g. December processed on
+2 January, has their basic pay); the opening YTD row (when YTD columns are given); a loan
+(principal, instalment, `opening_recovered`) and/or an advance (principal = the outstanding
+amount, recovered in one instalment), both starting in the first payroll month chosen at
+commit (default: the current month).
 """
 
 import csv
@@ -23,7 +24,7 @@ import io
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from decimal import Decimal
-from typing import Any
+from typing import Any, get_args
 
 from pydantic import BaseModel, ValidationError
 from sqlalchemy import func, select
@@ -33,7 +34,7 @@ from app import clock
 from app.audit import write_audit
 from app.errors import DomainError
 from app.hr import service
-from app.hr.schemas import EmployeeIn
+from app.hr.schemas import EmployeeIn, EmploymentType
 from app.imports.service import MAX_MONEY, header_key, name_key, parse_date
 from app.imports.service import parse as parse_table
 from app.models import (
@@ -177,8 +178,7 @@ def _check(db: Session, raw: dict, look: dict, today: date, seen: dict) -> _Row 
     method = r.choice("pay_method", ("mpesa", "bank", "cash"), required=True)
     basis = r.choice("pay_basis", ("gross", "net"), required=True)
     amount = r.money("amount", required=True, positive=True)
-    emp_type = r.choice("employment_type", ("permanent", "contract", "casual", "intern"),
-                        default="permanent")
+    emp_type = r.choice("employment_type", get_args(EmploymentType), default="permanent")
     disabled, secondary = r.boolean("disabled"), r.boolean("secondary_employment")
 
     prop = None
@@ -280,8 +280,9 @@ def _check(db: Session, raw: dict, look: dict, today: date, seen: dict) -> _Row 
     for col in ("kra_pin", "id_number"):
         if clean.get(col):
             seen[col].add(clean[col])
-    effective = max(_month_first(start), _month_first(today))
-    pay = {"effective_from": effective, "pay_basis": basis, "amount": amount,
+    # From the start month: an import made after month-end must still pay that month. (Before
+    # go-live there are no approved runs the earlier date could change.)
+    pay = {"effective_from": _month_first(start), "pay_basis": basis, "amount": amount,
            "grade_id": grade.id if grade else None, "step": None, "reason": "Opening import"}
     return r, Plan(line=raw["line"], employee=clean, pay=pay, ytd=ytd, loan=loan, advance=advance)
 
@@ -303,6 +304,11 @@ def validate(db: Session, raw_rows: list[dict], today: date) -> tuple[list[dict]
 
 
 # ---------------------------------------------------------------- schemas
+
+
+class ImportCommitIn(BaseModel):
+    # The month imported loans and advances are first recovered (any day of it).
+    first_payroll_month: date | None = None
 
 
 class RowError(BaseModel):
@@ -385,8 +391,10 @@ def preview(ctx, filename: str, table: list[list[Any]]) -> ImportOut:
     return out
 
 
-def commit(ctx, import_id: int) -> ImportOut:
-    """All or nothing. 404 not_found, 409 import_committed, 409 import_has_errors."""
+def commit(ctx, import_id: int, first_payroll_month: date | None = None) -> ImportOut:
+    """All or nothing. 404 not_found, 409 import_committed, 409 import_has_errors.
+    Imported loans and advances are first recovered in `first_payroll_month` (any day of it;
+    default the current month)."""
     db = ctx.db
     imp = db.get(EmployeeImport, import_id, with_for_update=True)
     if imp is None:
@@ -400,7 +408,7 @@ def commit(ctx, import_id: int) -> ImportOut:
     created: dict[str, list[int]] = {"employees": [], "pay_history": [], "opening_ytd": [],
                                      "loans": []}
     by_line = {r["line"]: r for r in rows}
-    start_month = _month_first(today)
+    start_month = _month_first(first_payroll_month or today)
     for p in plans:
         e = service.create_employee(ctx, dict(p.employee))
         pay = service.add_pay(ctx, e.id, dict(p.pay))
@@ -428,5 +436,6 @@ def commit(ctx, import_id: int) -> ImportOut:
     db.refresh(imp)
     out = _out(db, imp, rows, plans)
     _audit(ctx, "hr.import.committed", imp.id,
-           {**out.summary.model_dump(mode="json"), "created": {k: len(v) for k, v in created.items()}})
+           {**out.summary.model_dump(mode="json"), "first_payroll_month": start_month.isoformat(),
+            "created": {k: len(v) for k, v in created.items()}})
     return out
