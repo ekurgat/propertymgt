@@ -1,7 +1,7 @@
 """Payroll runs: monthly and supplementary runs, draft editing, approve and reopen."""
 
 from datetime import date
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
@@ -13,12 +13,13 @@ from app.emailer import OutboxSender, get_after_commit_sender
 from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models import Company, Employee
-from app.payroll import payslip_pdf, runs
+from app.payroll import payments, payslip_pdf, runs
 from app.payroll.schemas import (
     ItemPatch,
     LineAddIn,
     LineOut,
     LinePatch,
+    MarkPaidIn,
     ManualItemIn,
     RunDetail,
     RunIn,
@@ -144,3 +145,17 @@ def email_payslips(payroll_run_id: int, ctx: PayApprove, sender: Sender) -> dict
                 action="payroll.payslips.emailed", entity_type="payroll_run", entity_id=run.id,
                 data={"queued": queued, "skipped_no_email": skipped})
     return {"queued": queued, "skipped_no_email": skipped}
+
+
+# --- payment lists ---------------------------------------------------------------------------
+
+
+@router.get("/runs/{payroll_run_id}/payment-list")
+def payment_list(payroll_run_id: int, ctx: PayView, method: Literal["mpesa", "bank", "cash"],
+                 format: Literal["csv", "xlsx", "pdf"] | None = None) -> Response:
+    return payments.payment_list(ctx.db, payroll_run_id, method, format)
+
+
+@router.post("/runs/{payroll_run_id}/mark-paid")
+def mark_paid(payroll_run_id: int, body: MarkPaidIn, ctx: PayApprove) -> dict:
+    return payments.mark_paid(ctx, payroll_run_id, body.method, body.line_ids, body.reference)

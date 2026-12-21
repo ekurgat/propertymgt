@@ -111,6 +111,8 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/payroll/lines/{payroll_line_id}/payslip", None),
     ("GET", "/api/payroll/runs/{payroll_run_id}/payslips", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/email-payslips", None),
+    ("GET", "/api/payroll/runs/{payroll_run_id}/payment-list?method=cash", None),
+    ("POST", "/api/payroll/runs/{payroll_run_id}/mark-paid", {"method": "cash"}),
     ("PATCH", "/api/payroll/lines/{payroll_line_id}", {"skipped": True}),
     ("POST", "/api/payroll/lines/{payroll_line_id}/items",
      {"kind": "earning", "name": "x", "amount": "1"}),

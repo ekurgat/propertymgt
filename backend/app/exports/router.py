@@ -74,7 +74,7 @@ def _text(cell, text: str) -> None:
     cell.data_type = "s"
 
 
-def _xlsx(body: TableExportIn) -> bytes:
+def build_xlsx(body: TableExportIn) -> bytes:
     wb = Workbook()
     ws = wb.active
     ws.title = re.sub(r"[\[\]:*?/\\]", " ", body.title)[:31] or "Export"
@@ -107,7 +107,7 @@ def _xlsx(body: TableExportIn) -> bytes:
     return buf.getvalue()
 
 
-def _pdf(body: TableExportIn, company_name: str) -> bytes:
+def build_pdf(body: TableExportIn, company_name: str) -> bytes:
     lengths = [max([len(c.label), *(len(r[i]) for r in body.rows)])
                for i, c in enumerate(body.columns)]
     columns = [pdf.Col(field=str(i), label=c.label, kind="money" if c.numeric else "text",
@@ -126,7 +126,7 @@ def export_table(body: TableExportIn, ctx: AnyMember) -> Response:
     name = f"{pdf.safe_name(body.title.lower().replace(' ', '-'))}-{clock.today():%Y-%m-%d}"
     if body.format == "pdf":
         company = ctx.db.get(Company, ctx.company_id)
-        return Response(_pdf(body, company.name), media_type="application/pdf",
+        return Response(build_pdf(body, company.name), media_type="application/pdf",
                         headers={"Content-Disposition": f'inline; filename="{name}.pdf"'})
-    return Response(_xlsx(body), media_type=XLSX,
+    return Response(build_xlsx(body), media_type=XLSX,
                     headers={"Content-Disposition": f'attachment; filename="{name}.xlsx"'})

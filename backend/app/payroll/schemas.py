@@ -95,3 +95,9 @@ class RunOut(BaseModel):
 
 class RunDetail(RunOut):
     lines: list[LineOut]
+
+
+class MarkPaidIn(BaseModel):
+    method: Literal["mpesa", "bank", "cash"] | None = None
+    line_ids: list[int] | None = None
+    reference: Annotated[str, Field(max_length=100)] | None = None
