@@ -84,7 +84,7 @@ def test_employee_numbers_and_validation(admin, owner_engine):
                                       ("0112345678", "254112345678")])
 def test_msisdn_normalised(admin, raw, norm):
     e = _emp(admin, pay_method="mpesa", mpesa_number=raw)
-    assert e["mpesa_number"] == norm
+    assert e["mpesa_number"] == norm and e["mpesa_destination"] == norm
 
 
 def test_bad_phone_422(admin):
@@ -197,7 +197,32 @@ def test_view_only_role_sees_no_pay(client, admin, world):
     assert rows.json()[0]["basic"] is None and rows.json()[0]["pay_basis"] is None
     one = staff.get(f"/api/hr/employees/{e['id']}").json()
     assert one["basic"] is None and one["pay_basis"] is None
+    g = admin.post("/api/hr/grades", json={"name": "A", "code": "A", "min_basic": "20000",
+                                           "max_basic": "30000", "steps": ["20000"]}).json()
+    assert g["min_basic"] == "20000.00" and g["steps"] == ["20000.00"]
+    grades = staff.get("/api/hr/grades")
+    assert grades.status_code == 200
+    assert grades.json()[0]["code"] == "A"
+    assert all(grades.json()[0][k] is None for k in ("min_basic", "max_basic", "steps"))
+    assert admin.get("/api/hr/grades").json()[0]["min_basic"] == "20000.00"
     assert staff.get(f"/api/hr/employees/{e['id']}/pay").status_code == 403
     assert staff.get(f"/api/hr/employees/{e['id']}/items").status_code == 403
     assert staff.post("/api/hr/employees", json=employee_body()).status_code == 403
     assert admin.get("/api/hr/employees").json()[0]["basic"] == "20000.00"
+
+
+def test_mpesa_destination_follows_phone_and_is_never_copied(admin):
+    e = _emp(admin, pay_method="mpesa", phone="0712345678")
+    assert e["mpesa_number"] is None and e["mpesa_destination"] == "254712345678"
+    r = admin.patch(f"/api/hr/employees/{e['id']}", json={"phone": "0722000111"})
+    assert r.json()["mpesa_number"] is None and r.json()["mpesa_destination"] == "254722000111"
+    r = admin.patch(f"/api/hr/employees/{e['id']}", json={"mpesa_number": "0733000222"})
+    assert r.json()["mpesa_destination"] == "254733000222"
+    cash = _emp(admin, full_name="C", phone="0711111111")
+    assert cash["mpesa_destination"] is None
+    r = admin.patch(f"/api/hr/employees/{cash['id']}", json={"pay_method": "mpesa"})
+    assert r.status_code == 200, r.text
+    assert r.json()["mpesa_number"] is None and r.json()["mpesa_destination"] == "254711111111"
+    nophone = _emp(admin, full_name="D")
+    r = admin.patch(f"/api/hr/employees/{nophone['id']}", json={"pay_method": "mpesa"})
+    assert r.status_code == 422 and r.json()["detail"] == "mpesa_number_required"

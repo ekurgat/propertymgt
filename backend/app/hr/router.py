@@ -35,19 +35,27 @@ PayRun = Annotated[CompanyContext, Depends(require_hr("payroll.run"))]
 
 # --- grades ---
 
+def _grade(ctx: CompanyContext, g: PayGrade) -> GradeOut:
+    out = GradeOut.model_validate(g)
+    if not can(ctx, "payroll.view"):  # salary-scale figures need payroll.view
+        out.min_basic = out.max_basic = out.steps = None
+    return out
+
+
 @router.get("/grades", response_model=list[GradeOut])
 def list_grades(ctx: HrView):
-    return ctx.db.scalars(select(PayGrade).order_by(PayGrade.sort_order, PayGrade.id)).all()
+    rows = ctx.db.scalars(select(PayGrade).order_by(PayGrade.sort_order, PayGrade.id)).all()
+    return [_grade(ctx, g) for g in rows]
 
 
 @router.post("/grades", response_model=GradeOut, status_code=201)
 def create_grade(body: GradeIn, ctx: HrManage):
-    return service.create_grade(ctx, body.model_dump())
+    return _grade(ctx, service.create_grade(ctx, body.model_dump()))
 
 
 @router.patch("/grades/{grade_id}", response_model=GradeOut)
 def update_grade(grade_id: int, body: GradePatch, ctx: HrManage):
-    return service.update_grade(ctx, grade_id, body.model_dump(exclude_unset=True))
+    return _grade(ctx, service.update_grade(ctx, grade_id, body.model_dump(exclude_unset=True)))
 
 
 @router.delete("/grades/{grade_id}", status_code=204)
@@ -60,6 +68,7 @@ def delete_grade(grade_id: int, ctx: HrManage):
 
 def _out(ctx: CompanyContext, e: Employee, pay) -> EmployeeOut:
     out = EmployeeOut.model_validate(e)
+    out.mpesa_destination = service.mpesa_destination(e)
     if can(ctx, "payroll.view") and pay is not None:
         out.basic, out.pay_basis = f"{pay.amount:.2f}", pay.pay_basis
     return out

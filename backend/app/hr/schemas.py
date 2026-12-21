@@ -43,8 +43,8 @@ class GradeOut(BaseModel):
     id: int
     name: str
     code: str
-    min_basic: MoneyOut
-    max_basic: MoneyOut
+    min_basic: MoneyOut | None  # null unless the caller holds payroll.view
+    max_basic: MoneyOut | None
     steps: list[str] | None
     sort_order: int
 
@@ -134,6 +134,7 @@ class EmployeeOut(BaseModel):
     bank_branch: str | None
     bank_account_number: str | None
     bank_account_name: str | None
+    mpesa_destination: str | None = None  # mpesa_number or phone; only when pay_method = mpesa
     basic: str | None = None  # only with payroll.view
     pay_basis: str | None = None  # only with payroll.view
 

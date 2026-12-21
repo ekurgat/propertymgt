@@ -150,15 +150,17 @@ def _normalise(db: Session, d: dict, exclude_id: int | None) -> None:
         raise DomainError(422, "bank_details_required")
 
 
-def _fill_mpesa(d: dict) -> None:
-    if d.get("pay_method") == "mpesa" and not d.get("mpesa_number") and d.get("phone"):
-        d["mpesa_number"] = d["phone"]
+def mpesa_destination(e: Employee) -> str | None:
+    """Where an M-Pesa payout goes: the normalised mpesa_number, else the phone (never copied)."""
+    if e.pay_method != "mpesa":
+        return None
+    v = e.mpesa_number or e.phone
+    return normalise_msisdn(v) if v else None
 
 
 def create_employee(ctx, data: dict) -> Employee:
     db = ctx.db
     _normalise(db, data, None)
-    _fill_mpesa(data)
     e = Employee(company_id=ctx.company_id, number=_allocate_number(db), created_by=ctx.user.id, **data)
     db.add(e)
     db.flush()
@@ -185,7 +187,6 @@ def update_employee(ctx, employee_id: int, changes: dict) -> Employee:
     merged = {c.name: getattr(e, c.name) for c in Employee.__table__.columns}
     merged.update(changes)
     _normalise(db, merged, e.id)
-    _fill_mpesa(merged)
     for k in changes:
         setattr(e, k, merged[k])
     db.flush()
