@@ -120,6 +120,11 @@ def _permissions(db: Session, company_id: int, roles: list[str],
     return frozenset(granted) & ALL_PERMISSIONS
 
 
+def permissions_of(ctx: CompanyContext) -> frozenset[str]:
+    """The permissions the user holds in the active company (same lookup as require_perm)."""
+    return ctx.permissions
+
+
 def require_role(*roles: str):
     def dep(ctx: Annotated[CompanyContext, Depends(get_company_context)]) -> CompanyContext:
         if not set(ctx.roles) & set(roles):

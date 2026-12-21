@@ -66,13 +66,24 @@ PERMISSIONS: tuple[Permission, ...] = (
                "Change the M-Pesa settings and see callbacks."),
     Permission("settings.import", "Settings", "Import data",
                "Import tenants and opening balances from a spreadsheet."),
+    Permission("hr.view", "HR & Payroll", "View employees",
+               "See employees, their employment details and documents."),
+    Permission("hr.manage", "HR & Payroll", "Manage employees",
+               "Add and edit employees, record leave and change employment details."),
+    Permission("payroll.view", "HR & Payroll", "View payroll",
+               "See salaries, payroll runs, payslips and payment lists."),
+    Permission("payroll.run", "HR & Payroll", "Run payroll",
+               "Create and recalculate payroll runs and send payslips."),
+    Permission("payroll.approve", "HR & Payroll", "Approve payroll",
+               "Approve and finalise a payroll run so it can be paid."),
 )
 
 ALL_PERMISSIONS: frozenset[str] = frozenset(p.key for p in PERMISSIONS)
 
-# What company staff could do before roles existed: everything except waiving penalties and
-# the settings pages.
+# What company staff could do before roles existed: everything except waiving penalties, the
+# settings pages and HR & Payroll (salaries are opt-in per role).
 DEFAULT_STAFF_PERMISSIONS: frozenset[str] = frozenset(
-    k for k in ALL_PERMISSIONS if not k.startswith("settings.") and k != "penalties.waive")
+    k for k in ALL_PERMISSIONS
+    if not k.startswith(("settings.", "hr.", "payroll.")) and k != "penalties.waive")
 
 DEFAULT_ROLE_NAME = "Staff"

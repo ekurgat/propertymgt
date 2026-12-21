@@ -48,6 +48,7 @@ class PlatformCompanyOut(BaseModel):
     phone: str | None
     created_at: datetime
     admin_email: str | None
+    hr_enabled: bool
 
 
 @router.get("/companies", response_model=list[PlatformCompanyOut])
@@ -57,7 +58,7 @@ def list_companies(
     status: Literal["pending", "active", "suspended"] | None = Query(None),
 ) -> list[PlatformCompanyOut]:
     q = """
-        select c.id, c.name, c.status, c.email, c.phone, c.created_at,
+        select c.id, c.name, c.status, c.email, c.phone, c.created_at, c.hr_enabled,
                (select u.email from memberships m join users u on u.id = m.user_id
                  where m.company_id = c.id and m.role = 'company_admin'
                  order by m.id limit 1) as admin_email
@@ -126,6 +127,24 @@ def suspend(company_id: int, admin: Admin, db: PlatformDb) -> dict[str, object]:
 @router.post("/companies/{company_id}/reactivate")
 def reactivate(company_id: int, admin: Admin, db: PlatformDb) -> dict[str, object]:
     return _transition("reactivate", company_id, admin, db)
+
+
+class HrSwitchIn(BaseModel):
+    enabled: bool
+
+
+@router.post("/companies/{company_id}/hr")
+def set_hr_enabled(company_id: int, body: HrSwitchIn, admin: Admin,
+                   db: PlatformDb) -> dict[str, object]:
+    """Switch the HR & Payroll module on or off for a company."""
+    before = db.execute(select(Company.hr_enabled).where(Company.id == company_id)).first()
+    if before is None:
+        raise DomainError(404, "not_found")
+    db.execute(update(Company).where(Company.id == company_id).values(hr_enabled=body.enabled))
+    write_audit(db, company_id=company_id, actor_user_id=admin.id,
+                action="platform.hr_enabled", entity_type="company", entity_id=company_id,
+                data={"from": bool(before[0]), "to": body.enabled})
+    return {"id": company_id, "hr_enabled": body.enabled}
 
 
 # ---- Platform dashboard -------------------------------------------------------------
@@ -252,7 +271,8 @@ def platform_dashboard(admin: Admin, db: PlatformDb) -> PlatformDashboard:
         ),
         signups_by_month=[SignupMonth(month=m, signups=signups.get(m, 0)) for m in months],
         pending=[PlatformCompanyOut(id=r.id, name=r.name, status=r.status, email=None, phone=None,
-                                    created_at=r.created_at, admin_email=r.admin_email)
+                                    created_at=r.created_at, admin_email=r.admin_email,
+                                    hr_enabled=False)
                  for r in pending],
         by_company=by_company,
     )

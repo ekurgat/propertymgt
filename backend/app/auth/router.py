@@ -69,6 +69,7 @@ class CompanyOut(BaseModel):
     role: str  # highest of `roles` (company_admin > company_staff > tenant)
     roles: list[str]
     status: str
+    hr_enabled: bool = False
 
 
 class MeOut(BaseModel):
@@ -125,15 +126,15 @@ def _clear_cookies(response: Response) -> None:
 def _memberships(db: Session, user_id: int) -> list[CompanyOut]:
     set_context(db, company_id=None, user_id=user_id)
     rows = db.execute(
-        select(Company.id, Company.name, Membership.role, Company.status)
+        select(Company.id, Company.name, Membership.role, Company.status, Company.hr_enabled)
         .join(Membership, Membership.company_id == Company.id)
         .where(Membership.user_id == user_id, Membership.is_active)
         .order_by(Company.name, Company.id)
     ).all()
     out: dict[int, CompanyOut] = {}  # one entry per company, in name order
-    for cid, name, role, status in rows:
+    for cid, name, role, status, hr_enabled in rows:
         c = out.setdefault(cid, CompanyOut(id=cid, name=name, role=role, roles=[],
-                                           status=status))
+                                           status=status, hr_enabled=bool(hr_enabled)))
         c.roles = sort_roles([*c.roles, role])
         c.role = c.roles[0]
     return list(out.values())
