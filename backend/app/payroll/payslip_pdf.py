@@ -327,6 +327,9 @@ class _Slip:
     def reliefs_and_employer(self):
         d = self.d
         rel = d["reliefs"]
+        # Like every other section: advance a row first, then draw on that baseline. (Drawing at
+        # the bare `self.y` put the baseline only ~8pt under the last table row's separator.)
+        self.y += self.row
         self._t(self.x0, "Reliefs (reduce PAYE)", bold=True, colour=NAVY, size=self.size - 1)
         self._t(self.x1, f"Personal relief {_money(rel['personal'])}    "
                          f"Insurance relief {_money(rel['insurance'])}", align="right")
@@ -335,7 +338,7 @@ class _Slip:
         self._t(self.x0, "Employer contributions (not deducted)", bold=True, colour=NAVY,
                 size=self.size - 1)
         self._t(self.x1, er, align="right")
-        self.y += self.row + 6
+        self.y += 10
 
     def totals(self):
         d = self.d

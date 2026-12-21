@@ -290,3 +290,52 @@ def test_email_falls_back_to_current_employee_email(admin, approved, owner_engin
     r = admin.post(f"/api/payroll/runs/{approved['run']}/email-payslips")
     assert r.json() == {"queued": 3, "skipped_no_email": 0}
     assert "bob@example.com" in [x.to_addr for x in _outbox(owner_engine)]
+
+
+def test_reliefs_block_is_drawn_below_the_last_deduction_row():
+    """Regression: the reliefs line used to sit on the Housing Levy row's baseline."""
+    from datetime import date
+    from decimal import Decimal as D
+    from io import BytesIO
+
+    from reportlab.lib.pagesizes import A4
+    from reportlab.pdfgen import canvas
+
+    from app.payroll.payslip_pdf import _Slip
+
+    class Recorder(canvas.Canvas):
+        def __init__(self, *a, **k):
+            super().__init__(*a, **k)
+            self.drawn: list[tuple[str, float]] = []
+
+        def drawString(self, x, y, text, *a, **k):
+            self.drawn.append((str(text), y))
+            super().drawString(x, y, text, *a, **k)
+
+        drawRightString = drawString  # noqa: N815
+
+    data = {
+        "company": {"name": "Acme", "email": "", "phone": "", "po_box": "", "address": "",
+                    "logo_file": None},
+        "period": date(2026, 11, 1), "run_kind": "regular", "sequence": 1,
+        "employee": {"name": "Jane", "number": "E1", "job_title": None, "grade": None,
+                     "kra_pin": None, "nssf_number": None, "sha_number": None,
+                     "property": None, "pay_method": None},
+        "days_worked": None, "days_in_month": 30,
+        "earnings": [("Basic", D("1000"))],
+        "statutory": [("PAYE", D("1")), ("NSSF", D("2")), ("SHIF", D("3")),
+                      ("Housing Levy", D("270"))],
+        "loans": [], "other": [], "reliefs": {"personal": D("2400"), "insurance": D("0")},
+        "employer": [("NSSF", D("2"))], "gross": D("1000"), "total_deductions": D("276"),
+        "net": D("724"),
+    }
+    for size, row in ((10, 17.0), (8.5, 13.0)):
+        c = Recorder(BytesIO(), pagesize=A4)
+        _Slip(c, data, size, row).draw()
+        ys = {}
+        for text, y in c.drawn:
+            ys.setdefault(text, y)
+        # y is negated (grows downward), so "below" means a smaller y
+        last_row, reliefs = ys["Housing Levy"], ys["Reliefs (reduce PAYE)"]
+        assert reliefs <= last_row - row, (size, last_row, reliefs)
+        assert ys["Employer contributions (not deducted)"] <= reliefs - row
