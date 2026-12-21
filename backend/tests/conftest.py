@@ -53,8 +53,17 @@ def clean_db(owner_engine):
                 "where schemaname = 'public' and tablename <> 'alembic_version'"
             )
         ).scalars().all()
+        # statutory_rates is seeded by migration 0027 but references users, so the CASCADE below
+        # would empty it: keep its rows aside and put back only the seed row.
+        conn.execute(text("create temp table _statutory_keep on commit drop as "
+                          "select * from statutory_rates where effective_from = '2026-02-01'"))
         if tables:
             conn.execute(text(f"TRUNCATE {', '.join(tables)} RESTART IDENTITY CASCADE"))
+        conn.execute(text("delete from statutory_rates"))
+        conn.execute(text("insert into statutory_rates overriding system value "
+                          "select * from _statutory_keep"))
+        conn.execute(text("select setval(pg_get_serial_sequence('statutory_rates', 'id'), "
+                          "greatest((select max(id) from statutory_rates), 1))"))
 
 
 @pytest.fixture

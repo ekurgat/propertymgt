@@ -19,6 +19,8 @@ class EmailOutbox(IdMixin, CreatedMixin, Base):
     # the TenMS invoice whose PDF is attached at send time (migration 0024); platform role only
     # (no ForeignKey here: platform_invoices has no model; the database enforces it)
     platform_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
+    # the payslip (payroll line) this email carries (migration 0027)
+    payroll_line_id: Mapped[int | None] = mapped_column(BigInteger)
     status: Mapped[str] = mapped_column(Text, server_default="pending")  # pending|sent|failed
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     next_attempt_at: Mapped[datetime] = mapped_column(

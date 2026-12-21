@@ -246,7 +246,13 @@ def test_every_company_scoped_table_has_rls(owner_engine):
         # (companies and properties have their own tests above; the insert-only email_outbox
         # by test_email_outbox_is_insert_only_for_own_company_or_none).
         # platform_plans / platform_invoices: tests/test_platform_billing.py
-        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | {
+        # HR tables (migration 0027): isolation sampled by tests/test_hr_schema.py
+        hr_tables = {
+            "pay_grades", "employees", "employee_pay_history", "employee_recurring_items",
+            "employee_loans", "employee_opening_ytd", "payroll_runs", "payroll_lines",
+            "payroll_line_items", "employee_imports",
+        }
+        assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | hr_tables | {
             "email_outbox", "platform_plans", "platform_invoices"}
         for t in sorted(tables):
             rls = c.execute(
