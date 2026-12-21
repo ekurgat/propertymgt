@@ -168,7 +168,7 @@ def _blank_destination(owner_engine, line_id, **keys):
 
 def test_approve_refuses_missing_destination(admin, owner_engine):
     from sqlalchemy import text
-    ok = _emp(admin, full_name="Okay Mpesa", pay_method="mpesa", mpesa_number="0712345678")
+    _emp(admin, full_name="Okay Mpesa", pay_method="mpesa", mpesa_number="0712345678")
     bad = _emp(admin, full_name="Bad Bank")
     with owner_engine.begin() as c:  # legacy record: bank method without bank details
         c.execute(text("update employees set pay_method = 'bank' where id = :i"), {"i": bad})
@@ -182,7 +182,6 @@ def test_approve_refuses_missing_destination(admin, owner_engine):
         "bank_name": "KCB", "bank_account_number": "99887766"}).status_code == 200
     assert admin.post(f"/api/payroll/runs/{run['id']}/refresh").status_code == 200
     assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
-    assert ok
 
 
 def test_payment_list_and_mark_paid_backstop(admin, approved, owner_engine):
@@ -219,6 +218,3 @@ def test_cash_pdf_layout_and_count(admin):
     assert "3 records" in t and "4 records" not in t and "Total" in t
     w, h = map(float, re.search(rb"/MediaBox \[ ?0 0 ([\d.]+) ([\d.]+)", pdf).groups())
     assert h > w  # A4 portrait
-    with open(r"C:\Users\Administrator\AppData\Local\Temp\claude\s\627154176545\scratchpad"
-              r"\cash-list-sample.pdf", "wb") as f:
-        f.write(pdf)
