@@ -18,7 +18,7 @@ if TYPE_CHECKING:  # rules.py touches the DB layer; the calculator only needs th
     from app.payroll.rules import Rules
 
 CENT = Decimal("0.01")
-ZERO = Decimal("0")
+ZERO = Decimal(0)
 
 
 def _r(x: Decimal) -> Decimal:

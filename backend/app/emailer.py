@@ -122,15 +122,18 @@ class OutboxSender:
         """The same outbox, queuing in another session (for code that commits its own)."""
         return OutboxSender(db, self.sender, self.tasks)
 
-    def send(self, to: str, subject: str, body: str) -> None:
+    def send(self, to: str, subject: str, body: str, *,
+             payroll_line_id: int | None = None) -> None:
+        """`payroll_line_id`: attach that payslip (rendered when the email is delivered)."""
         # the app role may only INSERT (no RETURNING): take the id from the sequence first
         outbox_id, company_id = self.db.execute(text(
             "select nextval(pg_get_serial_sequence('email_outbox', 'id')), "
             "nullif(current_setting('app.company_id', true), '')::bigint")).one()
         self.db.execute(
-            text("insert into email_outbox (id, company_id, to_addr, subject, body_enc) "
-                 "values (:id, :c, :to, :s, :b)"),
-            {"id": outbox_id, "c": company_id, "to": to, "s": subject, "b": encrypt(body)})
+            text("insert into email_outbox (id, company_id, to_addr, subject, body_enc, "
+                 "payroll_line_id) values (:id, :c, :to, :s, :b, :l)"),
+            {"id": outbox_id, "c": company_id, "to": to, "s": subject, "b": encrypt(body),
+             "l": payroll_line_id})
         self.tasks.add_task(_deliver_after_commit, outbox_id, self.sender)
 
 

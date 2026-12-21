@@ -28,13 +28,19 @@ ERROR_CHARS = 500
 
 
 def _attachments(db, row: EmailOutbox) -> list[tuple[str, bytes]]:
-    """The PDF of the TenMS invoice this email carries, if any (rendered now, not queued)."""
-    if row.platform_invoice_id is None:
-        return []
-    from app.platform.billing import invoice_attachment  # imports the routers: keep it lazy
+    """The PDF this email carries, if any: a TenMS invoice or a payslip (rendered now, not
+    queued). Either is attached only when it belongs to the email's own company."""
+    if row.platform_invoice_id is not None:
+        from app.platform.billing import invoice_attachment  # imports the routers: keep it lazy
 
-    found = invoice_attachment(db, row.platform_invoice_id, row.company_id)
-    return [found] if found else []
+        found = invoice_attachment(db, row.platform_invoice_id, row.company_id)
+        return [found] if found else []
+    if row.payroll_line_id is not None:
+        from app.payroll.payslip_pdf import payslip_attachment
+
+        found = payslip_attachment(db, row.payroll_line_id, row.company_id)
+        return [found] if found else []
+    return []
 
 
 def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | None:
