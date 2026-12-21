@@ -86,6 +86,19 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("GET", "/api/tenancies/{tenancy_id}/agreement", None),
     ("PUT", "/api/tenancies/{tenancy_id}/agreement", FILE),
     ("DELETE", "/api/tenancies/{tenancy_id}/agreement", None),
+    ("PATCH", "/api/hr/grades/{grade_id}", {"name": "Hijacked"}),
+    ("DELETE", "/api/hr/grades/{grade_id}", None),
+    ("GET", "/api/hr/employees/{employee_id}", None),
+    ("PATCH", "/api/hr/employees/{employee_id}", {"job_title": "Hijacked"}),
+    ("POST", "/api/hr/employees/{employee_id}/exit", {"end_date": "2026-12-31"}),
+    ("GET", "/api/hr/employees/{employee_id}/pay", None),
+    ("POST", "/api/hr/employees/{employee_id}/pay",
+     {"effective_from": "2026-12-01", "pay_basis": "gross", "amount": "1"}),
+    ("GET", "/api/hr/employees/{employee_id}/items", None),
+    ("POST", "/api/hr/employees/{employee_id}/items",
+     {"kind": "earning", "name": "x", "amount": "1", "from_month": "2026-12-01"}),
+    ("PATCH", "/api/hr/items/{item_id}", {"amount": "1"}),
+    ("DELETE", "/api/hr/items/{item_id}", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -231,7 +244,19 @@ def world(owner_engine, client):
                      "'application/pdf', 1, :k)"),
                 {"c": co, "t": tenancy, "k": f"documents/{co}/agreement-{key}.pdf"},
             )
+            c.execute(text("update companies set hr_enabled = true where id = :c"), {"c": co})
+            grade = c.execute(
+                text("insert into pay_grades (company_id, name, code) values (:c, 'G', 'G1') "
+                     "returning id"), {"c": co}).scalar_one()
+            employee = c.execute(
+                text("insert into employees (company_id, number, full_name, start_date) values "
+                     "(:c, 'EMP1', 'Emp', '2026-01-01') returning id"), {"c": co}).scalar_one()
+            hr_item = c.execute(
+                text("insert into employee_recurring_items (company_id, employee_id, kind, name, "
+                     "amount, from_month) values (:c, :e, 'earning', 'x', 1, '2026-01-01') "
+                     "returning id"), {"c": co, "e": employee}).scalar_one()
             ids[key] = {
+                "grade": grade, "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
                 "penalty": penalty, "role": role, "company": co, "name": name, "admin_m": admin_m, "staff_m": staff_m,
                 "property": prop, "unit": unit, "tenant": tenant, "tenancy": tenancy,
@@ -252,7 +277,9 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
             for t in ("properties", "units", "memberships", "tenants", "tenancies",
                       "tenancy_charges", "invoices", "invoice_lines", "billing_runs",
                       "ledger_entries", "late_penalties", "move_out_charges", "tenancy_documents", "meter_readings", "payments", "invitations",
-                      "statement_imports", "imports", "maintenance_requests", "company_roles")
+                      "statement_imports", "imports", "maintenance_requests", "company_roles",
+                      "pay_grades", "employees", "employee_recurring_items",
+                      "employee_pay_history")
         }
 
 
@@ -348,7 +375,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         unmatched_payment_id=b["unmatched"], import_id=b["import"],
         portfolio_import_id=b["portfolio_import"], request_id=b["request"],
         penalty_id=b["penalty"], move_out_charge_id=b["move_out_charge"],
-        role_id=b["role"],
+        role_id=b["role"], grade_id=b["grade"], employee_id=b["employee"], item_id=b["hr_item"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]
