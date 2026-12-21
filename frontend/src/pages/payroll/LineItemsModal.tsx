@@ -13,7 +13,7 @@ import { invalidateRuns, lineName, payrollError, runQuery } from './payrollQueri
 const KIND_LABEL: Record<string, string> = { earning: 'Earning', deduction: 'Deduction', relief: 'Relief', statutory: 'Statutory' }
 const SOURCE_LABEL: Record<string, string> = { basic: 'Basic pay', recurring: 'Recurring', manual: 'This run', loan: 'Loan', advance: 'Advance', statutory: 'Calculated' }
 
-function ItemRow({ item, onWrite }: { item: PayrollLineItem; onWrite: (fn: () => Promise<unknown>, done: string) => void }) {
+function ItemRow({ item, onWrite }: { item: PayrollLineItem; onWrite: (fn: () => Promise<unknown>, done: string, onOk?: () => void) => void }) {
   const editable = ['manual', 'loan', 'advance'].includes(item.source)
   const [amount, setAmount] = useState(item.amount)
   const parsed = toMoneyString(amount)
@@ -78,7 +78,7 @@ function ItemRow({ item, onWrite }: { item: PayrollLineItem; onWrite: (fn: () =>
   )
 }
 
-function AddItem({ onWrite, lineId }: { onWrite: (fn: () => Promise<unknown>, done: string) => void; lineId: number }) {
+function AddItem({ onWrite, lineId }: { onWrite: (fn: () => Promise<unknown>, done: string, onOk?: () => void) => void; lineId: number }) {
   const [kind, setKind] = useState<string | null>('earning')
   const [name, setName] = useState('')
   const [amount, setAmount] = useState('')
@@ -98,9 +98,10 @@ function AddItem({ onWrite, lineId }: { onWrite: (fn: () => Promise<unknown>, do
       message: `${body.name} is added to this employee for this run only.`,
       confirm: 'Add item',
       onConfirm: () => {
-        onWrite(() => api(`/payroll/lines/${lineId}/items`, { method: 'POST', json: body }), 'Item added')
-        setName('')
-        setAmount('')
+        onWrite(() => api(`/payroll/lines/${lineId}/items`, { method: 'POST', json: body }), 'Item added', () => {
+          setName('')
+          setAmount('')
+        })
       },
     })
   }
@@ -142,15 +143,16 @@ export function LineItemsModal({ runId, line, onClose }: { runId: number; line: 
   const current = run?.lines.find((l) => l.id === line.id) ?? line
   const [error, setError] = useState<string | null>(null)
   const write = useMutation({
-    mutationFn: ({ fn }: { fn: () => Promise<unknown>; done: string }) => fn(),
+    mutationFn: ({ fn }: { fn: () => Promise<unknown>; done: string; onOk?: () => void }) => fn(),
     onSuccess: (_, v) => {
       setError(null)
       invalidateRuns(qc, runId)
       notifyOk(v.done)
+      v.onOk?.()
     },
     onError: (e) => setError(payrollError(e, run?.lines)),
   })
-  const onWrite = (fn: () => Promise<unknown>, done: string) => write.mutate({ fn, done })
+  const onWrite = (fn: () => Promise<unknown>, done: string, onOk?: () => void) => write.mutate({ fn, done, onOk })
   return (
     <Modal opened onClose={onClose} title={`Items: ${lineName(current)}`} size="lg">
       <Group gap="md" mb="xs">

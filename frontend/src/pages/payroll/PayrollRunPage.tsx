@@ -1,16 +1,17 @@
-import { Alert, Badge, Button, Group, Modal, SegmentedControl, Select, Skeleton, Stack, Tabs, Text, Tooltip } from '@mantine/core'
+import { Alert, Badge, Button, Checkbox, Group, TextInput, Modal, SegmentedControl, Select, Skeleton, Stack, Tabs, Text, Tooltip } from '@mantine/core'
 import { IconCash, IconCheck, IconFileText, IconListDetails, IconMail, IconPencil, IconPlayerSkipForward, IconPrinter, IconRefresh, IconRotate, IconUserPlus } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useMemo, useState } from 'react'
 import { useParams } from 'react-router-dom'
-import { api, apiBlob } from '../../api/client'
+import { api, apiBlob, type BlobResult } from '../../api/client'
+import { formatDate } from '../../dates'
 import type { PayMethod, PayrollLine, PayrollRun, PayrollRunDetail, PayslipEmailOut, MarkPaidOut } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
 import { notifyOk } from '../../lib'
 import { Dash, DataTable, EmptyState, Money, PageHeader, PdfPreviewModal, SectionCard, StatusBadge, type DataColumn } from '../../ui'
 import { confirmAction } from '../../ui/confirm'
 import { downloadBlob } from '../../ui/tableExport'
-import { PAY_METHODS, employeesQuery, payMethodLabel } from '../hr/hrQueries'
+import { PAY_METHODS, employeesQuery, payMethodLabel, propertiesQuery } from '../hr/hrQueries'
 import { LineItemsModal } from './LineItemsModal'
 import { invalidateLoans, invalidateRuns, kindLabel, lineName, linePayMethod, monthLabel, payrollError, runQuery } from './payrollQueries'
 
@@ -132,6 +133,8 @@ const PAY_FILTER = [{ value: 'all', label: 'All' }, ...PAY_METHODS.map((m) => ({
 function PrintAllModal({ runId, onClose, onPreview }: { runId: number; onClose: () => void; onPreview: (path: string) => void }) {
   const [perPage, setPerPage] = useState('1')
   const [method, setMethod] = useState('all')
+  const [property, setProperty] = useState<string | null>(null)
+  const properties = useQuery(propertiesQuery())
   return (
     <Modal opened onClose={onClose} title="Print payslips">
       <Stack gap="sm">
@@ -147,11 +150,12 @@ function PrintAllModal({ runId, onClose, onPreview }: { runId: number; onClose: 
           </Text>
           <SegmentedControl fullWidth value={method} onChange={setMethod} data={PAY_FILTER} />
         </div>
+        <Select label="Property" clearable placeholder="All properties" data={(properties.data ?? []).map((p) => ({ value: String(p.id), label: p.name }))} value={property} onChange={setProperty} />
         <Group justify="flex-end">
           <Button variant="default" onClick={onClose}>
             Cancel
           </Button>
-          <Button onClick={() => onPreview(`/payroll/runs/${runId}/payslips?per_page=${perPage}${method === 'all' ? '' : `&pay_method=${method}`}`)}>Preview</Button>
+          <Button onClick={() => onPreview(`/payroll/runs/${runId}/payslips?per_page=${perPage}${method === 'all' ? '' : `&pay_method=${method}`}${property ? `&property_id=${property}` : ''}`)}>Preview</Button>
         </Group>
       </Stack>
     </Modal>
@@ -257,8 +261,12 @@ interface MethodRow {
 }
 
 function PaymentsTab({ run, act, canApprove }: { run: PayrollRunDetail; act: Act; canApprove: boolean }) {
-  const [pdf, setPdf] = useState<{ title: string; path: string; filename: string } | null>(null)
+  const [pdf, setPdf] = useState<{ title: string; path: string; filename: string; load: () => Promise<BlobResult> } | null>(null)
   const [error, setError] = useState<string | null>(null)
+  const [reference, setReference] = useState('')
+  const [selected, setSelected] = useState<Set<number>>(new Set())
+  const ref = reference.trim() || undefined
+  const payable = run.lines.filter((l) => !l.skipped && Number(l.net) > 0)
   const rows: MethodRow[] = useMemo(
     () =>
       PAY_METHODS.map((m) => {
@@ -277,6 +285,57 @@ function PaymentsTab({ run, act, canApprove }: { run: PayrollRunDetail; act: Act
       setError(payrollError(e, run.lines))
     }
   }
+  // The PDF is fetched first so a missing-payment-details error can name the employees; the modal then shows the fetched file.
+  const openPdf = async (m: MethodRow) => {
+    const path = `/payroll/runs/${run.id}/payment-list?method=${m.method}&format=pdf`
+    try {
+      setError(null)
+      const result = await apiBlob(path)
+      setPdf({ title: `${m.label} payroll ${monthLabel(run.year, run.month)}`, path, filename: `Payroll-${run.year}-${String(run.month).padStart(2, '0')}-${m.method}.pdf`, load: () => Promise.resolve(result) })
+    } catch (e) {
+      setError(payrollError(e, run.lines))
+    }
+  }
+  const markSelected = () => {
+    const ids = [...selected].filter((id) => payable.some((l) => l.id === id && !l.paid_at))
+    confirmAction({
+      title: 'Mark selected lines as paid?',
+      message: `${ids.length} employee${ids.length === 1 ? '' : 's'} will be recorded as paid${ref ? ` with reference ${ref}` : ''}.`,
+      confirm: 'Mark selected paid',
+      onConfirm: () => {
+        act(() => api<MarkPaidOut>(`/payroll/runs/${run.id}/mark-paid`, { method: 'POST', json: { line_ids: ids, ...(ref && { reference: ref }) } }), 'Marked as paid')
+        setSelected(new Set())
+      },
+    })
+  }
+  const lineColumns: DataColumn<PayrollLine>[] = [
+    ...(canApprove
+      ? [
+          {
+            key: 'pick',
+            label: 'Select',
+            hideLabel: true,
+            render: (l: PayrollLine) => (
+              <Checkbox
+                aria-label={`Select ${lineName(l)}`}
+                disabled={Boolean(l.paid_at)}
+                checked={selected.has(l.id)}
+                onChange={(e) => {
+                  const next = new Set(selected)
+                  if (e.currentTarget.checked) next.add(l.id)
+                  else next.delete(l.id)
+                  setSelected(next)
+                }}
+              />
+            ),
+          } satisfies DataColumn<PayrollLine>,
+        ]
+      : []),
+    { key: 'employee', label: 'Employee', render: (l) => lineName(l) },
+    { key: 'method', label: 'Pay method', render: (l) => payMethodLabel(linePayMethod(l)) },
+    { key: 'net', label: 'Net pay', numeric: true, render: (l) => <Money value={l.net} /> },
+    { key: 'paid', label: 'Paid', render: (l) => (l.paid_at ? formatDate(l.paid_at.slice(0, 10)) : <Dash />) },
+  ]
   const columns: DataColumn<MethodRow>[] = [
     { key: 'method', label: 'Pay method', render: (m) => m.label },
     { key: 'count', label: 'Employees', numeric: true, render: (m) => String(m.lines.length) },
@@ -298,7 +357,7 @@ function PaymentsTab({ run, act, canApprove }: { run: PayrollRunDetail; act: Act
             variant="default"
             aria-label={`Download ${m.label} PDF`}
             disabled={m.lines.length === 0}
-            onClick={() => setPdf({ title: `${m.label} payroll ${monthLabel(run.year, run.month)}`, path: `/payroll/runs/${run.id}/payment-list?method=${m.method}&format=pdf`, filename: `Payroll-${run.year}-${String(run.month).padStart(2, '0')}-${m.method}.pdf` })}
+            onClick={() => void openPdf(m)}
           >
             PDF
           </Button>
@@ -321,9 +380,9 @@ function PaymentsTab({ run, act, canApprove }: { run: PayrollRunDetail; act: Act
                 onClick={() =>
                   confirmAction({
                     title: `Mark ${m.label} payments as paid?`,
-                    message: `${m.unpaid} employee${m.unpaid === 1 ? '' : 's'} paid by ${m.label} will be recorded as paid.`,
+                    message: `${m.unpaid} employee${m.unpaid === 1 ? '' : 's'} paid by ${m.label} will be recorded as paid${ref ? ` with reference ${ref}` : ''}.`,
                     confirm: 'Mark paid',
-                    onConfirm: () => act(() => api<MarkPaidOut>(`/payroll/runs/${run.id}/mark-paid`, { method: 'POST', json: { method: m.method } }), 'Marked as paid'),
+                    onConfirm: () => act(() => api<MarkPaidOut>(`/payroll/runs/${run.id}/mark-paid`, { method: 'POST', json: { method: m.method, ...(ref && { reference: ref }) } }), 'Marked as paid'),
                   })
                 }
               >
@@ -341,8 +400,24 @@ function PaymentsTab({ run, act, canApprove }: { run: PayrollRunDetail; act: Act
           {error}
         </Alert>
       )}
+      {canApprove && (
+        <Group px="md" py="sm" align="flex-end" gap="sm">
+          <TextInput label="Payment reference" description="Optional: M-Pesa or bank batch reference, kept with the paid lines." size="xs" w={320} maxLength={100} value={reference} onChange={(e) => setReference(e.currentTarget.value)} />
+        </Group>
+      )}
       <DataTable caption="Payments by method" rows={rows} rowKey={(m) => m.method} columns={columns} minWidth={720} pageSize={0} exportable={false} numbered={false} />
-      {pdf && <PdfPreviewModal opened onClose={() => setPdf(null)} title={pdf.title} path={pdf.path} filename={pdf.filename} />}
+      <Group px="md" py="sm" justify="space-between">
+        <Text size="sm" fw={600}>
+          Pay individual employees
+        </Text>
+        {canApprove && (
+          <Button size="xs" variant="light" leftSection={<IconCheck size={14} stroke={2} />} disabled={selected.size === 0} onClick={markSelected}>
+            Mark selected paid
+          </Button>
+        )}
+      </Group>
+      <DataTable caption="Payments by employee" rows={payable} rowKey={(l) => l.id} columns={lineColumns} minWidth={640} exportable={false} />
+      {pdf && <PdfPreviewModal opened onClose={() => setPdf(null)} title={pdf.title} path={pdf.path} filename={pdf.filename} load={pdf.load} />}
     </SectionCard>
   )
 }
@@ -443,7 +518,7 @@ export function PayrollRunPage() {
                   Approve
                 </Button>
               )}
-              {run.status === 'approved' && canApprove && (
+              {run.status === 'approved' && canApprove && !run.lines.some((l) => l.paid_at) && (
                 <Button
                   variant="default"
                   color="red"

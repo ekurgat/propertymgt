@@ -62,7 +62,7 @@ function NewRunModal({ onClose }: { onClose: () => void }) {
             onClick={() =>
               confirmAction({
                 title: 'Create this payroll run?',
-                message: `${monthLabel(Number(year), Number(month))}: pay is calculated for every active employee.`,
+                message: `${monthLabel(Number(year), Number(month))}: regular runs calculate pay for every active employee; a supplementary run starts empty.`,
                 confirm: 'Create run',
                 onConfirm: () => {
                   setError(null)

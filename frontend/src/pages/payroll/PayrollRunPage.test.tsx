@@ -1,4 +1,4 @@
-﻿import { screen, waitFor, within } from '@testing-library/react'
+import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { Route, Routes } from 'react-router-dom'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
@@ -55,6 +55,7 @@ beforeEach(() => {
     if (init?.method && fail) throw fail
     if (path === '/payroll/runs/9/email-payslips') return { queued: 2, skipped_no_email: 1 }
     if (path === '/payroll/runs/9/mark-paid') return { marked: 1, already_paid: 0, run_status: 'approved' }
+    if (path === '/properties') return [{ id: 3, name: 'Elim Springs' }]
     if (path.startsWith('/payroll/line-items/')) return lines[0]
     if (init?.method) return run
     throw new Error(`unexpected ${path}`)
@@ -148,8 +149,10 @@ describe('PayrollRunPage', () => {
     const dialog = await screen.findByRole('dialog', { name: 'Print payslips' })
     await user.click(within(dialog).getByText('2 per page'))
     await user.click(within(dialog).getByRole('radio', { name: 'Bank' }))
+    await user.click(await within(dialog).findByLabelText('Property'))
+    await user.click(await screen.findByText('Elim Springs'))
     await user.click(within(dialog).getByRole('button', { name: 'Preview' }))
-    await waitFor(() => expect(mockedBlob).toHaveBeenCalledWith('/payroll/runs/9/payslips?per_page=2&pay_method=bank'))
+    await waitFor(() => expect(mockedBlob).toHaveBeenCalledWith('/payroll/runs/9/payslips?per_page=2&pay_method=bank&property_id=3'))
   })
 
   it('Payslips tab: previews one payslip and emails payslips after confirming', async () => {
@@ -170,13 +173,36 @@ describe('PayrollRunPage', () => {
     run = detail({ status: 'approved' })
     show()
     await openTab(user, 'Payments')
-    await screen.findByText('M-Pesa')
+    await screen.findByRole('button', { name: 'Download M-Pesa CSV' })
     await user.click(screen.getByRole('button', { name: 'Download M-Pesa CSV' }))
     await waitFor(() => expect(mockedBlob).toHaveBeenCalledWith('/payroll/runs/9/payment-list?method=mpesa&format=csv'))
     expect(screen.getByRole('button', { name: 'Download Bank Excel' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Download Cash PDF' })).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Mark M-Pesa paid' }))
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/payroll/runs/9/mark-paid', expect.objectContaining({ method: 'POST', json: { method: 'mpesa' } })))
+  })
+
+  it('Payments tab: marks selected lines paid with a reference; paid lines cannot be selected', async () => {
+    const user = userEvent.setup()
+    run = detail({ status: 'approved', lines: [lines[0], { ...lines[1], paid_at: '2026-11-29T09:00:00Z' }] })
+    show()
+    await openTab(user, 'Payments')
+    expect(await screen.findByRole('checkbox', { name: 'Select Peter Kimani' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Reopen' })).not.toBeInTheDocument()
+    await user.type(screen.getByLabelText('Payment reference'), 'MPS123')
+    await user.click(screen.getByRole('checkbox', { name: 'Select Jane Wambui' }))
+    await user.click(screen.getByRole('button', { name: 'Mark selected paid' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/payroll/runs/9/mark-paid', expect.objectContaining({ method: 'POST', json: { line_ids: [100], reference: 'MPS123' } })))
+  })
+
+  it('Payments tab names employees missing details for the PDF too', async () => {
+    const user = userEvent.setup()
+    run = detail({ status: 'approved' })
+    mockedBlob.mockRejectedValue(new ApiError(409, 'payment_destination_missing', { employees: [{ line_id: 101, number: 'EMP0008', name: 'Peter Kimani' }] }))
+    show()
+    await openTab(user, 'Payments')
+    await user.click(await screen.findByRole('button', { name: 'Download Bank PDF' }))
+    expect(await screen.findByText(/Missing for: Peter Kimani/)).toBeInTheDocument()
   })
 
   it('Payments tab names employees with no payment details', async () => {
