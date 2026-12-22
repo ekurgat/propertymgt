@@ -54,6 +54,10 @@ PERMISSIONS: tuple[Permission, ...] = (
                "See maintenance requests."),
     Permission("maintenance.manage", "Maintenance", "Manage maintenance requests",
                "Log maintenance requests and update their status."),
+    Permission("expenses.view", "Maintenance", "View expenses",
+               "See recorded expenses and their receipts."),
+    Permission("expenses.manage", "Maintenance", "Record expenses",
+               "Record, edit, pay and void expenses and attach receipts."),
     Permission("reports.view", "Reports", "View reports",
                "Open and download all reports."),
     Permission("settings.company", "Settings", "Company settings",
@@ -81,9 +85,10 @@ PERMISSIONS: tuple[Permission, ...] = (
 ALL_PERMISSIONS: frozenset[str] = frozenset(p.key for p in PERMISSIONS)
 
 # What company staff could do before roles existed: everything except waiving penalties, the
-# settings pages and HR & Payroll (salaries are opt-in per role).
+# settings pages, HR & Payroll (salaries are opt-in per role) and expenses.
 DEFAULT_STAFF_PERMISSIONS: frozenset[str] = frozenset(
     k for k in ALL_PERMISSIONS
-    if not k.startswith(("settings.", "hr.", "payroll.")) and k != "penalties.waive")
+    if not k.startswith(("settings.", "hr.", "payroll.", "expenses."))
+    and k != "penalties.waive")
 
 DEFAULT_ROLE_NAME = "Staff"

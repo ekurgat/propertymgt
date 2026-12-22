@@ -3,6 +3,7 @@ from app.models.base import Base
 from app.models.billing import BillingRun, Invoice, InvoiceLine, LatePenalty, LedgerEntry
 from app.models.company import Company
 from app.models.email import EmailOutbox
+from app.models.expenses import Expense
 from app.models.hr import (
     Employee,
     EmployeeImport,
@@ -53,6 +54,7 @@ __all__ = [
     "EmployeeOpeningYtd",
     "EmployeePayHistory",
     "EmployeeRecurringItem",
+    "Expense",
     "Invitation",
     "Invoice",
     "InvoiceLine",

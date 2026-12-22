@@ -134,6 +134,8 @@ export type PermissionKey =
   | 'payments.reverse'
   | 'maintenance.view'
   | 'maintenance.manage'
+  | 'expenses.view'
+  | 'expenses.manage'
   | 'reports.view'
   | 'settings.company'
   | 'settings.staff'

@@ -41,6 +41,9 @@ class Company(CreatedMixin, Base):
     hr_enabled: Mapped[bool] = mapped_column(Boolean, server_default=text("false"))
     employee_number_format: Mapped[str] = mapped_column(Text, server_default="EMP{n}")
     next_employee_number: Mapped[int] = mapped_column(BigInteger, server_default=text("1001"))
+    # opening cash for the cashflow statement: both set or both null
+    opening_cash_balance: Mapped[Decimal | None] = mapped_column(Numeric(14, 2))
+    opening_cash_date: Mapped[date | None] = mapped_column(Date)
     # percent charged on unpaid rent the day after the due day (None = off); `since` is when it was switched on
     late_penalty_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     late_penalty_since: Mapped[date | None] = mapped_column(Date)
