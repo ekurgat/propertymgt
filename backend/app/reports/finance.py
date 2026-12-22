@@ -107,21 +107,24 @@ def _staff(db: Session, first: date, last: date,
         if m < first:
             continue
         rows = by_property(db, m.year, m.month)
+        rows = [r for r in rows if property_id is None or r.property_id == property_id]
         if rows:
             paid_months.append(m)
         for r in rows:
-            if property_id is None or r.property_id == property_id:
-                gross += r.gross
-                employer += r.employer_nssf + r.employer_levy
+            gross += r.gross
+            employer += r.employer_nssf + r.employer_levy
     sums = {"salaries": money(gross), "employer_statutory": money(employer)}
     return _lines(STAFF, sums), paid_months
 
 
-def _staff_warnings(db: Session, first: date, last: date, paid_months: list[date]) -> list[str]:
-    typed = {m.date() if hasattr(m, "date") else m for (m,) in db.execute(
-        select(func.date_trunc("month", Expense.expense_date)).where(
-            Expense.voided_at.is_(None), Expense.category == "staff_costs",
-            Expense.expense_date >= first, Expense.expense_date <= last).distinct())}
+def _staff_warnings(db: Session, first: date, last: date, property_id: int | None,
+                    paid_months: list[date]) -> list[str]:
+    stmt = select(func.date_trunc("month", Expense.expense_date)).where(
+        Expense.voided_at.is_(None), Expense.category == "staff_costs",
+        Expense.expense_date >= first, Expense.expense_date <= last).distinct()
+    if property_id is not None:
+        stmt = stmt.where(Expense.property_id == property_id)
+    typed = {m.date() if hasattr(m, "date") else m for (m,) in db.execute(stmt)}
     return [f"Staff costs were also typed as expenses in {m:%B %Y}"
             for m in paid_months if m in typed]
 
@@ -134,10 +137,10 @@ def profit_and_loss(db: Session, first: date, last: date, property_id: int | Non
     staff, warnings = [], []
     if hr_enabled:
         staff, paid_months = _staff(db, first, last, property_id)
-        warnings = _staff_warnings(db, first, last, paid_months)
+        warnings = _staff_warnings(db, first, last, property_id, paid_months)
     income_total = _total(income)
     costs_total = _total(expenses) + _total(staff)
     net = income_total - costs_total
     return {"income": income, "income_total": income_total, "expenses": expenses,
             "staff": staff, "costs_total": costs_total, "net": net,
-            "margin_pct": service.percent(net, income_total), "warnings": warnings}
+            "margin_pct": service.percent(net, income_total) if income_total > 0 else None, "warnings": warnings}

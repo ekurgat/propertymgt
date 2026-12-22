@@ -119,7 +119,7 @@ def test_void_in_later_month_reduces_that_month_under_original_category(admin, b
     assert _by_code(dec["income"]) == {"rent": "-20000.00"}  # deposit line stays out
     assert dec["income_total"] == "-20000.00"
     assert "void" not in [x["code"] for x in dec["income"]]
-    assert dec["margin_pct"] == "100.00"
+    assert dec["margin_pct"] is None  # no margin on a negative income
 
 
 def test_reversed_payment_is_not_income(admin, billed, world):
@@ -191,7 +191,9 @@ def test_draft_run_is_not_a_cost(admin, billed):
 
 
 def test_property_filter_adds_up(admin, billed, approved):
-    p2, _ = _property(admin, "Amani Court", ("1A",))
+    p2, (u2,) = _property(admin, "Amani Court", ("1A",))
+    _enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
+           monthly_rent="8000", deposit_amount="8000")
     make_expense(admin, category="repairs", amount="1500", property_id=billed["property"])
     make_expense(admin, category="supplies", amount="500", property_id=p2)
     make_expense(admin, category="utilities", amount="300")  # company level
@@ -201,7 +203,10 @@ def test_property_filter_adds_up(admin, billed, approved):
     head = D(whole["net"]) - D(one["net"]) - D(two["net"])
     assert _by_code(one["expenses"]) == {"repairs": "1500.00"}
     assert _by_code(two["expenses"]) == {"supplies": "500.00"}
-    assert two["income"] == [] and two["staff"] == []
+    assert _by_code(one["income"]) == {"rent": "20000.00", "water": "1000.00"}
+    assert _by_code(two["income"]) == {"rent": "8000.00"}  # its own tenancy, no water
+    assert two["staff"] == []
+    assert D(whole["income_total"]) == D(one["income_total"]) + D(two["income_total"])
     # head office = the company-level expense and the head-office employee, only
     by_prop = admin.get("/api/payroll/reports/by-property?year=2026&month=11").json()
     ho = next(x for x in by_prop if x["property_id"] is None)
@@ -236,6 +241,40 @@ def test_warning_when_staff_costs_typed_and_payroll_exists(admin, world, approve
     out = _pnl(admin)
     assert out["warnings"] == ["Staff costs were also typed as expenses in November 2026"]
     assert _pnl(admin, DEC)["warnings"] == []
+
+
+def test_warning_follows_the_property_filter(admin, world, billed, approved, owner_engine):
+    p2, _ = _property(admin, "Amani Court", ("1A",))
+    _set_hr(owner_engine, world["company"], False)
+    make_expense(admin, category="staff_costs", amount="4000", property_id=p2)
+    _set_hr(owner_engine, world["company"], True)
+    warn = ["Staff costs were also typed as expenses in November 2026"]
+    assert _pnl(admin)["warnings"] == warn
+    # the typed expense is Amani's and the payroll is Elim's: neither property double counts
+    assert _pnl(admin, f"{NOV}&property_id={billed['property']}")["warnings"] == []
+    assert _pnl(admin, f"{NOV}&property_id={p2}")["warnings"] == []
+
+
+def test_invoice_issued_and_voided_in_the_same_month_leaves_no_income(admin, billed):
+    r = admin.post(f"/api/invoices/{billed['invoice_id']}/void", json={"reason": "Wrong"})
+    assert r.status_code == 200, r.text  # same clock month as the issue
+    out = _pnl(admin)
+    assert _by_code(out["income"]) == {"water": "1000.00"}  # rent billed and given back
+    assert [x["code"] for x in out["income"]] == ["water"]
+
+
+def test_loss_is_labelled_and_margin_hidden_without_income(admin, billed):
+    make_expense(admin, category="repairs", amount="22200")
+    out = _pnl(admin)
+    assert out["net"] == "-1200.00" and out["margin_pct"] == "-5.71"
+    r = admin.get(f"/api/reports/profit-loss?{NOV}&format=csv")
+    assert ["total", "net", "Net loss", "-1200.00"] in [x.split(",") for x in r.text.splitlines()]
+    body = _pdf_text(admin.get(f"/api/reports/profit-loss?{NOV}&format=pdf").content)
+    assert "Net loss" in body and "\\(1,200.00\\)" in body and "Total income" in body
+    CLOCK["today"] = date(2026, 12, 3)
+    admin.post(f"/api/invoices/{billed['invoice_id']}/void", json={"reason": "Wrong"})
+    dec = admin.get(f"/api/reports/profit-loss?{DEC}&format=pdf").content
+    assert "Margin: not shown" in _pdf_text(dec)
 
 
 def test_invalid_period(admin):

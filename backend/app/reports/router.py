@@ -575,7 +575,7 @@ def _pnl_csv(out: ProfitLossOut) -> Response:
     rows.append(("total", "income_total", "Total income", out.income_total))
     rows += [("costs", x.code, x.label, x.amount) for x in (*out.expenses, *out.staff)]
     rows.append(("total", "costs_total", "Total costs", out.costs_total))
-    rows.append(("total", "net", "Net profit", out.net))
+    rows.append(("total", "net", _net_label(out), out.net))
     if out.margin_pct is not None:
         rows.append(("total", "margin_pct", "Margin %", out.margin_pct))
     buf = io.StringIO()
@@ -587,20 +587,26 @@ def _pnl_csv(out: ProfitLossOut) -> Response:
         "Content-Disposition": 'attachment; filename="profit-loss.csv"'})
 
 
+def _net_label(out: ProfitLossOut) -> str:
+    return "Net loss" if out.net < 0 else "Net profit"
+
+
 def _pnl_pdf(ctx: CompanyContext, out: ProfitLossOut, scope: list[str]) -> pdf.Report:
     cols = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "money")]
-    rows = [{"label": "INCOME", "amount": None}]
-    rows += [{"label": x.label, "amount": x.amount} for x in out.income]
-    rows += [{"label": "Total income", "amount": out.income_total},
-             {"label": "COSTS", "amount": None}]
-    rows += [{"label": x.label, "amount": x.amount} for x in (*out.expenses, *out.staff)]
-    rows.append({"label": "Total costs", "amount": out.costs_total})
-    if out.margin_pct is not None:
-        rows.append({"label": f"Margin: {out.margin_pct:.2f}% of income", "amount": None})
+    income = pdf.table_from([{"label": x.label, "amount": x.amount} for x in out.income], cols,
+                            totals={"amount": out.income_total}, totals_label="Total income",
+                            title="Income")
+    costs = pdf.table_from(
+        [{"label": x.label, "amount": x.amount} for x in (*out.expenses, *out.staff)], cols,
+        totals={"amount": out.costs_total}, totals_label="Total costs", title="Costs")
+    shown = f"({-out.net:,.2f})" if out.net < 0 else pdf.fmt_money(out.net)
+    margin = (f"Margin: {out.margin_pct:.2f}% of income" if out.margin_pct is not None
+              else "Margin: not shown (no income)")
+    result = pdf.Table(columns=cols, rows=[[margin, ""]], totals=[_net_label(out), shown],
+                       title="Result")
     sub = [*scope, f"{pdf.fmt_day(out.date_from)} to {pdf.fmt_day(out.date_to)} · accrual basis",
            *out.warnings]
-    table = pdf.table_from(rows, cols, totals={"amount": out.net}, totals_label="Net profit")
-    return _report(ctx, "Profit and loss", sub, table)
+    return _report(ctx, "Profit and loss", sub, income, costs, result)
 
 
 @router.get("/reports/profit-loss", response_model=ProfitLossOut)
