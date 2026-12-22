@@ -12,7 +12,16 @@ from app.billing import service as billing
 from app.db import AppSession, set_context
 from app.models import LatePenalty
 from tests.expense_helpers import make_expense
-from tests.finance_helpers import CLOCK, DEC, NOV, enrol, make_property, set_hr
+from tests.finance_helpers import (
+    CLOCK,
+    DEC,
+    NOV,
+    STAFF_HIDDEN,
+    enrol,
+    make_property,
+    set_hr,
+    staff_with,
+)
 from tests.finance_helpers import by_code as _by_code
 from tests.hr_helpers import as_user
 from tests.test_billing import _pdf_text
@@ -234,6 +243,24 @@ def test_property_filter_adds_up(admin, billed, approved):
     assert D(_by_code(one["staff"])["salaries"]) == D(anne["gross"])
     r = admin.get(f"/api/reports/profit-loss?{NOV}&property_id=999999")
     assert r.status_code == 404
+
+
+def test_property_staff_lines_need_payroll_view(admin, billed, approved, world, client):
+    one_q = f"{NOV}&property_id={billed['property']}"
+    staff = as_user(client, "staff@acme.co.ke")  # default Staff role: reports.view, no payroll
+    one = _pnl(staff, one_q)
+    assert one["staff"] == [] and STAFF_HIDDEN in one["warnings"]
+    assert D(one["costs_total"]) == sum((D(x["amount"]) for x in one["expenses"]), D(0))
+    assert D(one["net"]) == D(one["income_total"]) - D(one["costs_total"])
+    whole = _pnl(staff)  # the whole company keeps its staff totals
+    assert [x["code"] for x in whole["staff"]] == ["salaries", "employer_statutory"]
+    assert STAFF_HIDDEN not in whole["warnings"]
+    body = _pdf_text(staff.get(f"/api/reports/profit-loss?{one_q}&format=pdf").content)
+    assert "without payroll access" in body
+    payroll = staff_with(admin, client, world, ["reports.view", "payroll.view"])
+    one = _pnl(payroll, one_q)
+    assert _by_code(one["staff"])["salaries"] and STAFF_HIDDEN not in one["warnings"]
+    assert STAFF_HIDDEN not in _pnl(admin, one_q)["warnings"]  # admins hold everything
 
 
 def test_empty_company_is_all_zero(admin, world, owner_engine):

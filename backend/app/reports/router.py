@@ -633,7 +633,8 @@ def profit_loss_report(ctx: CanReportsView, date_from: date | None = None,
     hr = bool(ctx.db.get(Company, ctx.company_id).hr_enabled)
     out = ProfitLossOut(date_from=first, date_to=last,
                         **finance.profit_and_loss(ctx.db, first, last, property_id,
-                                                  hr_enabled=hr))
+                                                  hr_enabled=hr,
+                                                  can_see_payroll=ctx.can("payroll.view")))
     if format == "csv":
         return _pnl_csv(out)
     if format == "pdf":
@@ -706,8 +707,8 @@ def cashflow_report(ctx: CanReportsView, date_from: date | None = None,
     if co.opening_cash_balance is not None and co.opening_cash_date is not None:
         opening = (co.opening_cash_balance, co.opening_cash_date)
     out = CashflowOut(date_from=first, date_to=last,
-                      **finance.cashflow(ctx.db, first, last, property_id,
-                                         opening=opening))
+                      **finance.cashflow(ctx.db, first, last, property_id, opening=opening,
+                                         can_see_payroll=ctx.can("payroll.view")))
     if format == "csv":
         return _cashflow_csv(out)
     if format == "pdf":

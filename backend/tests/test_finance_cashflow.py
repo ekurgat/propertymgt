@@ -10,7 +10,16 @@ from app import clock
 from app.billing import service as billing
 from app.db import AppSession, set_context
 from tests.expense_helpers import make_expense
-from tests.finance_helpers import CLOCK, DEC, NOV, enrol, make_property, set_hr
+from tests.finance_helpers import (
+    CLOCK,
+    DEC,
+    NOV,
+    STAFF_HIDDEN,
+    enrol,
+    make_property,
+    set_hr,
+    staff_with,
+)
 from tests.finance_helpers import by_code as _by_code
 from tests.hr_helpers import as_user
 from tests.test_billing import _pdf_text
@@ -20,7 +29,7 @@ NO_OPENING = "Add an opening cash balance in Company settings to see opening and
 WHOLE_COMPANY = "Opening and closing cash are shown for the whole company only."
 
 
-def _cf(admin, query=NOV):
+def _cf(admin, query=NOV):  # any logged-in client
     r = admin.get(f"/api/reports/cashflow?{query}")
     assert r.status_code == 200, r.text
     return r.json()
@@ -143,6 +152,32 @@ def test_net_pay_skips_skipped_lines_and_followsmake_property(admin, billed, app
         c.execute(text("update payroll_lines set skipped = true where id = :i"),
                   {"i": bob["id"]})
     assert _by_code(_cf(admin)["money_out"]) == {"net_pay": f"{D(anne['net']):.2f}"}
+
+
+def test_property_staff_lines_need_payroll_view(admin, approved, billed, world, client,
+                                                 owner_engine):
+    run = admin.get("/api/payroll/runs").json()[0]["id"]
+    _mark_paid(admin, owner_engine, run)
+    assert admin.post(f"/api/hr/employees/{approved['a']}/loans", json={
+        "kind": "advance", "principal": "10000", "instalment": "5000",
+        "start_month": "2026-12-01"}).status_code == 201
+    with owner_engine.begin() as c:
+        c.execute(text("update employee_loans set created_at = '2026-11-12 09:00+03'"))
+    one_q = f"{NOV}&property_id={billed['property']}"
+    staff = as_user(client, "staff@acme.co.ke")  # default Staff role: reports.view, no payroll
+    one = _cf(staff, one_q)
+    codes = _by_code(one["money_out"])
+    assert "net_pay" not in codes and "staff_loans" not in codes
+    assert STAFF_HIDDEN in one["notes"]
+    assert D(one["out_total"]) == sum((D(x["amount"]) for x in one["money_out"]), D(0))
+    assert D(one["net_movement"]) == D(one["in_total"]) - D(one["out_total"])
+    whole = _cf(staff)  # the whole company keeps them
+    assert {"net_pay", "staff_loans"} <= set(_by_code(whole["money_out"]))
+    assert STAFF_HIDDEN not in whole["notes"]
+    payroll = staff_with(admin, client, world, ["reports.view", "payroll.view"])
+    one = _cf(payroll, one_q)
+    assert {"net_pay", "staff_loans"} <= set(_by_code(one["money_out"]))
+    assert STAFF_HIDDEN not in one["notes"]
 
 
 def test_refund_and_deposits_memo(admin, billed, world):

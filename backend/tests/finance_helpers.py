@@ -31,5 +31,21 @@ def enrol(admin, unit_id, **kw):
     return r.json()
 
 
+STAFF_HIDDEN = "Staff costs are not shown for a single property without payroll access."
+
+
+def staff_with(admin, client, world, permissions, name="Custom"):
+    """staff@acme.co.ke, logged in, holding exactly `permissions` through a new role."""
+    from tests.hr_helpers import as_user
+
+    r = admin.post("/api/roles", json={"name": name})
+    role_id = next(x["id"] for x in r.json()["roles"] if x["name"] == name)
+    assert admin.put("/api/roles/permissions", json={"roles": [
+        {"id": role_id, "permissions": list(permissions)}]}).status_code == 200
+    assert admin.put(f"/api/staff/{world['staff_m']}/role", json={"role_id": role_id}
+                     ).status_code == 204
+    return as_user(client, "staff@acme.co.ke")
+
+
 def by_code(lines):
     return {x["code"]: x["amount"] for x in lines}

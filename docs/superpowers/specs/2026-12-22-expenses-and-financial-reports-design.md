@@ -83,8 +83,12 @@ New table `expenses` (company-scoped):
 Two new keys in the catalogue, group "Maintenance": `expenses.view` (see the tab and costs) and
 `expenses.manage` (add, edit, mark paid, void). The Maintenance page opens for a user with either
 `maintenance.view` or `expenses.view`, each tab showing only with its own permission. Admins hold both; not in the default Staff role.
-Both reports use the existing `reports.view`. (My call: the staff-cost lines in the reports are
-totals only, so they do not need `payroll.view`.)
+Both reports use the existing `reports.view`. On a statement filtered to one property the staff
+lines (P&L staff costs; cashflow net pay and staff loans) could show one person's pay, so there
+they appear only for a user with `payroll.view`; without it they are left out (totals add up to
+the lines shown) and the note "Staff costs are not shown for a single property without payroll
+access." is added. Whole-company statements are unchanged. (Changed 2026-12-22 after the final
+review.)
 
 ## Profit and loss
 Period = from/to dates (default: current month; presets this month, last month, this quarter,

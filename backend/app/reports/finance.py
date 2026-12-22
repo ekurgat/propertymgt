@@ -41,6 +41,7 @@ INCOME = (("rent", "Rent"), ("water", "Water"), ("power", "Power"), ("internet",
 NOT_INCOME = ("deposit", "deposit_applied", "payment_reversal")
 STAFF = (("salaries", "Salaries and wages"),
          ("employer_statutory", "Employer statutory contributions"))
+STAFF_HIDDEN = "Staff costs are not shown for a single property without payroll access."
 
 
 @dataclass
@@ -156,13 +157,21 @@ def _staff_warnings(db: Session, first: date, last: date, property_id: int | Non
             for m in paid_months if m in typed]
 
 
+def _staff_shown(property_id: int | None, can_see_payroll: bool) -> bool:
+    """A property often has one or two staff, so its staff lines would show their pay: they
+    need `payroll.view` there. Whole-company totals need only `reports.view`."""
+    return property_id is None or can_see_payroll
+
+
 def profit_and_loss(db: Session, first: date, last: date, property_id: int | None, *,
-                    hr_enabled: bool) -> dict:
+                    hr_enabled: bool, can_see_payroll: bool) -> dict:
     check_period(first, last)
     income = _income(db, first, last, property_id)
     expenses = _expenses(db, first, last, property_id)
     staff, warnings = [], []
-    if hr_enabled:
+    if hr_enabled and not _staff_shown(property_id, can_see_payroll):
+        warnings = [STAFF_HIDDEN]
+    elif hr_enabled:
         staff, paid_months = _staff(db, first, last, property_id)
         warnings = _staff_warnings(db, first, last, property_id, paid_months)
     income_total = _total(income)
@@ -251,34 +260,40 @@ def _refunds(db: Session, first: date, last: date, property_id: int | None) -> D
     return money(db.scalar(stmt) or ZERO)  # stored positive: it pays a tenant credit out
 
 
-def _movement(db: Session, first: date, last: date,
-              property_id: int | None) -> tuple[list[Line], list[Line]]:
+def _movement(db: Session, first: date, last: date, property_id: int | None,
+              staff: bool = True) -> tuple[list[Line], list[Line]]:
     """Cash that moved. Net pay and staff loans are counted from the rows that exist, whatever
-    the HR switch says today: cash that left is cash that left."""
+    the HR switch says today: cash that left is cash that left. `staff` False leaves those two
+    lines out (see `_staff_shown`)."""
     money_in = _received(db, first, last, property_id)
     money_out = _expenses_paid(db, first, last, property_id)
-    money_out += _lines(
-        (("net_pay", "Net pay to staff"), ("staff_loans", "Staff loans and advances given")),
-        {"net_pay": _net_pay(db, first, last, property_id),
-         "staff_loans": _loans_given(db, first, last, property_id)})
+    if staff:
+        money_out += _lines(
+            (("net_pay", "Net pay to staff"), ("staff_loans", "Staff loans and advances given")),
+            {"net_pay": _net_pay(db, first, last, property_id),
+             "staff_loans": _loans_given(db, first, last, property_id)})
     money_out += _lines((("refunds", "Refunds to tenants"),),
                         {"refunds": _refunds(db, first, last, property_id)})
     return money_in, money_out
 
 
 def cashflow(db: Session, first: date, last: date, property_id: int | None, *,
-             opening: tuple[Decimal, date] | None) -> dict:
+             opening: tuple[Decimal, date] | None, can_see_payroll: bool) -> dict:
     """Cash basis: what moved, when it moved. `opening` is the company's recorded balance and
-    its date; the whole-company statement uses it, a property statement does not.
+    its date: the cash at the start of that day, before that day's receipts and payments; the
+    whole-company statement uses it, a property statement does not.
     `deposits_held` is today's figure (the deposits report has no as-at date)."""
     check_period(first, last)
-    money_in, money_out = _movement(db, first, last, property_id)
+    staff = _staff_shown(property_id, can_see_payroll)
+    money_in, money_out = _movement(db, first, last, property_id, staff)
     in_total, out_total = _total(money_in), _total(money_out)
     net = in_total - out_total
     notes: list[str] = []
     opening_cash = closing = None
     if property_id is not None:
         notes.append(COMPANY_ONLY)
+    if not staff:
+        notes.append(STAFF_HIDDEN)
     if opening is not None and opening[1] <= first and property_id is None:
         balance, since = opening
         opening_cash = money(balance)
