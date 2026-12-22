@@ -234,26 +234,28 @@ def _refunds(db: Session, first: date, last: date, property_id: int | None) -> D
     return money(db.scalar(stmt) or ZERO)  # stored positive: it pays a tenant credit out
 
 
-def _movement(db: Session, first: date, last: date, property_id: int | None,
-              hr_enabled: bool) -> tuple[list[Line], list[Line]]:
+def _movement(db: Session, first: date, last: date,
+              property_id: int | None) -> tuple[list[Line], list[Line]]:
+    """Cash that moved. Net pay and staff loans are counted from the rows that exist, whatever
+    the HR switch says today: cash that left is cash that left."""
     money_in = _received(db, first, last, property_id)
     money_out = _expenses_paid(db, first, last, property_id)
-    if hr_enabled:
-        money_out += _lines(
-            (("net_pay", "Net pay to staff"), ("staff_loans", "Staff loans and advances given")),
-            {"net_pay": _net_pay(db, first, last, property_id),
-             "staff_loans": _loans_given(db, first, last, property_id)})
+    money_out += _lines(
+        (("net_pay", "Net pay to staff"), ("staff_loans", "Staff loans and advances given")),
+        {"net_pay": _net_pay(db, first, last, property_id),
+         "staff_loans": _loans_given(db, first, last, property_id)})
     money_out += _lines((("refunds", "Refunds to tenants"),),
                         {"refunds": _refunds(db, first, last, property_id)})
     return money_in, money_out
 
 
 def cashflow(db: Session, first: date, last: date, property_id: int | None, *,
-             hr_enabled: bool, opening: tuple[Decimal, date] | None) -> dict:
+             opening: tuple[Decimal, date] | None) -> dict:
     """Cash basis: what moved, when it moved. `opening` is the company's recorded balance and
-    its date; the whole-company statement uses it, a property statement does not."""
+    its date; the whole-company statement uses it, a property statement does not.
+    `deposits_held` is today's figure (the deposits report has no as-at date)."""
     check_period(first, last)
-    money_in, money_out = _movement(db, first, last, property_id, hr_enabled)
+    money_in, money_out = _movement(db, first, last, property_id)
     in_total, out_total = _total(money_in), _total(money_out)
     net = in_total - out_total
     notes: list[str] = []
@@ -264,12 +266,14 @@ def cashflow(db: Session, first: date, last: date, property_id: int | None, *,
         balance, since = opening
         opening_cash = money(balance)
         if since < first:  # movements from the balance date up to the day before the period
-            before_in, before_out = _movement(db, since, first - timedelta(days=1), None,
-                                              hr_enabled)
+            before_in, before_out = _movement(db, since, first - timedelta(days=1), None)
             opening_cash += _total(before_in) - _total(before_out)
         closing = opening_cash + net
-    elif opening is None or property_id is None:
+    elif opening is None:
         notes.append(NO_OPENING)
+    elif property_id is None:  # recorded, but dated after the period began
+        notes.append(f"Opening cash balance starts on {opening[1].day} {opening[1]:%b %Y}; "
+                     "this period begins before it.")
     held = sum((r["deposit_held"] for r in service.deposits(db)
                 if property_id is None or r["property_id"] == property_id), ZERO)
     return {"money_in": money_in, "in_total": in_total, "money_out": money_out,

@@ -70,3 +70,61 @@ def clean_db(owner_engine):
 def client():
     with TestClient(app) as c:
         yield c
+
+
+# ---- fixtures shared by the financial report tests (tests/finance_helpers.py)
+
+@pytest.fixture
+def finance_clock(monkeypatch):
+    """Today is 5 Nov 2026 (tests move it through `finance_helpers.CLOCK`)."""
+    from datetime import date
+
+    from app import clock
+    from tests.finance_helpers import CLOCK
+
+    CLOCK["today"] = date(2026, 11, 5)
+    monkeypatch.setattr(clock, "today", lambda: CLOCK["today"])
+
+
+@pytest.fixture
+def world(owner_engine):
+    from tests.hr_helpers import hr_world
+
+    return hr_world(owner_engine)
+
+
+@pytest.fixture
+def admin(client, world):
+    from tests.factories import login
+
+    login(client, "admin@acme.co.ke")
+    return client
+
+
+@pytest.fixture
+def billed(admin, world, owner_engine):
+    """A tenancy billed 20,000 rent + 20,000 deposit on its move-in invoice (5 Nov 2026) and
+    1,000 water charged in November."""
+    from sqlalchemy import text
+
+    from tests.finance_helpers import enrol, make_property
+
+    pid, (uid,) = make_property(admin)
+    out = enrol(admin, uid)
+    with owner_engine.begin() as c:
+        c.execute(text(
+            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+            "category, amount, description) values (:c, :t, '2026-11-20', 'charge', 'water', "
+            "1000, 'Water')"), {"c": world["company"], "t": out["tenancy_id"]})
+    return {"property": pid, "unit": uid, **out}
+
+
+@pytest.fixture
+def approved(admin, billed):
+    from tests.test_payroll_runs import _emp, _run
+
+    a = _emp(admin, full_name="Anne At Elim", property_id=billed["property"])
+    b = _emp(admin, amount="60000", full_name="Bob Head Office")
+    run = _run(admin).json()
+    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
+    return {"a": a, "b": b}

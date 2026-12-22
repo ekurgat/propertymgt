@@ -10,77 +10,19 @@ from app import clock
 from app.billing import service as billing
 from app.db import AppSession, set_context
 from tests.expense_helpers import make_expense
-from tests.factories import login
-from tests.hr_helpers import as_user, hr_world
+from tests.finance_helpers import CLOCK, DEC, NOV, enrol, make_property, set_hr
+from tests.finance_helpers import by_code as _by_code
+from tests.hr_helpers import as_user
 from tests.test_billing import _pdf_text
 from tests.test_payroll_runs import _emp, _run
 
-CLOCK = {"today": date(2026, 11, 5)}
-NOV = "date_from=2026-11-01&date_to=2026-11-30"
-DEC = "date_from=2026-12-01&date_to=2026-12-31"
-
-
-@pytest.fixture(autouse=True)
-def fixed_today(monkeypatch):
-    CLOCK["today"] = date(2026, 11, 5)
-    monkeypatch.setattr(clock, "today", lambda: CLOCK["today"])
-
-
-@pytest.fixture
-def world(owner_engine):
-    return hr_world(owner_engine)
-
-
-@pytest.fixture
-def admin(client, world):
-    login(client, "admin@acme.co.ke")
-    return client
-
-
-def _set_hr(owner_engine, company, on):
-    with owner_engine.begin() as c:
-        c.execute(text("update companies set hr_enabled = :v where id = :c"),
-                  {"v": on, "c": company})
-
-
-def _property(admin, name="Elim Springs", units=("508",)):
-    pid = admin.post("/api/properties", json={"name": name}).json()["id"]
-    uids = [admin.post(f"/api/properties/{pid}/units", json={
-        "label": label, "unit_type": "studio", "default_rent": "20000"}).json()["id"]
-        for label in units]
-    return pid, uids
-
-
-def _enrol(admin, unit_id, **kw):
-    body = {"full_name": "Stephen Kosgey", "email": "steve@x.com", "phone": "0722685065",
-            "unit_id": unit_id, "start_date": "2026-11-01", "deposit_amount": "20000", **kw}
-    r = admin.post("/api/tenants/enrol", json=body)
-    assert r.status_code == 201, r.text
-    return r.json()
-
-
-@pytest.fixture
-def billed(admin, world, owner_engine):
-    """A tenancy billed 20,000 rent + 20,000 deposit on its move-in invoice (5 Nov 2026) and
-    1,000 water charged in November."""
-    pid, (uid,) = _property(admin)
-    out = _enrol(admin, uid)
-    with owner_engine.begin() as c:
-        c.execute(text(
-            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
-            "category, amount, description) values (:c, :t, '2026-11-20', 'charge', 'water', "
-            "1000, 'Water')"), {"c": world["company"], "t": out["tenancy_id"]})
-    return {"property": pid, "unit": uid, **out}
+pytestmark = pytest.mark.usefixtures("finance_clock")
 
 
 def _pnl(admin, query=NOV, **extra):
     r = admin.get(f"/api/reports/profit-loss?{query}", **extra)
     assert r.status_code == 200, r.text
     return r.json()
-
-
-def _by_code(lines):
-    return {x["code"]: x["amount"] for x in lines}
 
 
 def test_income_by_category_excludes_deposit(admin, billed):
@@ -158,15 +100,6 @@ def test_penalty_and_credit_lines(admin, billed, world, owner_engine):
     assert out["income_total"] == "21700.00"
 
 
-@pytest.fixture
-def approved(admin, billed):
-    a = _emp(admin, full_name="Anne At Elim", property_id=billed["property"])
-    b = _emp(admin, amount="60000", full_name="Bob Head Office")
-    run = _run(admin).json()
-    assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
-    return {"a": a, "b": b}
-
-
 def test_staff_cost_equals_payroll_summary(admin, approved):
     s = admin.get("/api/payroll/reports/summary?year=2026").json()
     assert [x["month"] for x in s] == [11]
@@ -191,8 +124,8 @@ def test_draft_run_is_not_a_cost(admin, billed):
 
 
 def test_property_filter_adds_up(admin, billed, approved):
-    p2, (u2,) = _property(admin, "Amani Court", ("1A",))
-    _enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
+    p2, (u2,) = make_property(admin, "Amani Court", ("1A",))
+    enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
            monthly_rent="8000", deposit_amount="8000")
     make_expense(admin, category="repairs", amount="1500", property_id=billed["property"])
     make_expense(admin, category="supplies", amount="500", property_id=p2)
@@ -220,7 +153,7 @@ def test_property_filter_adds_up(admin, billed, approved):
 
 
 def test_empty_company_is_all_zero(admin, world, owner_engine):
-    _set_hr(owner_engine, world["company"], False)
+    set_hr(owner_engine, world["company"], False)
     out = _pnl(admin)
     assert out["income"] == [] and out["expenses"] == [] and out["staff"] == []
     assert (out["income_total"], out["costs_total"], out["net"]) == ("0.00", "0.00", "0.00")
@@ -234,20 +167,20 @@ def test_default_period_is_current_nairobi_month(admin, billed):
 
 
 def test_warning_when_staff_costs_typed_and_payroll_exists(admin, world, approved, owner_engine):
-    _set_hr(owner_engine, world["company"], False)
+    set_hr(owner_engine, world["company"], False)
     make_expense(admin, category="staff_costs", amount="4000")
     assert _pnl(admin)["warnings"] == []  # HR off: nothing to double count
-    _set_hr(owner_engine, world["company"], True)
+    set_hr(owner_engine, world["company"], True)
     out = _pnl(admin)
     assert out["warnings"] == ["Staff costs were also typed as expenses in November 2026"]
     assert _pnl(admin, DEC)["warnings"] == []
 
 
 def test_warning_follows_the_property_filter(admin, world, billed, approved, owner_engine):
-    p2, _ = _property(admin, "Amani Court", ("1A",))
-    _set_hr(owner_engine, world["company"], False)
+    p2, _ = make_property(admin, "Amani Court", ("1A",))
+    set_hr(owner_engine, world["company"], False)
     make_expense(admin, category="staff_costs", amount="4000", property_id=p2)
-    _set_hr(owner_engine, world["company"], True)
+    set_hr(owner_engine, world["company"], True)
     warn = ["Staff costs were also typed as expenses in November 2026"]
     assert _pnl(admin)["warnings"] == warn
     # the typed expense is Amani's and the payroll is Elim's: neither property double counts

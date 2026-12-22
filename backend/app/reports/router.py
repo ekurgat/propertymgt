@@ -666,7 +666,7 @@ def _cashflow_csv(out: CashflowOut) -> Response:
     if out.opening is not None and out.closing is not None:
         rows.append(("total", "opening", "Opening cash", out.opening))
         rows.append(("total", "closing", "Closing cash", out.closing))
-    rows.append(("memo", "deposits_held", "Tenant deposits held at period end", out.deposits_held))
+    rows.append(("memo", "deposits_held", "Tenant deposits held today", out.deposits_held))
     return _statement_csv(rows, "cashflow")
 
 
@@ -685,7 +685,7 @@ def _cashflow_pdf(ctx: CompanyContext, out: CashflowOut, scope: list[str]) -> pd
         line = f"Opening cash {pdf.fmt_money(out.opening)} · closing cash {pdf.fmt_money(out.closing)}"
         extra = [[line, ""]]
     extra = extra or [["Opening and closing cash: not shown", ""]]
-    extra.append([f"Tenant deposits held at period end: {pdf.fmt_money(out.deposits_held)}", ""])
+    extra.append([f"Tenant deposits held today: {pdf.fmt_money(out.deposits_held)}", ""])
     result = pdf.Table(columns=cols, rows=extra, totals=["Net cash movement", shown],
                        title="Result")
     sub = [*scope, f"{pdf.fmt_day(out.date_from)} to {pdf.fmt_day(out.date_to)} · cash basis",
@@ -707,7 +707,7 @@ def cashflow_report(ctx: CanReportsView, date_from: date | None = None,
         opening = (co.opening_cash_balance, co.opening_cash_date)
     out = CashflowOut(date_from=first, date_to=last,
                       **finance.cashflow(ctx.db, first, last, property_id,
-                                         hr_enabled=bool(co.hr_enabled), opening=opening))
+                                         opening=opening))
     if format == "csv":
         return _cashflow_csv(out)
     if format == "pdf":

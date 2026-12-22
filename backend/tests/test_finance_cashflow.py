@@ -3,17 +3,19 @@
 from datetime import date, datetime
 from decimal import Decimal as D
 
+import pytest
 from sqlalchemy import text
 
 from app import clock
 from app.billing import service as billing
 from app.db import AppSession, set_context
 from tests.expense_helpers import make_expense
+from tests.finance_helpers import CLOCK, DEC, NOV, enrol, make_property, set_hr
+from tests.finance_helpers import by_code as _by_code
 from tests.hr_helpers import as_user
 from tests.test_billing import _pdf_text
-from tests.test_finance_pnl import (  # noqa: F401  (fixtures are used by name)
-    CLOCK, DEC, NOV, _by_code, _enrol, _property, _set_hr, admin, approved, billed, fixed_today, world)
 
+pytestmark = pytest.mark.usefixtures("finance_clock")
 NO_OPENING = "Add an opening cash balance in Company settings to see opening and closing cash."
 WHOLE_COMPANY = "Opening and closing cash are shown for the whole company only."
 
@@ -67,8 +69,8 @@ def test_received_matches_collections_report(admin, billed, world, owner_engine)
     assert out["money_in"][-1]["label"] == "Received, not yet allocated"
     methods = sum(D(out["money_in"][i]["amount"]) for i in range(4))
     coll = admin.get("/api/reports/collections?from=2026-11-01&to=2026-11-30").json()
-    assert methods == sum(D(r["collected"]) for r in coll) == D("18200")
-    assert D(out["in_total"]) == methods + D("700")  # the reversed 999 is nowhere
+    assert methods == sum(D(r["collected"]) for r in coll) == D(18200)
+    assert D(out["in_total"]) == methods + D(700)  # the reversed 999 is nowhere
     # unmatched money belongs to no property
     one = _cf(admin, f"{NOV}&property_id={billed['property']}")
     assert "unallocated" not in _by_code(one["money_in"])
@@ -129,7 +131,7 @@ def test_net_pay_counts_when_marked_paid(admin, approved, owner_engine):
     assert "net_pay" not in _by_code(_cf(admin, DEC)["money_out"])
 
 
-def test_net_pay_skips_skipped_lines_and_follows_property(admin, billed, approved, owner_engine):
+def test_net_pay_skips_skipped_lines_and_followsmake_property(admin, billed, approved, owner_engine):
     run = admin.get("/api/payroll/runs").json()[0]["id"]
     _mark_paid(admin, owner_engine, run)
     lines = admin.get(f"/api/payroll/runs/{run}").json()["lines"]
@@ -177,11 +179,12 @@ def test_imported_loans_are_not_money_out(admin, approved, world, owner_engine):
     assert out["money_out"][0]["label"] == "Staff loans and advances given"
 
 
-def test_hr_off_has_no_staff_lines(admin, approved, world, owner_engine):
+def test_hr_switched_off_keeps_past_net_pay(admin, approved, world, owner_engine):
     run = admin.get("/api/payroll/runs").json()[0]["id"]
     _mark_paid(admin, owner_engine, run)
-    _set_hr(owner_engine, world["company"], False)
-    assert _cf(admin)["money_out"] == []
+    nets = sum(D(l["net"]) for l in admin.get(f"/api/payroll/runs/{run}").json()["lines"])
+    set_hr(owner_engine, world["company"], False)  # cash that left is cash that left
+    assert _by_code(_cf(admin)["money_out"]) == {"net_pay": f"{nets:.2f}"}
 
 
 def test_opening_and_closing(admin, billed, world):
@@ -205,6 +208,25 @@ def test_opening_and_closing(admin, billed, world):
     one = _cf(admin, f"{DEC}&property_id={billed['property']}")
     assert one["opening"] is None and one["closing"] is None
     assert WHOLE_COMPANY in one["notes"]
+
+
+def test_opening_dated_mid_period(admin, billed, world):
+    _set_opening(admin, "50000", "2026-11-15")
+    _receive(world, billed["tenancy_id"], "21000")
+    out = _cf(admin)
+    assert out["opening"] is None and out["closing"] is None
+    assert out["notes"] == [("Opening cash balance starts on 15 Nov 2026; "
+                            "this period begins before it.")]
+    assert out["net_movement"] == "21000.00"  # the movement is still shown
+
+
+def test_opening_date_movements_included(admin, billed, world):
+    _set_opening(admin, "100000", "2026-11-06")
+    _receive(world, billed["tenancy_id"], "21000")  # on the balance date itself
+    make_expense(admin, category="repairs", amount="2000", status="paid",
+                 paid_on="2026-11-04", pay_method="cash")  # before it: already in the balance
+    assert _cf(admin, DEC)["opening"] == "121000.00"
+    assert _cf(admin, "date_from=2026-11-06&date_to=2026-11-06")["opening"] == "100000.00"
 
 
 def test_no_opening_balance_note(admin, billed):
@@ -232,8 +254,8 @@ def test_totals_are_the_sum_of_their_lines(admin, billed, world, owner_engine):
 
 
 def test_property_filter_adds_up(admin, billed, world):
-    p2, (u2,) = _property(admin, "Amani Court", ("1A",))
-    t2 = _enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
+    p2, (u2,) = make_property(admin, "Amani Court", ("1A",))
+    t2 = enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
                 monthly_rent="8000", deposit_amount="8000")
     _receive(world, billed["tenancy_id"], "7000")
     _receive(world, t2["tenancy_id"], "3000", "bank")
@@ -249,7 +271,7 @@ def test_property_filter_adds_up(admin, billed, world):
     assert _by_code(two["money_out"]) == {"exp_repairs": "1500.00"}
     assert one["money_out"] == []
     assert D(whole["in_total"]) == D(one["in_total"]) + D(two["in_total"])
-    assert D(whole["out_total"]) - D(one["out_total"]) - D(two["out_total"]) == D("300")
+    assert D(whole["out_total"]) - D(one["out_total"]) - D(two["out_total"]) == D(300)
 
 
 def test_opening_cash_needs_both_fields(admin, world):
@@ -329,11 +351,13 @@ def test_pdf_and_csv(admin, billed, world):
     assert "cashflow-" in r.headers["content-disposition"]
     body = _pdf_text(r.content)
     assert "Cashflow statement" in body and "Net cash movement" in body
+    assert "Tenant deposits held today" in body and "at period end" not in body
     assert "Total money in" in body and "21,000.00" in body and "19,000.00" in body
     r = admin.get(f"/api/reports/cashflow?{NOV}&format=csv")
     assert r.status_code == 200 and r.headers["content-type"].startswith("text/csv")
     rows = [line.split(",") for line in r.text.strip().splitlines()]
     assert rows[0] == ["section", "code", "label", "amount"]
+    assert ["memo", "deposits_held", "Tenant deposits held today", "20000.00"] in rows
     assert ["in", "mpesa", "Received from tenants: M-Pesa", "21000.00"] in rows
     assert ["out", "exp_repairs", "Repairs", "2000.00"] in rows
     assert ["total", "net_movement", "Net cash movement", "19000.00"] in rows
