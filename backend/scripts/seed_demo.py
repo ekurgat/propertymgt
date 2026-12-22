@@ -32,7 +32,7 @@ from datetime import date, datetime, timedelta
 from decimal import ROUND_HALF_UP, Decimal
 from zoneinfo import ZoneInfo
 
-from devapi import Api, invitation_token, outbox_mark, platform_admin, read_env, set_env_values
+from devapi import BACKEND_DIR, Api, invitation_token, outbox_mark, platform_admin, read_env, set_env_values
 
 TZ = ZoneInfo("Africa/Nairobi")
 D = Decimal
@@ -413,11 +413,20 @@ REQUEST_TITLE = "Burst pipe in the Block A kitchen"
 OPENING_CASH = "250000.00"
 
 
+def existing_expenses(api: Api) -> set[tuple[str, str | None]]:
+    """(description, payee) of every expense, whatever its date, voided ones included."""
+    out = set()
+    for state in ("all", "voided"):
+        for e in api.get(f"/expenses?state={state}")["rows"]:
+            out.add((e["description"], e["payee"]))
+    return out
+
+
 def seed_finance(base: str, name: str) -> None:
     """Five expenses in the previous and current month across both properties (one unpaid, one
     statutory remittance, one linked to a maintenance request) and the opening cash balance
     (250,000 as at the first of the previous month). Idempotent: the request is looked up by
-    title, an expense by description + date, and the opening balance is only set while empty."""
+    title, an expense by description + payee (any date), and the opening balance is only set while empty."""
     env = read_env()
     password = env.get("DEMO_ADMIN_PASSWORD")
     if not password:
@@ -458,10 +467,12 @@ def seed_finance(base: str, name: str) -> None:
             (on(current, 9), "utilities", "Common area electricity", "9800.00",
              court, "Kenya Power", None, None),
         ]
-        have = {(e["description"], e["expense_date"]) for e in api.get("/expenses")["rows"]}
+        # Looked up by description and payee over all dates, voided rows included, so a later
+        # day or month (or a voided demo row) never causes a second copy.
+        have = existing_expenses(api)
         added = 0
         for day, cat, desc, amount, prop, payee, paid, req in rows:
-            if (desc, day.isoformat()) in have:
+            if (desc, payee) in have:
                 continue
             body = {"expense_date": day.isoformat(), "category": cat, "description": desc,
                     "amount": amount, "property_id": prop["id"], "payee": payee,
@@ -475,8 +486,10 @@ def seed_finance(base: str, name: str) -> None:
 
         c = api.get("/company")
         if c.get("opening_cash_balance") is None:
-            for k in ("id", "status"):
-                c.pop(k, None)
+            # PUT /company takes the whole settings body: build it from the schema's own fields.
+            sys.path.insert(0, str(BACKEND_DIR))
+            from app.company.router import CompanySettingsIn
+            c = {k: v for k, v in c.items() if k in CompanySettingsIn.model_fields}
             c.update(opening_cash_balance=OPENING_CASH, opening_cash_date=previous.isoformat())
             api.put("/company", c)
             print(f"opening cash {OPENING_CASH} as at {previous.isoformat()} set")
