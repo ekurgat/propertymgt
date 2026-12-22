@@ -128,6 +128,7 @@ const MESSAGES: Record<string, string> = {
   step_mismatch: 'That step does not match the grade, or the amount is not the step amount.',
   amount_outside_grade: 'The amount is outside the grade range.',
   pay_exists_for_month: 'This employee already has a pay change effective that month.',
+  effective_from_not_month_start: 'A pay change must start on the 1st of a month.',
   to_before_from: 'The end month cannot be before the start month.',
   relief_type_required: 'Choose the type of relief.',
   item_not_found: 'That item could not be found.',

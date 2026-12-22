@@ -11,6 +11,7 @@ let current: MeOut
 let permissions: string[] = []
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
 vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: current }) }))
+vi.mock('../../dates', async (orig) => ({ ...(await orig<typeof import('../../dates')>()), todayISO: () => '2026-12-22' }))
 
 const mocked = vi.mocked(api)
 
@@ -165,5 +166,23 @@ describe('EmployeeDetailPage', () => {
     await user.click(screen.getByRole('button', { name: 'Change login' }))
     await user.click(await screen.findByRole('button', { name: 'Unlink' }))
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees/7/user', { method: 'PUT', json: { user_id: null } }))
+  })
+  it('a pay change made mid-month is sent as the first of that month', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('tab', { name: 'Pay' }))
+    await user.click(await screen.findByRole('button', { name: 'Change pay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change pay' })
+    expect(within(dialog).getByLabelText(/from month/i)).toHaveValue('Dec 2026')
+    const amount = within(dialog).getByLabelText(/amount/i)
+    await user.clear(amount)
+    await user.type(amount, '50,000')
+    await user.click(within(dialog).getByRole('button', { name: 'Save pay change' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/hr/employees/7/pay', {
+        method: 'POST',
+        json: { effective_from: '2026-12-01', pay_basis: 'gross', amount: '50000.00', grade_id: null, step: null, reason: null },
+      }),
+    )
   })
 })

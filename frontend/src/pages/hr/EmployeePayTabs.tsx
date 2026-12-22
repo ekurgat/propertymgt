@@ -35,7 +35,7 @@ function PayModal({ employee, grades, onClose }: { employee: Employee; grades: P
     initialValues: { effective_from: todayISO() as string | null, pay_basis: 'gross', amount: employee.basic ?? '', grade_id: null as string | null, step: '' as number | string, reason: '' },
     validate: {
       effective_from: (v) => (v ? null : 'Choose when the pay takes effect'),
-      amount: (v) => (toMoneyString(v) && Number(v) > 0 ? null : 'Enter an amount above zero'),
+      amount: (v) => (Number(toMoneyString(v)) > 0 ? null : 'Enter an amount above zero'),
     },
   })
   const save = useMutation({
@@ -58,7 +58,7 @@ function PayModal({ employee, grades, onClose }: { employee: Employee; grades: P
             confirm: 'Save pay change',
             onConfirm: () =>
               save.mutate({
-                effective_from: v.effective_from!,
+                effective_from: monthStart(v.effective_from)!,
                 pay_basis: v.pay_basis as 'gross' | 'net',
                 amount: toMoneyString(v.amount)!,
                 grade_id: v.grade_id ? Number(v.grade_id) : null,
@@ -69,7 +69,7 @@ function PayModal({ employee, grades, onClose }: { employee: Employee; grades: P
         )}
       >
         <Stack gap="sm">
-          <DateInput label="Effective from" required valueFormat="D MMM YYYY" {...form.getInputProps('effective_from')} />
+          <DateInput label="From month" description="Pay changes start on the 1st of a month" required valueFormat="MMM YYYY" {...form.getInputProps('effective_from')} />
           <Group grow align="flex-start">
             <Select label="Pay basis" allowDeselect={false} data={PAY_BASES} {...form.getInputProps('pay_basis')} />
             <TextInput label="Amount" required inputMode="decimal" {...form.getInputProps('amount')} />
@@ -139,7 +139,7 @@ function ItemModal({ employee, onClose }: { employee: Employee; onClose: () => v
     initialValues: { kind: 'earning' as PayItemKind, name: '', amount: '', taxable: true, reduces_taxable: false, from_month: todayISO() as string | null, to_month: null as string | null },
     validate: {
       name: (v) => (v.trim() ? null : 'Name the item'),
-      amount: (v) => (toMoneyString(v) && Number(v) > 0 ? null : 'Enter an amount above zero'),
+      amount: (v) => (Number(toMoneyString(v)) > 0 ? null : 'Enter an amount above zero'),
       from_month: (v) => (v ? null : 'Choose the first month'),
     },
   })
@@ -335,8 +335,8 @@ function LoanModal({ employee, onClose }: { employee: Employee; onClose: () => v
   const form = useForm({
     initialValues: { kind: 'loan' as 'loan' | 'advance', principal: '', instalment: '', start_month: todayISO() as string | null, opening_recovered: '', notes: '' },
     validate: {
-      principal: (v) => (toMoneyString(v) && Number(v) > 0 ? null : 'Enter the amount lent'),
-      instalment: (v, all) => (all.kind === 'advance' || (toMoneyString(v) && Number(v) > 0) ? null : 'Enter the monthly instalment'),
+      principal: (v) => (Number(toMoneyString(v)) > 0 ? null : 'Enter the amount lent'),
+      instalment: (v, all) => (all.kind === 'advance' || (Number(toMoneyString(v)) > 0) ? null : 'Enter the monthly instalment'),
       opening_recovered: (v) => (!v.trim() || toMoneyString(v) ? null : 'Enter an amount'),
       start_month: (v) => (v ? null : 'Choose the first recovery month'),
     },
