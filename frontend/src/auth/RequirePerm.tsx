@@ -6,14 +6,14 @@ import { EmptyState, PageHeader, SectionCard } from '../ui'
 import { usePermissions } from './permissions'
 
 /**
- * Shows a back-office page only to those who hold `perm`. Others see a short "no access"
+ * Shows a back-office page only to those who hold `perm` (or any one of them, given a list). Others see a short "no access"
  * panel, or are sent to `redirect` when given (the dashboard sends them to Properties, which
  * every staff member can open).
  */
-export function RequirePerm({ perm, redirect, children }: { perm: PermissionKey; redirect?: string; children: ReactNode }) {
+export function RequirePerm({ perm, redirect, children }: { perm: PermissionKey | PermissionKey[]; redirect?: string; children: ReactNode }) {
   const { can, ready } = usePermissions()
   if (!ready) return null
-  if (can(perm)) return <>{children}</>
+  if ([perm].flat().some(can)) return <>{children}</>
   if (redirect) return <Navigate to={redirect} replace />
   return (
     <>

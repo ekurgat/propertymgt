@@ -124,7 +124,7 @@ export default function App() {
             <Route path="/settings/mpesa" element={<MpesaSettingsPage />} />
             <Route path="/payments" element={<RequirePerm perm="payments.view"><PaymentsPage /></RequirePerm>} />
             <Route path="/payments/statements/:id" element={<RequirePerm perm="payments.record"><StatementPage /></RequirePerm>} />
-            <Route path="/maintenance" element={<RequirePerm perm="maintenance.view"><MaintenancePage /></RequirePerm>} />
+            <Route path="/maintenance" element={<RequirePerm perm={['maintenance.view', 'expenses.view']}><MaintenancePage /></RequirePerm>} />
             <Route path="/reports" element={<RequirePerm perm="reports.view"><ReportsPage /></RequirePerm>} />
           </Route>
         </Route>

@@ -2,12 +2,14 @@ import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
-import type { MaintenanceRequest, Property, Unit } from '../../api/types'
+import type { MaintenanceRequest, MeOut, Property, Unit } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
 import { MaintenancePage } from './MaintenancePage'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
-vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe() }) }))
+let current: MeOut
+let permissions: string[] = []
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: current }) }))
 
 const mocked = vi.mocked(api)
 
@@ -27,9 +29,21 @@ const row: MaintenanceRequest = {
 const properties = [{ id: 1, name: 'Elim Springs' }] as Property[]
 const units = [{ id: 4, label: 'B2', is_active: true, tenant_name: 'Mary Wanjiru' }, { id: 5, label: 'B3', is_active: true, tenant_name: null }] as Unit[]
 
+const cost = {
+  id: 7, expense_date: '2026-12-02', category: 'repairs', description: 'New trap', amount: '1500.00', property_id: 1, unit_id: 4, maintenance_request_id: 3, payee: null,
+  status: 'paid', paid_on: '2026-12-02', pay_method: 'cash', reference: null, receipt_name: null, voided_at: null, void_reason: null, created_by: 1,
+  created_at: '2026-12-02T09:00:00', property_name: 'Elim Springs', unit_label: 'B2', request_title: null, has_receipt: false, voided: false,
+}
+
 beforeEach(() => {
+  current = makeMe()
+  permissions = []
   mocked.mockReset()
   mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
+    if (path === '/roles/mine') return { permissions }
+    if (path === '/expenses/categories') return [{ code: 'repairs', label: 'Repairs', cash_only: false }]
+    if (path.startsWith('/expenses?maintenance_request_id=3')) return { rows: [cost, { ...cost, id: 8, description: 'Plumber visit', amount: '2500.00', status: 'unpaid', paid_on: null }], total: '4000.00', paid_total: '1500.00', unpaid_total: '2500.00' }
+    if (path.startsWith('/expenses')) return { rows: [cost], total: '1500.00', paid_total: '1500.00', unpaid_total: '0.00' }
     if (init?.method === 'POST' || init?.method === 'PATCH') return row
     if (path.startsWith('/maintenance')) return [row]
     if (path === '/properties') return properties
@@ -120,5 +134,69 @@ describe('MaintenancePage', () => {
       }),
     )
     expect(await screen.findByText('Request updated and emailed to joe@plumber.co.ke')).toBeInTheDocument()
+  })
+
+  it('shows Requests and Expenses tabs, keeps the tab in the URL and opens Expenses from ?tab=expenses', async () => {
+    const user = userEvent.setup()
+    renderPage(<MaintenancePage />)
+    await screen.findByRole('table', { name: 'Maintenance requests' })
+    await user.click(screen.getByRole('tab', { name: 'Expenses' }))
+    expect(await screen.findByRole('table', { name: 'Expenses' })).toHaveTextContent('New trap')
+    expect(screen.queryByRole('table', { name: 'Maintenance requests' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Requests' }))
+    expect(await screen.findByRole('table', { name: 'Maintenance requests' })).toBeInTheDocument()
+  })
+
+  it('opens on the Expenses tab for ?tab=expenses', async () => {
+    renderPage(<MaintenancePage />, '/maintenance?tab=expenses')
+    expect(await screen.findByRole('table', { name: 'Expenses' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Expenses', selected: true })).toBeInTheDocument()
+  })
+
+  it('has no Expenses tab, and the request screen is unchanged, without expenses.view', async () => {
+    current = makeMe('company_staff')
+    permissions = ['maintenance.view', 'maintenance.manage']
+    const user = userEvent.setup()
+    renderPage(<MaintenancePage />, '/maintenance?tab=expenses')
+    const table = await screen.findByRole('table', { name: 'Maintenance requests' })
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(table).toHaveTextContent('Kitchen sink leaking')
+    await user.click(screen.getByRole('button', { name: 'Update Kitchen sink leaking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kitchen sink leaking' })
+    expect(within(dialog).queryByText('Costs')).not.toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith(expect.stringMatching(/^\/expenses/))
+  })
+
+  it('lands a user with only expenses.view on the Expenses tab, with no tab strip', async () => {
+    current = makeMe('company_staff')
+    permissions = ['expenses.view']
+    renderPage(<MaintenancePage />)
+    expect(await screen.findByRole('table', { name: 'Expenses' })).toBeInTheDocument()
+    expect(screen.queryByRole('tab')).not.toBeInTheDocument()
+    expect(screen.queryByRole('table', { name: 'Maintenance requests' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'New request' })).not.toBeInTheDocument()
+  })
+
+  it('shows the request costs with their total in the request dialog and adds one with the request prefilled', async () => {
+    const user = userEvent.setup()
+    renderPage(<MaintenancePage />)
+    await screen.findByRole('table', { name: 'Maintenance requests' })
+    await user.click(screen.getByRole('button', { name: 'Update Kitchen sink leaking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kitchen sink leaking' })
+    const costs = await within(dialog).findByRole('table', { name: 'Costs' })
+    for (const h of ['Date', 'Description', 'Amount', 'Status']) expect(within(costs).getByRole('columnheader', { name: h })).toBeInTheDocument()
+    expect(costs).toHaveTextContent('New trap')
+    expect(costs).toHaveTextContent('Plumber visit')
+    expect(dialog).toHaveTextContent('Total cost KSh 4,000.00')
+    await user.click(within(dialog).getByRole('button', { name: 'Add expense' }))
+    const form = await screen.findByRole('dialog', { name: 'Add expense' })
+    expect(within(form).getByRole('combobox', { name: 'Property' })).toHaveValue('Elim Springs')
+    await pick(user, within(form).getByRole('combobox', { name: /Category/ }), 'Repairs')
+    await user.type(within(form).getByRole('textbox', { name: /Description/ }), 'Washer')
+    await user.type(within(form).getByRole('textbox', { name: /Amount/ }), '300')
+    await user.click(within(form).getByRole('button', { name: 'Add expense' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith('/expenses', { method: 'POST', json: expect.objectContaining({ maintenance_request_id: 3, property_id: 1, unit_id: 4, amount: '300.00', status: 'unpaid' }) }),
+    )
   })
 })

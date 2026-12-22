@@ -1,17 +1,67 @@
 import { confirmAction } from '../../ui/confirm'
-import { Alert, Button, Checkbox, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
+import { Alert, Button, Checkbox, Group, Modal, SegmentedControl, Select, SimpleGrid, Stack, Tabs, Text, Textarea, TextInput, UnstyledButton } from '@mantine/core'
 import { useForm } from '@mantine/form'
 import { IconPlus, IconTool } from '@tabler/icons-react'
 import { keepPreviousData, useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { MaintenanceCategory, MaintenanceIn, MaintenanceKind, MaintenancePatch, MaintenancePriority, MaintenanceRequest, MaintenanceStatus, Property, Unit } from '../../api/types'
 import { formatDate, formatDateTime } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
-import { Dash, DataTable, EmptyState, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, Money, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
 import { plural } from '../payments/payments'
 import { CATEGORY_OPTIONS, categoryLabel, daysLabel, KIND_OPTIONS, kindLabel, maintenanceKeys, PRIORITY_OPTIONS, STATUS_OPTIONS } from './maintenance'
 import { usePermissions } from '../../auth/permissions'
+import type { Expense } from '../../api/types'
+import { ExpenseFormModal } from './ExpenseFormModal'
+import { ExpensesTab } from './ExpensesTab'
+import { expensesQuery, expenseStatus } from './expenses'
+
+/** What this request has cost: its expenses, their total, and Add expense with the request, property and unit prefilled. */
+function RequestCosts({ request }: { request: MaintenanceRequest }) {
+  const { can } = usePermissions()
+  const [adding, setAdding] = useState(false)
+  const costs = useQuery(expensesQuery({ maintenance_request_id: request.id }))
+  const columns: DataColumn<Expense>[] = [
+    { key: 'date', label: 'Date', render: (e) => formatDate(e.expense_date) },
+    { key: 'description', label: 'Description', render: (e) => e.description },
+    { key: 'amount', label: 'Amount', numeric: true, render: (e) => <Money value={e.amount} /> },
+    { key: 'status', label: 'Status', render: (e) => <StatusBadge status={expenseStatus(e)} /> },
+  ]
+  const rows = costs.data?.rows ?? []
+  return (
+    <Stack gap="xs" aria-label="Costs">
+      <Group justify="space-between" gap="sm">
+        <Text fw={600} size="sm">
+          Costs
+        </Text>
+        {can('expenses.manage') && (
+          <Button size="compact-xs" variant="default" leftSection={<IconPlus size={14} stroke={2} aria-hidden />} onClick={() => setAdding(true)}>
+            Add expense
+          </Button>
+        )}
+      </Group>
+      {costs.isError ? (
+        <Text size="sm" c="red">
+          Could not load the costs.
+        </Text>
+      ) : rows.length === 0 ? (
+        <Text size="sm" c="dimmed">
+          {costs.isLoading ? 'Loading costs…' : 'No costs recorded for this request.'}
+        </Text>
+      ) : (
+        <>
+          <DataTable caption="Costs" rows={rows} rowKey={(e) => e.id} columns={columns} pageSize={0} exportable={false} />
+          <Text size="sm">
+            Total cost <Money value={costs.data!.total} fw={600} />
+          </Text>
+        </>
+      )}
+      {adding && <ExpenseFormModal defaults={{ property_id: request.property_id, unit_id: request.unit_id, maintenance_request_id: request.id }} onClose={() => setAdding(false)} />}
+    </Stack>
+  )
+}
 
 /** Invalidate the list and the dashboard (its open_maintenance drives the sidebar badge). */
 function useRefreshMaintenance() {
@@ -120,6 +170,7 @@ export function NewRequestModal({ opened, onClose }: { opened: boolean; onClose:
 
 export function UpdateRequestModal({ request, onClose }: { request: MaintenanceRequest | null; onClose: () => void }) {
   const phone = useIsPhone()
+  const { can } = usePermissions()
   const refresh = useRefreshMaintenance()
   const form = useForm({
     initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', assigned_email: '', resolution_note: '', notify: false },
@@ -194,6 +245,7 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
               {...form.getInputProps('notify', { type: 'checkbox' })}
             />
             <Textarea label="Resolution note" rows={3} placeholder="What was done" {...form.getInputProps('resolution_note')} />
+            {can('expenses.view') && <RequestCosts request={request} />}
             <Group justify="flex-end" gap="sm">
               <Button variant="default" onClick={onClose}>
                 Cancel
@@ -209,12 +261,46 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
   )
 }
 
+/** Maintenance: the Requests tab, and the Expenses tab for those who may see expenses. */
 export function MaintenancePage() {
+  const { can, ready } = usePermissions()
+  const [params, setParams] = useSearchParams()
+  const [creating, setCreating] = useState(false)
+  if (!ready) return null
+  const showRequests = can('maintenance.view')
+  const showExpenses = can('expenses.view')
+  const tab = showExpenses && (params.get('tab') === 'expenses' || !showRequests) ? 'expenses' : 'requests'
+  return (
+    <>
+      <PageHeader
+        title="Maintenance"
+        actions={
+          tab === 'requests' &&
+          can('maintenance.manage') && (
+            <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setCreating(true)}>
+              New request
+            </Button>
+          )
+        }
+      />
+      {showRequests && showExpenses && (
+        <Tabs value={tab} onChange={(v) => setParams(v === 'expenses' ? { tab: 'expenses' } : {}, { replace: true })}>
+          <Tabs.List mb="md">
+            <Tabs.Tab value="requests">Requests</Tabs.Tab>
+            <Tabs.Tab value="expenses">Expenses</Tabs.Tab>
+          </Tabs.List>
+        </Tabs>
+      )}
+      {tab === 'expenses' ? <ExpensesTab /> : <RequestsTab creating={creating} setCreating={setCreating} />}
+    </>
+  )
+}
+
+function RequestsTab({ creating, setCreating }: { creating: boolean; setCreating: (v: boolean) => void }) {
   const { can } = usePermissions()
   const [status, setStatus] = useState<string | null>(null)
   const [propertyId, setPropertyId] = useState<string | null>(null)
   const [kind, setKind] = useState<string | null>(null)
-  const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<MaintenanceRequest | null>(null)
   const properties = useQuery({ queryKey: ['properties', { archived: false }], queryFn: () => api<Property[]>('/properties') })
   const q = new URLSearchParams()
@@ -260,16 +346,6 @@ export function MaintenancePage() {
 
   return (
     <>
-      <PageHeader
-        title="Maintenance"
-        actions={
-          can('maintenance.manage') && (
-            <Button leftSection={<IconPlus size={16} stroke={2} aria-hidden />} onClick={() => setCreating(true)}>
-              New request
-            </Button>
-          )
-        }
-      />
       <SectionCard flush title="Requests" description={rows.length ? `${plural(rows.length, 'request')}, newest first.` : undefined}>
         <Group className="tenms-section-head" gap="sm" wrap="wrap" px="md" py="xs">
           <Select size="xs" aria-label="Status" placeholder="Any status" clearable value={status} onChange={setStatus} data={STATUS_OPTIONS} w={150} />

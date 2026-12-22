@@ -154,6 +154,19 @@ const MESSAGES: Record<string, string> = {
   unknown_grade: 'That grade is not in the salary scale.',
   import_has_errors: 'Some rows have errors. Fix the file and upload it again.',
   import_committed: 'This import has already been committed.',
+  // expenses
+  expense_not_found: 'That expense could not be found. Refresh and try again.',
+  request_not_found: 'That maintenance request could not be found.',
+  already_paid: 'This expense is already marked as paid.',
+  expense_voided: 'This expense has been voided and can no longer be changed.',
+  no_receipt: 'This expense has no receipt attached.',
+  receipt_too_large: 'The receipt must be 4 MB or smaller.',
+  receipt_type: 'Upload the receipt as a PDF, PNG or JPEG file.',
+  category_not_available: 'That category cannot be used for this company. Choose another one.',
+  paid_fields_when_unpaid: 'An expense that is not yet paid has no payment date, method or reference.',
+  paid_on_in_future: 'The payment date cannot be in the future.',
+  paid_on_required: 'Enter the date the expense was paid.',
+  pay_method_required: 'Choose how the expense was paid.',
 }
 
 /** On the password-reset page an invalid token means the emailed link, not a session. */

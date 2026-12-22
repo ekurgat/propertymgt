@@ -1675,3 +1675,66 @@ export interface MyPayslip {
   gross: string
   net: string
 }
+
+// ---------------------------------------------------------------- expenses
+
+export type ExpenseStatus = 'paid' | 'unpaid'
+export type ExpensePayMethod = 'cash' | 'mpesa' | 'bank' | 'other'
+
+/** A row of GET /api/expenses. */
+export interface Expense {
+  id: number
+  expense_date: string
+  category: string
+  description: string
+  amount: string
+  property_id: number | null
+  unit_id: number | null
+  maintenance_request_id: number | null
+  payee: string | null
+  status: ExpenseStatus
+  paid_on: string | null
+  pay_method: ExpensePayMethod | null
+  reference: string | null
+  receipt_name: string | null
+  voided_at: string | null
+  void_reason: string | null
+  created_by: number | null
+  created_at: string
+  property_name: string | null
+  unit_label: string | null
+  request_title: string | null
+  has_receipt: boolean
+  voided: boolean
+}
+
+/** The body of POST /api/expenses (PATCH takes any of these). Unpaid expenses carry no paid_on, pay_method or reference. */
+export interface ExpenseIn {
+  expense_date: string
+  category: string
+  description: string
+  amount: string
+  property_id: number | null
+  unit_id: number | null
+  maintenance_request_id: number | null
+  payee: string | null
+  status: ExpenseStatus
+  paid_on?: string | null
+  pay_method?: ExpensePayMethod | null
+  reference?: string | null
+}
+
+/** GET /api/expenses: newest first, with totals that never count voided rows. */
+export interface ExpenseList {
+  rows: Expense[]
+  total: string
+  paid_total: string
+  unpaid_total: string
+}
+
+/** GET /api/expenses/categories (staff_costs only while HR is off; cash_only ones stay out of the profit and loss). */
+export interface ExpenseCategory {
+  code: string
+  label: string
+  cash_only: boolean
+}

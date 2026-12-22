@@ -58,11 +58,13 @@ function twoCompanies(roles: MembershipRole[], otherRoles: MembershipRole[]): Me
 /** What switch-company returns: the same user, now active in company 6. */
 const switchedTo6 = (m: MeOut): MeOut => ({ ...m, active_company_id: 6 })
 
+let staffPermissions = ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view']
 let myEmployee: { id: number; number: string; full_name: string } | null = null
 
 beforeEach(() => {
   switchCompany.mockReset()
   myEmployee = null
+  staffPermissions = ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view']
   phone = false
   hasLogo = false
   runs = []
@@ -75,7 +77,7 @@ beforeEach(() => {
     if (path === '/portal/maintenance') return []
     if (path === '/billing-runs') return runs
     if (path === '/my/employee') return myEmployee
-    if (path === '/roles/mine') return { permissions: ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view'] }
+    if (path === '/roles/mine') return { permissions: staffPermissions }
     if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' }, open_maintenance: openMaintenance } as Dashboard
     if (path === '/company/mpesa') return { configured: mpesaConfigured, shortcode: mpesaConfigured ? '600100' : null } as MpesaConfig
     if (path === '/search?q=mary') {
@@ -269,6 +271,24 @@ describe('BackOfficeShell rail', () => {
     expect(within(nav).getByRole('link', { name: 'Billing' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Payments' })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: 'Maintenance' })).toBeInTheDocument()
+  })
+
+  it('shows Maintenance to a user who holds only expenses.view', async () => {
+    current = withRoles('company_staff')
+    staffPermissions = ['properties.manage', 'expenses.view']
+    renderShell('back', '/properties')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    expect(await within(nav).findByRole('link', { name: 'Maintenance' })).toHaveAttribute('href', '/maintenance')
+  })
+
+  it('hides Maintenance from a user with neither maintenance.view nor expenses.view', async () => {
+    current = withRoles('company_staff')
+    staffPermissions = ['properties.manage']
+    renderShell('back', '/properties')
+    const nav = screen.getByRole('navigation', { name: 'Main' })
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/roles/mine'))
+    await within(nav).findByRole('link', { name: 'Properties' })
+    expect(within(nav).queryByRole('link', { name: 'Maintenance' })).not.toBeInTheDocument()
   })
 
   it('admins see the M-Pesa status: a set-up link when not connected', async () => {

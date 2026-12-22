@@ -52,7 +52,7 @@ interface NavItem {
   label: string
   icon: Icon
   /** Shown only to those who hold this permission (company admins hold all). */
-  perm?: PermissionKey
+  perm?: PermissionKey | PermissionKey[]
   /** Shown only to company admins. */
   adminOnly?: boolean
 }
@@ -65,7 +65,7 @@ const OPERATIONS: NavItem[] = [
   { to: '/billing', label: 'Billing', icon: IconReceipt2, perm: 'billing.view' },
   { to: '/invoices', label: 'Invoices', icon: IconFileInvoice, perm: 'billing.view' },
   { to: '/payments', label: 'Payments', icon: IconCash, perm: 'payments.view' },
-  { to: '/maintenance', label: 'Maintenance', icon: IconTool, perm: 'maintenance.view' },
+  { to: '/maintenance', label: 'Maintenance', icon: IconTool, perm: ['maintenance.view', 'expenses.view'] },
   { to: '/reports', label: 'Reports', icon: IconChartBar, perm: 'reports.view' },
 ]
 /** Shown only in companies the platform has switched HR & Payroll on for. */
@@ -197,7 +197,7 @@ export function BackOfficeShell() {
   const staff = Boolean(active && active.role !== 'tenant')
   const { can } = usePermissions()
   const admin = active?.role === 'company_admin'
-  const allowed = (item: NavItem) => (!item.perm || can(item.perm)) && (!item.adminOnly || admin)
+  const allowed = (item: NavItem) => (!item.perm || [item.perm].flat().some(can)) && (!item.adminOnly || admin)
   // Nav badges: a draft run waiting to be issued, payments waiting in Suspense, open maintenance requests.
   const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs'), enabled: staff, staleTime: 60_000 })
   const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff && can('dashboard.view'), staleTime: 60_000 })

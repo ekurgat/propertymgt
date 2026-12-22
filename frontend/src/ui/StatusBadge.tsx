@@ -45,6 +45,9 @@ const STATUSES = {
   // maintenance requests (open and closed as above)
   in_progress: { label: 'In progress', color: 'orange' },
   resolved: { label: 'Resolved', color: 'green' },
+  // expenses (paid as above)
+  unpaid: { label: 'Not yet paid', color: 'orange' },
+  voided: { label: 'Voided', color: 'gray' },
   // maintenance priority
   urgent: { label: 'Urgent', color: 'red' },
   high: { label: 'High', color: 'orange' },
