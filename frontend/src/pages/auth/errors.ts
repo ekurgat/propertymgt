@@ -166,6 +166,7 @@ const MESSAGES: Record<string, string> = {
   paid_fields_when_unpaid: 'An expense that is not yet paid has no payment date, method or reference.',
   paid_on_in_future: 'The payment date cannot be in the future.',
   paid_on_required: 'Enter the date the expense was paid.',
+  opening_cash_incomplete: 'Enter both the balance and its date',
   pay_method_required: 'Choose how the expense was paid.',
 }
 

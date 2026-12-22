@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from 'vitest'
 import type { MembershipRole } from '../../api/types'
 import { api } from '../../api/client'
 import { ordinal } from '../../format'
+import { friendlyError } from '../auth/errors'
 import { makeMe, renderPage } from '../../test/render'
 import { CompanySettingsPage } from './CompanySettingsPage'
 
@@ -136,6 +137,58 @@ describe('CompanySettingsPage', () => {
         json: expect.objectContaining({ late_penalty_rate: '10.00', late_penalty_grace_days: 0 }),
       }),
     )
+  })
+
+  describe('opening cash balance', () => {
+    const withOpening = { ...company, opening_cash_balance: '100000.00', opening_cash_date: '2026-12-01' }
+    beforeEach(() => {
+      role = 'company_admin'
+      mocked.mockImplementation(async (path: string) => (path === '/company' ? withOpening : undefined))
+    })
+
+    it('shows the saved pair and sends both fields when saving', async () => {
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      const balance = await screen.findByLabelText(/opening cash balance/i)
+      expect(balance).toHaveValue('100000.00')
+      expect(screen.getByLabelText(/as at/i)).toHaveValue('1 Dec 2026')
+      await user.clear(balance)
+      await user.type(balance, '250,000')
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() =>
+        expect(mocked).toHaveBeenCalledWith('/company', {
+          method: 'PUT',
+          json: expect.objectContaining({ opening_cash_balance: '250000.00', opening_cash_date: '2026-12-01' }),
+        }),
+      )
+    })
+
+    it('clearing both fields sends nulls', async () => {
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      await user.clear(await screen.findByLabelText(/opening cash balance/i))
+      await user.clear(screen.getByLabelText(/as at/i))
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() =>
+        expect(mocked).toHaveBeenCalledWith('/company', {
+          method: 'PUT',
+          json: expect.objectContaining({ opening_cash_balance: null, opening_cash_date: null }),
+        }),
+      )
+    })
+
+    it('one without the other shows "Enter both the balance and its date" and does not submit', async () => {
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      await user.clear(await screen.findByLabelText(/opening cash balance/i))
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      expect(await screen.findAllByText('Enter both the balance and its date')).not.toHaveLength(0)
+      expect(mocked).not.toHaveBeenCalledWith('/company', expect.objectContaining({ method: 'PUT' }))
+    })
+
+    it('the server code opening_cash_incomplete has the same sentence', async () => {
+      expect(friendlyError({ code: 'opening_cash_incomplete' })).toBe('Enter both the balance and its date')
+    })
   })
 
   it('ordinal gives 1st, 2nd, 3rd, 11th, 21st', () => {

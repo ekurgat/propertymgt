@@ -85,7 +85,7 @@ describe('Reports: new tabs', () => {
     // grouped: overview | money | units and people; Maintenance carries its open-request count (4)
     await waitFor(() => expect(screen.getByRole('tab', { name: /Maintenance/ })).toHaveTextContent('Maintenance4'))
     const tabs = screen.getAllByRole('tab').map((t) => t.textContent)
-    expect(tabs).toEqual(['Executive summary', 'Rent roll', 'Collections', 'Arrears', 'Deposits', 'Occupancy', 'Tenant register', 'Maintenance4'])
+    expect(tabs).toEqual(['Executive summary', 'Rent roll', 'Collections', 'Arrears', 'Deposits', 'Profit & loss', 'Cashflow', 'Occupancy', 'Tenant register', 'Maintenance4'])
   })
 
   it('tenant register: rows, status filter in CSV and PDF', async () => {

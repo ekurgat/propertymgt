@@ -92,6 +92,9 @@ export interface Company {
   /** `{n}` is replaced by the next number, e.g. INV{n}KE → INV1001KE. */
   invoice_number_format: string
   account_number_format: string
+  /** Cash on hand as at `opening_cash_date`, for the cashflow statement; both set or both null. */
+  opening_cash_balance: string | null
+  opening_cash_date: string | null
 }
 
 export interface StaffMember {
@@ -1737,4 +1740,42 @@ export interface ExpenseCategory {
   code: string
   label: string
   cash_only: boolean
+}
+
+/** A line of a financial statement: GET /api/reports/profit-loss and /cashflow. */
+export interface FinanceLine {
+  code: string
+  label: string
+  amount: string
+}
+
+export interface ProfitLoss {
+  date_from: string
+  date_to: string
+  income: FinanceLine[]
+  income_total: string
+  expenses: FinanceLine[]
+  staff: FinanceLine[]
+  costs_total: string
+  /** Signed: negative is a loss. */
+  net: string
+  /** Percent of income, e.g. "39.81"; null when income is zero or negative. */
+  margin_pct: string | null
+  warnings: string[]
+}
+
+export interface Cashflow {
+  date_from: string
+  date_to: string
+  money_in: FinanceLine[]
+  in_total: string
+  money_out: FinanceLine[]
+  out_total: string
+  net_movement: string
+  /** Null with no recorded balance, a property filter, or a balance dated after the period starts. */
+  opening: string | null
+  closing: string | null
+  /** Memo: what tenants hold with us today. */
+  deposits_held: string
+  notes: string[]
 }

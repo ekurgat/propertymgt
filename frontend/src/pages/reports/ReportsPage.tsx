@@ -1,6 +1,6 @@
 import { Badge, Button, Group, Progress, Select, SimpleGrid, Stack, Tabs, Text } from '@mantine/core'
 import { MonthPickerInput } from '@mantine/dates'
-import { IconAlertCircle, IconBuilding, IconCash, IconChartLine, IconCoins, IconReceipt2, IconShield, IconTable, IconTool, IconUsers, IconUsersGroup } from '@tabler/icons-react'
+import { IconAlertCircle, IconBuilding, IconCash, IconCashBanknote, IconChartLine, IconCoins, IconReceipt2, IconReportMoney, IconShield, IconTable, IconTool, IconUsers, IconUsersGroup } from '@tabler/icons-react'
 import { keepPreviousData, useQuery } from '@tanstack/react-query'
 import dayjs from 'dayjs'
 import { Fragment, useState } from 'react'
@@ -15,6 +15,7 @@ import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatCard
 import { usePermissions } from '../../auth/permissions'
 import { useAuth } from '../../auth/AuthProvider'
 import { activeMembership } from '../../auth/home'
+import { CashflowReport, ProfitLossReport } from './FinancialReports'
 import { DepositsReport } from './DepositsReport'
 import { ExecutiveReport } from './ExecutiveReport'
 import { MaintenanceReport } from './MaintenanceReport'
@@ -33,6 +34,9 @@ const TABS = [
   { value: 'collections', label: 'Collections', icon: IconCoins, group: 1 },
   { value: 'arrears', label: 'Arrears', icon: IconAlertCircle, group: 1 },
   { value: 'deposits', label: 'Deposits', icon: IconShield, group: 1 },
+  // Financial statements: their own group, between the money reports and the units and people.
+  { value: 'profit-loss', label: 'Profit & loss', icon: IconReportMoney, group: 4 },
+  { value: 'cashflow', label: 'Cashflow', icon: IconCashBanknote, group: 4 },
   { value: 'occupancy', label: 'Occupancy', icon: IconBuilding, group: 2 },
   { value: 'register', label: 'Tenant register', icon: IconUsers, group: 2 },
   { value: 'maintenance', label: 'Maintenance', icon: IconTool, group: 2 },
@@ -294,6 +298,12 @@ export function ReportsPage() {
         </Tabs.Panel>
         <Tabs.Panel value="arrears">
           <ArrearsReport propertyId={propertyId} />
+        </Tabs.Panel>
+        <Tabs.Panel value="profit-loss">
+          <ProfitLossReport propertyId={propertyId} />
+        </Tabs.Panel>
+        <Tabs.Panel value="cashflow">
+          <CashflowReport propertyId={propertyId} />
         </Tabs.Panel>
         <Tabs.Panel value="occupancy">
           <OccupancyReport propertyId={propertyId} />

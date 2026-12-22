@@ -3,13 +3,14 @@ import { Alert, Button, FileButton, Group, Image, Input, NumberInput, SegmentedC
 import { useAuth } from '../../auth/AuthProvider'
 import { activeMembership } from '../../auth/home'
 import { SalaryScaleTab } from './SalaryScaleTab'
+import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useEffect, useState } from 'react'
 import { api } from '../../api/client'
 import type { Company } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
-import { formatDate } from '../../dates'
+import { formatDate, todayISO } from '../../dates'
 import { ordinal, toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
@@ -38,6 +39,8 @@ const penaltyCheck = (v: string) => {
   const m = toMoneyString(v)
   return m !== null && Number(m) > 0 && Number(m) <= 50
 }
+
+const OPENING_INCOMPLETE = 'Enter both the balance and its date'
 
 const dayCheck = (v: number | string) =>
   typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 28 ? null : 'Must be between 1 and 28'
@@ -97,6 +100,7 @@ export function CompanySettingsPage() {
       move_in_charge_mode: 'prorated' as string,
       penalty_on: false, late_penalty_rate: '', late_penalty_grace_days: 3 as number | string,
       invoice_number_format: '', account_number_format: '',
+      opening_cash_balance: '', opening_cash_date: null as string | null,
     },
     validate: {
       name: (v) => (v.trim() ? null : 'Name is required'),
@@ -105,6 +109,12 @@ export function CompanySettingsPage() {
       due_day: dayCheck,
       invoice_number_format: formatCheck,
       account_number_format: formatCheck,
+      opening_cash_balance: (v, all) => {
+        if (!v.trim()) return all.opening_cash_date ? OPENING_INCOMPLETE : null
+        if (!all.opening_cash_date) return OPENING_INCOMPLETE
+        return toMoneyString(v) ? null : 'Enter an amount like 100000 or 100000.50'
+      },
+      opening_cash_date: (v, all) => (!v && all.opening_cash_balance.trim() ? OPENING_INCOMPLETE : null),
       late_penalty_grace_days: (v, all) => (!all.penalty_on || graceCheck(v) ? null : 'Enter 0 to 15 days'),
       late_penalty_rate: (v, all) => (!all.penalty_on || penaltyCheck(v) ? null : 'Enter a rate between 0.01 and 50'),
     },
@@ -120,6 +130,7 @@ export function CompanySettingsPage() {
       penalty_on: data.late_penalty_rate !== null, late_penalty_rate: data.late_penalty_rate ?? '',
       late_penalty_grace_days: data.late_penalty_grace_days,
       invoice_number_format: data.invoice_number_format, account_number_format: data.account_number_format,
+      opening_cash_balance: data.opening_cash_balance ?? '', opening_cash_date: data.opening_cash_date,
     }
     setValues(v)
     resetDirty(v)
@@ -136,6 +147,9 @@ export function CompanySettingsPage() {
           late_penalty_rate: v.penalty_on ? toMoneyString(v.late_penalty_rate) : null,
           ...(v.penalty_on && graceCheck(v.late_penalty_grace_days) ? { late_penalty_grace_days: Number(v.late_penalty_grace_days) } : {}),
           invoice_number_format: v.invoice_number_format.trim(), account_number_format: v.account_number_format.trim(),
+          // Both or neither: clearing both removes the opening balance.
+          opening_cash_balance: v.opening_cash_balance.trim() ? toMoneyString(v.opening_cash_balance) : null,
+          opening_cash_date: v.opening_cash_balance.trim() ? v.opening_cash_date : null,
         },
       }),
     onSuccess: (c) => {
@@ -266,6 +280,19 @@ export function CompanySettingsPage() {
                   </SimpleGrid>
                 )}
               </Stack>
+            </SectionCard>
+            <SectionCard title="Opening cash balance" description="The cash you held on a date. The cashflow report adds the money moved since then to show opening and closing cash. Leave both empty to show net movement only.">
+              <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
+                <TextInput
+                  label="Opening cash balance"
+                  description="KSh"
+                  inputMode="decimal"
+                  disabled={ro}
+                  styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
+                  {...form.getInputProps('opening_cash_balance')}
+                />
+                <DateInput label="As at" description="The day this balance was true" valueFormat="D MMM YYYY" maxDate={todayISO()} clearable disabled={ro} {...form.getInputProps('opening_cash_date')} />
+              </SimpleGrid>
             </SectionCard>
             {canEdit && (
               <Group justify="flex-end">
