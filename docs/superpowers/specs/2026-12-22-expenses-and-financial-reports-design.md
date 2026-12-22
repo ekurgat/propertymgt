@@ -90,25 +90,27 @@ totals only, so they do not need `payroll.view`.)
 Period = from/to dates (default: current month; presets this month, last month, this quarter,
 this year). Filter: all properties or one. Accrual basis.
 
-**Income** — from `ledger_entries` (the tenant ledger is the source of truth for what was
-billed), `entry_type` `charge` and `adjustment`, by `entry_date` in the period, grouped by
-`category`, property through tenancy → unit → property:
+**Income** — what was billed for the period, on the same basis as the Collections report's
+"billed", grouped by category, property through tenancy → unit → property:
 - Rent; Water; Power; Internet; Service charge; Garbage; Late penalties; Damages and move-out
   charges; Other income.
+- Invoices: lines of issued (open or closed) invoices, counted in the month the invoice is
+  **for** (its `period`), not the day it was issued — the December run issued on 27 Nov is
+  December income. Deposit lines are left out. For a period that is not whole months, an
+  invoice counts when its period (the 1st of its month) falls within from..to.
+- Late penalties: those not waived, in the month of their charge entry.
+- Any other `charge` / `adjustment` ledger row not tied to an invoice: by its date, except
+  `deposit`, `deposit_applied` and `payment_reversal`. Payments, refunds, imported deposits and
+  opening balances are never income.
 - Category values in the code: invoice lines use rent, water, power, internet, service_charge,
-  garbage, deposit, damages, other (`billing/schemas.py`); move-out charges use damages or other;
-  late penalties use `late_penalty`. Negative damages/other lines (credits, discounts) count as
+  garbage, deposit, damages, other (`billing/schemas.py`); move-out charges are lines of the
+  final invoice (damages or other). Negative damages/other lines (credits, discounts) count as
   negative income.
-- Excluded: filter by `entry_type` first — only `charge` and `adjustment` count, so `payment`,
-  `refund`, `deposit_held` and `opening_balance` (arrears brought in from before TenMS) are out.
-  Within those, exclude categories `deposit` (including negative deposit lines on final
-  invoices), `deposit_applied` and `payment_reversal`.
-- Reversals: voiding an invoice posts `adjustment` rows with category `void` dated the day of the
-  void, and waiving a penalty posts a negative `late_penalty` adjustment dated that day. The P&L
-  takes each reversal **in the month it was posted** and shows it under the original category
-  (for `void`: join through `invoice_id` to the invoice's lines; deposit lines stay excluded).
-  Earlier months are not restated, so a report already printed for a past month stays true.
-  (My call — normal accounting practice.)
+- Reversals restate: a voided invoice drops out of its own month entirely and leaves no line in
+  the month of the void; a waived penalty drops out the same way. So for whole months the P&L's
+  income always equals the Collections report's billed figure.
+- Changed 2026-12-22 after the final review: rent is counted in the month it is for, to agree
+  with the Collections report.
 
 **Costs**
 - Expenses: not voided, `expense_date` in the period, grouped by category, excluding
@@ -174,8 +176,12 @@ PDF and Excel download. Clicking an expense category line opens the Expenses tab
 - Staff cost in the P&L equals the Payroll summary report for the same months.
 - "Received from tenants" equals the Collections report for the same period; unmatched
   payments are only in the separate line.
-- An invoice voided in a later month reduces that later month's income under its original
-  category and leaves the earlier month unchanged; a reversed payment is not income.
+- Rent billed in one month for the next (the run of 27 Nov for December) is income of the month
+  it is for; for any whole month, P&L income equals the Collections report's billed figure.
+- An invoice voided in a later month drops out of its own month and leaves no negative line in
+  the month of the void; a waived penalty nets out; a reversed payment is not income.
+  (Changed 2026-12-22 after the final review: rent is counted in the month it is for, to agree
+  with the Collections report.)
 - Property filter: totals of all properties + head office = whole company.
 - A user without `expenses.view` cannot read expenses; another company's expense is 404.
 

@@ -1,7 +1,8 @@
 """Financial statements, derived on read from what TenMS already holds (nothing is posted).
 
-`profit_and_loss` is on an accrual basis: income is what the tenant ledger billed, costs are
-the expenses recorded plus the payroll of the period's pay months."""
+`profit_and_loss` is on an accrual basis: income is what was billed for the period, on the
+Collections report's basis (rent counts in the month it is for, see `_income`), costs are the
+expenses recorded plus the payroll of the period's pay months."""
 
 from dataclasses import dataclass
 from datetime import date, timedelta
@@ -17,7 +18,9 @@ from app.models import (
     Employee,
     EmployeeLoan,
     Expense,
+    Invoice,
     InvoiceLine,
+    LatePenalty,
     LedgerEntry,
     Payment,
     PayrollLine,
@@ -63,36 +66,50 @@ def _total(lines: list[Line]) -> Decimal:
 
 
 def _income(db: Session, first: date, last: date, property_id: int | None) -> list[Line]:
+    """Income on the same basis as the Collections report's "billed" (`service.billed_by_month`),
+    split by category:
+    1. invoice lines of issued (open or closed) invoices whose `period` (the 1st of the month
+       billed for) falls in first..last, deposit lines left out. A voided invoice is in no
+       period at all (restated), so its `void` adjustments are never counted;
+    2. late penalties not waived, by the entry_date of their charge entry. A waived penalty
+       (also every penalty of a voided invoice) is restated away, so the waiver is not counted;
+    3. any other `charge` / `adjustment` ledger row not tied to an invoice, by entry_date,
+       except `deposit`, `deposit_applied` and `payment_reversal` (no code path posts one
+       today apart from those exclusions; kept so a future manual charge is not lost).
+    Ledger rows tied to an invoice are taken only through 1 and 2, so nothing counts twice."""
     codes = {c for c, _ in INCOME}
     sums: dict[str, Decimal] = dict.fromkeys(codes, ZERO)
 
     def add(category: str, amount: Decimal) -> None:
         sums[category if category in codes else "other"] += amount
 
-    def scoped(stmt):
-        stmt = (stmt.join(Tenancy, Tenancy.id == LedgerEntry.tenancy_id)
+    def scoped(stmt, tenancy_id):
+        stmt = (stmt.join(Tenancy, Tenancy.id == tenancy_id)
                 .join(Unit, Unit.id == Tenancy.unit_id))
         return stmt if property_id is None else stmt.where(Unit.property_id == property_id)
 
-    in_period = (LedgerEntry.entry_type.in_(("charge", "adjustment")),
-                 LedgerEntry.entry_date >= first, LedgerEntry.entry_date <= last)
-    stmt = scoped(select(LedgerEntry.category, func.sum(LedgerEntry.amount)).where(
-        *in_period, LedgerEntry.category.not_in((*NOT_INCOME, "void"))
-    ).group_by(LedgerEntry.category))
-    for category, amount in db.execute(stmt):
+    lines = scoped(
+        select(InvoiceLine.category, func.sum(InvoiceLine.amount))
+        .join(Invoice, Invoice.id == InvoiceLine.invoice_id)
+        .where(Invoice.status.in_(("open", "closed")), InvoiceLine.category != "deposit",
+               Invoice.period >= first, Invoice.period <= last), Invoice.tenancy_id
+    ).group_by(InvoiceLine.category)
+    penalties = scoped(
+        select(func.sum(LatePenalty.amount))
+        .join(LedgerEntry, LedgerEntry.id == LatePenalty.ledger_entry_id)
+        .where(LatePenalty.waived_at.is_(None), LedgerEntry.entry_date >= first,
+               LedgerEntry.entry_date <= last), LatePenalty.tenancy_id)
+    other = scoped(
+        select(LedgerEntry.category, func.sum(LedgerEntry.amount))
+        .where(LedgerEntry.invoice_id.is_(None),
+               LedgerEntry.entry_type.in_(("charge", "adjustment")),
+               LedgerEntry.category.not_in(NOT_INCOME),
+               LedgerEntry.entry_date >= first, LedgerEntry.entry_date <= last),
+        LedgerEntry.tenancy_id
+    ).group_by(LedgerEntry.category)
+    for category, amount in (*db.execute(lines), *db.execute(other)):
         add(category, money(amount))
-
-    # An invoice voided in the period gives back what its lines billed, under their own
-    # categories, in the month of the void (earlier months are never restated).
-    voids = scoped(select(LedgerEntry.invoice_id.label("invoice_id"),
-                          LedgerEntry.entry_date.label("entry_date")).where(
-        *in_period, LedgerEntry.category == "void", LedgerEntry.invoice_id.is_not(None)
-    ).distinct()).subquery()  # one void entry per line: count each invoice once
-    stmt = (select(InvoiceLine.category, func.sum(InvoiceLine.amount))
-            .join(voids, voids.c.invoice_id == InvoiceLine.invoice_id)
-            .where(InvoiceLine.category != "deposit").group_by(InvoiceLine.category))
-    for category, amount in db.execute(stmt):
-        add(category, -money(amount))
+    add("late_penalty", money(db.scalar(penalties) or ZERO))
     return _lines(INCOME, sums)
 
 

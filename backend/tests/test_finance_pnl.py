@@ -7,8 +7,10 @@ import pytest
 from sqlalchemy import text
 
 from app import clock
+from app.billing import penalties
 from app.billing import service as billing
 from app.db import AppSession, set_context
+from app.models import LatePenalty
 from tests.expense_helpers import make_expense
 from tests.finance_helpers import CLOCK, DEC, NOV, enrol, make_property, set_hr
 from tests.finance_helpers import by_code as _by_code
@@ -51,17 +53,99 @@ def test_expenses_paid_and_unpaid_count_but_not_voided_or_remittance(admin, bill
     assert [x["label"] for x in out["expenses"]] == ["Repairs", "Supplies"]
 
 
-def test_void_in_later_month_reduces_that_month_under_original_category(admin, billed):
+JAN = "date_from=2027-01-01&date_to=2027-01-31"
+
+
+def _dec_run(admin):
+    """The December billing run, generated and issued on 27 Nov 2026 (the default period is
+    the month after today). Returns the December invoice of the `billed` tenancy."""
+    CLOCK["today"] = date(2026, 11, 27)
+    r = admin.post("/api/billing-runs", json={})
+    assert r.status_code == 201, r.text
+    run = r.json()
+    assert run["period"] == "2026-12-01"
+    assert admin.post(f"/api/billing-runs/{run['id']}/issue").status_code == 200
+    (inv,) = run["invoices"]
+    return admin.get(f"/api/invoices/{inv['id']}").json()
+
+
+def _penalise(world, owner_engine, today):
+    """Late penalties at 10% (since 1 Oct, no grace) charged as of `today`."""
+    with owner_engine.begin() as c:
+        c.execute(text("update companies set late_penalty_rate = 10, late_penalty_since = "
+                       "'2026-10-01', late_penalty_grace_days = 0 where id = :c"),
+                  {"c": world["company"]})
+    CLOCK["today"] = today
+    with AppSession() as db:
+        set_context(db, company_id=world["company"], user_id=None)
+        rows = penalties.apply_late_penalties(db, world["company"], today)
+        db.commit()
+        return [(p.invoice_id, p.amount) for p in rows]
+
+
+def test_rent_counts_in_the_month_it_is_for(admin, billed):
+    dec_inv = _dec_run(admin)
+    assert dec_inv["billed_on"] == "2026-11-27" and dec_inv["period"] == "2026-12-01"
+    nov = _pnl(admin, NOV)  # only the move-in invoice's November rent
+    assert _by_code(nov["income"])["rent"] == "20000.00"
+    dec = _pnl(admin, DEC)  # December's rent, billed in November
+    assert _by_code(dec["income"])["rent"] == "20000.00"
+    # a period that is not whole months: the invoice counts when its period (the 1st) is in it
+    part = _pnl(admin, "date_from=2026-11-15&date_to=2026-12-15")  # December's 1st only
+    assert _by_code(part["income"])["rent"] == "20000.00"
+    assert "rent" not in _by_code(_pnl(admin, "date_from=2026-12-02&date_to=2026-12-31"
+                                       )["income"])
+
+
+def _billed(admin, month: str, property_id=None) -> D:
+    rows = admin.get(f"/api/reports/collections?from={month}&to={month}").json()
+    return sum((D(r["billed"]) for r in rows
+                if property_id is None or r["property_id"] == property_id), D(0))
+
+
+def test_income_equals_collections_billed(admin, billed, world, owner_engine):
+    with owner_engine.begin() as c:  # the fixture's invoice-less water charge is not billed
+        c.execute(text("delete from ledger_entries where invoice_id is null"))
+    dec_inv = _dec_run(admin)
+    assert _penalise(world, owner_engine, date(2026, 12, 20)) == [(dec_inv["id"], D("2000.00"))]
+    p2, (u2,) = make_property(admin, "Amani Court", ("1A",))
+    CLOCK["today"] = date(2026, 12, 21)
+    enrol(admin, u2, full_name="Mary Achieng", email="mary@x.com", phone="0711000111",
+          start_date="2026-12-01", monthly_rent="8000", deposit_amount="8000")
+    for month, query in (("2026-11-01", NOV), ("2026-12-01", DEC)):
+        out = _pnl(admin, query)
+        assert D(out["income_total"]) == _billed(admin, month), month
+        for pid in (billed["property"], p2):
+            one = _pnl(admin, f"{query}&property_id={pid}")
+            assert D(one["income_total"]) == _billed(admin, month, pid), (month, pid)
+    dec = _by_code(_pnl(admin, DEC)["income"])
+    assert dec == {"rent": "28000.00", "late_penalty": "2000.00"}
+
+
+def test_void_in_later_month_restates_its_own_month(admin, billed):
     CLOCK["today"] = date(2026, 12, 3)
     r = admin.post(f"/api/invoices/{billed['invoice_id']}/void", json={"reason": "Wrong"})
     assert r.status_code == 200, r.text
-    nov = _pnl(admin, NOV)
-    assert _by_code(nov["income"]) == {"rent": "20000.00", "water": "1000.00"}
-    dec = _pnl(admin, DEC)
-    assert _by_code(dec["income"]) == {"rent": "-20000.00"}  # deposit line stays out
-    assert dec["income_total"] == "-20000.00"
-    assert "void" not in [x["code"] for x in dec["income"]]
-    assert dec["margin_pct"] is None  # no margin on a negative income
+    nov = _pnl(admin, NOV)  # the voided move-in invoice is gone from its own month
+    assert _by_code(nov["income"]) == {"water": "1000.00"}  # the invoice-less charge stays
+    dec = _pnl(admin, DEC)  # and the void month has no negative line
+    assert dec["income"] == [] and dec["income_total"] == "0.00"
+    assert dec["margin_pct"] is None
+
+
+def test_waived_penalty_nets_out(admin, billed, world, owner_engine):
+    dec_inv = _dec_run(admin)
+    _penalise(world, owner_engine, date(2026, 12, 20))
+    assert _by_code(_pnl(admin, DEC)["income"])["late_penalty"] == "2000.00"
+    CLOCK["today"] = date(2027, 1, 4)  # waived the next month
+    with AppSession() as db:
+        set_context(db, company_id=world["company"], user_id=None)
+        p = db.query(LatePenalty).filter_by(invoice_id=dec_inv["id"]).one()
+        penalties.waive_penalty(db, p, reason="Goodwill", actor_user_id=None)
+        db.commit()
+    assert "late_penalty" not in _by_code(_pnl(admin, DEC)["income"])
+    assert _pnl(admin, JAN)["income"] == []  # no negative line in the month of the waiver
+    assert D(_pnl(admin, DEC)["income_total"]) == _billed(admin, "2026-12-01")
 
 
 def test_reversed_payment_is_not_income(admin, billed, world):
