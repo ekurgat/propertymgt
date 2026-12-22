@@ -17,7 +17,7 @@ from tests.factories import add_membership, login, make_company, make_user
 # (method, path_template, body). Templates use {property_id}, {unit_id}, {membership_id},
 # {tenant_id}, {tenancy_id}, {run_id}, {invoice_id}, {line_id}, {payment_id} (matched),
 # {unmatched_payment_id}, {import_id} (statement), {portfolio_import_id}, {request_id}
-# (maintenance request), {penalty_id}, {move_out_charge_id}.
+# (maintenance request), {penalty_id}, {move_out_charge_id}, {expense_id}.
 # Body marker: send a multipart `file` (a valid PDF) instead of JSON.
 FILE = {"__file__": ("a.pdf", b"%PDF-1.7 x", "application/pdf")}
 
@@ -121,6 +121,12 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
      {"kind": "earning", "name": "x", "amount": "1"}),
     ("PATCH", "/api/payroll/line-items/{line_item_id}", {"amount": "1"}),
     ("DELETE", "/api/payroll/line-items/{line_item_id}", None),
+    ("PATCH", "/api/expenses/{expense_id}", {"description": "Hijacked"}),
+    ("POST", "/api/expenses/{expense_id}/pay", {"paid_on": "2026-11-01", "pay_method": "cash"}),
+    ("POST", "/api/expenses/{expense_id}/void", {"reason": "x"}),
+    ("GET", "/api/expenses/{expense_id}/receipt", None),
+    ("PUT", "/api/expenses/{expense_id}/receipt", FILE),
+    ("DELETE", "/api/expenses/{expense_id}/receipt", None),
 ]
 
 # Tenant portal routes with a path parameter: run as company A's portal tenant against B's
@@ -295,8 +301,13 @@ def world(owner_engine, client):
                 text("insert into payroll_line_items (company_id, line_id, kind, code, name, "
                      "amount, source) values (:c, :l, 'earning', 'MANUAL', 'x', 1, 'manual') "
                      "returning id"), {"c": co, "l": payroll_line}).scalar_one()
+            expense = c.execute(
+                text("insert into expenses (company_id, expense_date, category, description, "
+                     "amount, receipt_key, receipt_name) values (:c, '2026-11-01', 'repairs', "
+                     "'Gate', 100, :k, 'r.pdf') returning id"),
+                {"c": co, "k": f"expenses/{co}/receipt-{key}.pdf"}).scalar_one()
             ids[key] = {
-                "payroll_run": payroll_run, "payroll_line": payroll_line, "line_item": line_item,
+                "expense": expense, "payroll_run": payroll_run, "payroll_line": payroll_line, "line_item": line_item,
                 "hr_loan": hr_loan, "employee_import": employee_import, "grade": grade,
                 "employee": employee, "hr_item": hr_item,
                 "move_out_charge": move_out_charge,
@@ -323,7 +334,7 @@ def _snapshot(owner_engine, company_id: int) -> dict[str, list[tuple]]:
                       "pay_grades", "employees", "employee_recurring_items",
                       "employee_pay_history", "employee_loans", "employee_imports",
                       "payroll_runs",
-                      "payroll_lines", "payroll_line_items")
+                      "payroll_lines", "payroll_line_items", "expenses")
         }
 
 
@@ -351,6 +362,7 @@ def test_list_endpoints_never_show_other_company(client, world):
         client.get("/api/reports/executive"),
         client.get("/api/reports/maintenance"),
         client.get("/api/reports/rent-roll?format=csv"),
+        client.get("/api/expenses"),
     ]
     for r in responses:
         assert r.status_code == 200, r.text
@@ -377,6 +389,7 @@ def test_list_endpoints_never_show_other_company(client, world):
     assert {r["property_id"] for r in responses[10].json()} == {a["property"]}
     assert [r["property_id"] for r in responses[11].json()] == [a["property"]]
     assert [i["id"] for i in responses[13].json()] == [a["portfolio_import"]]
+    assert [r["id"] for r in responses[-1].json()["rows"]] == [a["expense"]]
 
 
 def test_bulk_readings_reject_other_company_unit(client, owner_engine, world):
@@ -422,6 +435,7 @@ def test_guessing_other_company_ids_is_404(client, owner_engine, world, method, 
         role_id=b["role"], grade_id=b["grade"], employee_id=b["employee"], item_id=b["hr_item"],
         loan_id=b["hr_loan"], payroll_run_id=b["payroll_run"], payroll_line_id=b["payroll_line"],
         line_item_id=b["line_item"], employee_import_id=b["employee_import"],
+        expense_id=b["expense"],
     )
     before = _snapshot(owner_engine, b["company"])
     assert before["properties"] and before["units"] and before["memberships"]

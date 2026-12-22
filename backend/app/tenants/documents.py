@@ -40,7 +40,7 @@ _EXT_LIKE = re.compile(r"\.(?=[A-Za-z0-9]*[A-Za-z])[A-Za-z0-9]{1,5}$")
 _SAME_EXT = {"pdf": {".pdf"}, "png": {".png"}, "jpg": {".jpg", ".jpeg"}}
 
 
-def _sniff(data: bytes) -> tuple[str, str] | None:
+def sniff(data: bytes) -> tuple[str, str] | None:
     """(content type, extension) from the file's magic bytes, or None if not PDF/PNG/JPEG."""
     if data.startswith(b"%PDF-"):
         return "application/pdf", "pdf"
@@ -51,7 +51,7 @@ def _sniff(data: bytes) -> tuple[str, str] | None:
     return None
 
 
-def _clean_name(name: str | None, ext: str) -> str:
+def clean_name(name: str | None, ext: str, default: str = "agreement") -> str:
     """The original file name, without any directory part, control or bidi characters, and
     with the extension of the detected type (a different or missing one is replaced; a
     matching .jpeg is kept)."""
@@ -60,14 +60,14 @@ def _clean_name(name: str | None, ext: str) -> str:
     if suffix.lower() in _SAME_EXT[ext]:
         return f"{base[: -len(suffix)][: 255 - len(suffix)]}{suffix}"
     stem = _EXT_LIKE.sub("", base).rstrip(". ").lstrip(".")
-    return f"{(stem or 'agreement')[: 255 - len(ext) - 1]}.{ext}"
+    return f"{(stem or default)[: 255 - len(ext) - 1]}.{ext}"
 
 
 def _remove(key: str) -> None:
     storage.delete(key)
 
 
-def _inline(filename: str) -> str:
+def inline(filename: str) -> str:
     """Content-Disposition showing the file inline under its own name (RFC 5987 form when
     the name is not plain ASCII)."""
     quoted = quote(filename)
@@ -109,7 +109,7 @@ def upload_agreement(tenancy_id: int, file: UploadFile, ctx: CanTenantsManage) -
     data = file.file.read(MAX_AGREEMENT_BYTES + 1)
     if len(data) > MAX_AGREEMENT_BYTES:
         raise DomainError(413, "file_too_large")
-    sniffed = _sniff(data)
+    sniffed = sniff(data)
     if sniffed is None:
         raise DomainError(415, "unsupported_file_type")
     content_type, ext = sniffed
@@ -118,7 +118,7 @@ def upload_agreement(tenancy_id: int, file: UploadFile, ctx: CanTenantsManage) -
     on_rollback(ctx.db, lambda: _remove(key))
     storage.write(key, data)
 
-    fields = {"filename": _clean_name(file.filename, ext), "content_type": content_type,
+    fields = {"filename": clean_name(file.filename, ext), "content_type": content_type,
               "size": len(data), "storage_key": key, "uploaded_by": ctx.user.id}
     doc = find_agreement(ctx, t.id)
     if doc is None:
@@ -150,7 +150,7 @@ def download_agreement(tenancy_id: int, ctx: CanTenantsView) -> Response:
     if data is None:
         raise DomainError(404, "file_missing")
     return Response(data, media_type=doc.content_type,
-                    headers={"Content-Disposition": _inline(doc.filename),
+                    headers={"Content-Disposition": inline(doc.filename),
                              "Cache-Control": "private, no-store",
                              "X-Content-Type-Options": "nosniff"})
 

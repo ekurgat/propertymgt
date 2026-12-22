@@ -1,3 +1,4 @@
+import re
 import secrets
 from contextlib import asynccontextmanager
 from fnmatch import fnmatch
@@ -16,6 +17,8 @@ from app.company.router import router as company_router
 from app.config import get_settings
 from app.crypto import check_startup_settings
 from app.errors import DomainError
+from app.expenses import service as expenses_service
+from app.expenses.router import router as expenses_router
 from app.exports.router import router as exports_router
 from app.imports.router import router as imports_router
 from app.jobs import runner as jobs_runner
@@ -100,6 +103,8 @@ app.add_middleware(
         "/api/company/logo": lambda: company_router_mod.MAX_LOGO_BYTES + UPLOAD_ENVELOPE,
         tenancy_documents.AGREEMENT_PATH:
             lambda: tenancy_documents.MAX_AGREEMENT_BYTES + UPLOAD_ENVELOPE,
+        re.compile(expenses_service.RECEIPT_PATH_PATTERN):
+            lambda: expenses_service.MAX_RECEIPT_BYTES + UPLOAD_ENVELOPE,
     },
     default_limit=DEFAULT_BODY_LIMIT)
 
@@ -126,6 +131,7 @@ app.include_router(penalties_router)
 app.include_router(payments_router)
 app.include_router(reports_router)
 app.include_router(maintenance_router)
+app.include_router(expenses_router)
 app.include_router(hr_router)
 app.include_router(hr_loans_router)
 app.include_router(hr_self_router)
