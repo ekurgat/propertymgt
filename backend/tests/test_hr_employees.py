@@ -305,3 +305,17 @@ def test_starting_pay_needs_payroll_run(client, admin, world):
     assert r.status_code == 403 and r.json()["detail"] == "forbidden"
     assert admin.get("/api/hr/employees").json() == []
     assert staff.post("/api/hr/employees", json=employee_body()).status_code == 201
+
+
+def test_same_month_pay_change_replaces_the_entry(admin, owner_engine):
+    e = _emp(admin, starting_pay={"amount": "20000"})
+    r = admin.post(f"/api/hr/employees/{e['id']}/pay", json={
+        "effective_from": "2026-01-01", "pay_basis": "net", "amount": "22000", "reason": "Typo fixed"})
+    assert r.status_code == 201, r.text
+    rows = admin.get(f"/api/hr/employees/{e['id']}/pay").json()
+    assert len(rows) == 1
+    assert (rows[0]["amount"], rows[0]["pay_basis"], rows[0]["reason"]) == ("22000.00", "net", "Typo fixed")
+    assert _audit(owner_engine, "hr.pay.added") == 1 and _audit(owner_engine, "hr.pay.replaced") == 1
+    later = admin.post(f"/api/hr/employees/{e['id']}/pay", json={"effective_from": "2026-02-01", "amount": "25000"})
+    assert later.status_code == 201
+    assert len(admin.get(f"/api/hr/employees/{e['id']}/pay").json()) == 2

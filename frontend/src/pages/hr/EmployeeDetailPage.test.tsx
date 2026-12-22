@@ -185,4 +185,17 @@ describe('EmployeeDetailPage', () => {
       }),
     )
   })
+  it('warns that a change for a month that already has pay replaces it', async () => {
+    const user = userEvent.setup()
+    show()
+    await user.click(await screen.findByRole('tab', { name: 'Pay' }))
+    await user.click(await screen.findByRole('button', { name: 'Change pay' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Change pay' })
+    expect(within(dialog).queryByText(/already has a pay entry/)).not.toBeInTheDocument()
+    const from = within(dialog).getByLabelText(/from month/i)
+    await user.clear(from)
+    await user.type(from, 'Jan 2026')
+    await user.tab()
+    expect(await within(dialog).findByText(/January 2026 already has a pay entry/)).toBeInTheDocument()
+  })
 })

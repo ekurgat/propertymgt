@@ -29,7 +29,7 @@ function Section({ title, description, action, loading, children }: { title: str
 
 // ---------------------------------------------------------------- pay history
 
-function PayModal({ employee, grades, onClose }: { employee: Employee; grades: PayGrade[]; onClose: () => void }) {
+function PayModal({ employee, grades, history, onClose }: { employee: Employee; grades: PayGrade[]; history: EmployeePay[]; onClose: () => void }) {
   const qc = useQueryClient()
   const form = useForm({
     initialValues: { effective_from: todayISO() as string | null, pay_basis: 'gross', amount: employee.basic ?? '', grade_id: null as string | null, step: '' as number | string, reason: '' },
@@ -43,19 +43,23 @@ function PayModal({ employee, grades, onClose }: { employee: Employee; grades: P
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: employeePayKey(employee.id) })
       invalidateEmployees(qc, employee.id)
-      notifyOk('Pay change saved')
+      notifyOk(replaces ? 'Pay for that month replaced' : 'Pay change saved')
       onClose()
     },
     onError: notifyError,
   })
+  // One entry per month: saving for a month that already has one corrects it.
+  const month = monthStart(form.values.effective_from)
+  const replaces = history.find((p) => p.effective_from === month)
   return (
     <Modal opened onClose={onClose} title="Change pay">
       <form
         noValidate
         onSubmit={form.onSubmit((v) =>
           confirmAction({
-            title: 'Save this pay change?',
-            confirm: 'Save pay change',
+            title: replaces ? `Replace the pay for ${formatMonth(month!)}?` : 'Save this pay change?',
+            message: replaces ? `${formatKsh(replaces.amount)} ${payBasisLabel(replaces.pay_basis).toLowerCase()} is already set from ${formatMonth(month!)}. Saving replaces it. Approved payrolls do not change.` : undefined,
+            confirm: replaces ? 'Replace pay' : 'Save pay change',
             onConfirm: () =>
               save.mutate({
                 effective_from: monthStart(v.effective_from)!,
@@ -79,6 +83,11 @@ function PayModal({ employee, grades, onClose }: { employee: Employee; grades: P
             <NumberInput label="Step" min={1} allowDecimal={false} disabled={!form.values.grade_id} {...form.getInputProps('step')} />
           </Group>
           <TextInput label="Reason" {...form.getInputProps('reason')} />
+          {replaces && (
+            <Text size="sm" c="dimmed">
+              {formatMonth(month!)} already has a pay entry. Saving replaces it; pick a later month to add a new change instead.
+            </Text>
+          )}
           <Group justify="flex-end">
             <Button variant="default" onClick={onClose}>
               Cancel
@@ -126,7 +135,7 @@ export function PayTab({ employee }: { employee: Employee }) {
       }
     >
       {rows.length === 0 ? <EmptyState title="No pay set" description="Set this employee's pay so they can be included in payroll." /> : <DataTable caption="Pay history" rows={rows} rowKey={(p) => p.id} columns={columns} minWidth={640} />}
-      {adding && <PayModal employee={employee} grades={grades.data ?? []} onClose={() => setAdding(false)} />}
+      {adding && <PayModal employee={employee} grades={grades.data ?? []} history={pay.data ?? []} onClose={() => setAdding(false)} />}
     </Section>
   )
 }

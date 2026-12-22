@@ -246,16 +246,25 @@ def add_pay(ctx, employee_id: int, data: dict) -> EmployeePayHistory:
     if (grade is not None and data["pay_basis"] == "gross" and grade.max_basic > 0
             and not grade.min_basic <= data["amount"] <= grade.max_basic):
         raise DomainError(422, "amount_outside_grade")
-    if db.scalar(select(EmployeePayHistory.id).where(
-            EmployeePayHistory.employee_id == e.id,
-            EmployeePayHistory.effective_from == data["effective_from"])):
-        raise DomainError(409, "pay_exists_for_month")
-    row = EmployeePayHistory(company_id=ctx.company_id, employee_id=e.id, created_by=ctx.user.id, **data)
-    db.add(row)
+    # One entry per month: a second change for the same month corrects (replaces) the first.
+    # Approved payrolls are unaffected, they keep their own snapshot of the pay.
+    row = db.scalar(select(EmployeePayHistory).where(
+        EmployeePayHistory.employee_id == e.id,
+        EmployeePayHistory.effective_from == data["effective_from"]))
+    details = {"effective_from": data["effective_from"].isoformat(), "pay_basis": data["pay_basis"],
+               "amount": _money(data["amount"]), "grade_id": data.get("grade_id"), "step": data.get("step")}
+    if row is not None:
+        details["previous"] = {"pay_basis": row.pay_basis, "amount": _money(row.amount),
+                               "grade_id": row.grade_id, "step": row.step}
+        for k in ("pay_basis", "amount", "grade_id", "step", "reason"):
+            setattr(row, k, data.get(k))
+        action = "hr.pay.replaced"
+    else:
+        row = EmployeePayHistory(company_id=ctx.company_id, employee_id=e.id, created_by=ctx.user.id, **data)
+        db.add(row)
+        action = "hr.pay.added"
     db.flush()
-    _audit(ctx, "hr.pay.added", "employee", e.id,
-           {"effective_from": data["effective_from"].isoformat(), "pay_basis": data["pay_basis"],
-            "amount": _money(data["amount"]), "grade_id": data.get("grade_id"), "step": data.get("step")})
+    _audit(ctx, action, "employee", e.id, details)
     return row
 
 
