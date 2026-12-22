@@ -4,16 +4,26 @@
 the expenses recorded plus the payroll of the period's pay months."""
 
 from dataclasses import dataclass
-from datetime import date
+from datetime import date, timedelta
 from decimal import Decimal
 
-from sqlalchemy import func, select
+from sqlalchemy import and_, func, select
 from sqlalchemy.orm import Session
 
 from app.billing.service import ZERO, money
 from app.errors import DomainError
 from app.expenses.schemas import CASH_ONLY, CATEGORIES
-from app.models import Expense, InvoiceLine, LedgerEntry, Tenancy, Unit
+from app.models import (
+    Employee,
+    EmployeeLoan,
+    Expense,
+    InvoiceLine,
+    LedgerEntry,
+    Payment,
+    PayrollLine,
+    Tenancy,
+    Unit,
+)
 from app.payroll.reports import by_property
 from app.reports import service
 
@@ -144,3 +154,124 @@ def profit_and_loss(db: Session, first: date, last: date, property_id: int | Non
     return {"income": income, "income_total": income_total, "expenses": expenses,
             "staff": staff, "costs_total": costs_total, "net": net,
             "margin_pct": service.percent(net, income_total) if income_total > 0 else None, "warnings": warnings}
+
+
+# ------------------------------------------------------------------ cashflow
+
+METHODS = (("mpesa", "Received from tenants: M-Pesa"), ("bank", "Received from tenants: bank"),
+           ("cash", "Received from tenants: cash"), ("other", "Received from tenants: other"))
+UNALLOCATED = ("unallocated", "Received, not yet allocated")
+IMPORTED_LOAN = "Opening balance (import)"
+NO_OPENING = "Add an opening cash balance in Company settings to see opening and closing cash."
+COMPANY_ONLY = "Opening and closing cash are shown for the whole company only."
+
+
+def _bounds(first: date, last: date):
+    """The Nairobi days first..last as a half-open [start, end) range of timestamps."""
+    return service._local(first), service._local(last + timedelta(days=1))
+
+
+def _received(db: Session, first: date, last: date, property_id: int | None) -> list[Line]:
+    start, end = _bounds(first, last)
+    codes = {c for c, _ in METHODS}
+    sums: dict[str, Decimal] = dict.fromkeys((*codes, UNALLOCATED[0]), ZERO)
+    stmt = (select(Payment.status, Payment.method, func.sum(Payment.amount))
+            .where(Payment.status.in_(("matched", "unmatched")), Payment.paid_at >= start,
+                   Payment.paid_at < end).group_by(Payment.status, Payment.method))
+    if property_id is not None:  # unmatched money belongs to no property
+        stmt = stmt.where(Payment.status == "matched",
+                          Payment.tenancy_id.in_(service._in_property(property_id)))
+    for status, method, amount in db.execute(stmt):
+        key = UNALLOCATED[0] if status == "unmatched" else (method if method in codes else "other")
+        sums[key] += money(amount)
+    return _lines((*METHODS, UNALLOCATED), sums)
+
+
+def _expenses_paid(db: Session, first: date, last: date, property_id: int | None) -> list[Line]:
+    stmt = (select(Expense.category, func.sum(Expense.amount))
+            .where(Expense.voided_at.is_(None), Expense.status == "paid",
+                   Expense.paid_on >= first, Expense.paid_on <= last)
+            .group_by(Expense.category))
+    if property_id is not None:
+        stmt = stmt.where(Expense.property_id == property_id)
+    sums = {f"exp_{c}": money(a) for c, a in db.execute(stmt)}
+    return _lines([(f"exp_{c}", label) for c, label in CATEGORIES], sums)
+
+
+def _net_pay(db: Session, first: date, last: date, property_id: int | None) -> Decimal:
+    start, end = _bounds(first, last)
+    rows = db.execute(select(PayrollLine.net, PayrollLine.snapshot).where(
+        PayrollLine.paid_at.is_not(None), PayrollLine.skipped.is_(False),
+        PayrollLine.paid_at >= start, PayrollLine.paid_at < end))
+    return money(sum((net for net, snap in rows
+                      if property_id is None or (snap or {}).get("property_id") == property_id),
+                     ZERO))
+
+
+def _loans_given(db: Session, first: date, last: date, property_id: int | None) -> Decimal:
+    """Principal by the Nairobi date the loan was recorded, leaving out loans that existed
+    before TenMS (imported, or already partly recovered when entered)."""
+    start, end = _bounds(first, last)
+    stmt = select(func.sum(EmployeeLoan.principal)).where(
+        EmployeeLoan.created_at >= start, EmployeeLoan.created_at < end,
+        EmployeeLoan.opening_recovered <= 0,
+        func.coalesce(EmployeeLoan.notes, "") != IMPORTED_LOAN)
+    if property_id is not None:
+        stmt = stmt.join(Employee, and_(Employee.id == EmployeeLoan.employee_id,
+                                        Employee.company_id == EmployeeLoan.company_id)
+                         ).where(Employee.property_id == property_id)
+    return money(db.scalar(stmt) or ZERO)
+
+
+def _refunds(db: Session, first: date, last: date, property_id: int | None) -> Decimal:
+    stmt = (select(func.sum(LedgerEntry.amount))
+            .join(Tenancy, Tenancy.id == LedgerEntry.tenancy_id)
+            .join(Unit, Unit.id == Tenancy.unit_id)
+            .where(LedgerEntry.entry_type == "refund", LedgerEntry.entry_date >= first,
+                   LedgerEntry.entry_date <= last))
+    if property_id is not None:
+        stmt = stmt.where(Unit.property_id == property_id)
+    return money(db.scalar(stmt) or ZERO)  # stored positive: it pays a tenant credit out
+
+
+def _movement(db: Session, first: date, last: date, property_id: int | None,
+              hr_enabled: bool) -> tuple[list[Line], list[Line]]:
+    money_in = _received(db, first, last, property_id)
+    money_out = _expenses_paid(db, first, last, property_id)
+    if hr_enabled:
+        money_out += _lines(
+            (("net_pay", "Net pay to staff"), ("staff_loans", "Staff loans and advances given")),
+            {"net_pay": _net_pay(db, first, last, property_id),
+             "staff_loans": _loans_given(db, first, last, property_id)})
+    money_out += _lines((("refunds", "Refunds to tenants"),),
+                        {"refunds": _refunds(db, first, last, property_id)})
+    return money_in, money_out
+
+
+def cashflow(db: Session, first: date, last: date, property_id: int | None, *,
+             hr_enabled: bool, opening: tuple[Decimal, date] | None) -> dict:
+    """Cash basis: what moved, when it moved. `opening` is the company's recorded balance and
+    its date; the whole-company statement uses it, a property statement does not."""
+    check_period(first, last)
+    money_in, money_out = _movement(db, first, last, property_id, hr_enabled)
+    in_total, out_total = _total(money_in), _total(money_out)
+    net = in_total - out_total
+    notes: list[str] = []
+    opening_cash = closing = None
+    if property_id is not None:
+        notes.append(COMPANY_ONLY)
+    if opening is not None and opening[1] <= first and property_id is None:
+        balance, since = opening
+        opening_cash = money(balance)
+        if since < first:  # movements from the balance date up to the day before the period
+            before_in, before_out = _movement(db, since, first - timedelta(days=1), None,
+                                              hr_enabled)
+            opening_cash += _total(before_in) - _total(before_out)
+        closing = opening_cash + net
+    elif opening is None or property_id is None:
+        notes.append(NO_OPENING)
+    held = sum((r["deposit_held"] for r in service.deposits(db)
+                if property_id is None or r["property_id"] == property_id), ZERO)
+    return {"money_in": money_in, "in_total": in_total, "money_out": money_out,
+            "out_total": out_total, "net_movement": net, "opening": opening_cash,
+            "closing": closing, "deposits_held": money(held), "notes": notes}

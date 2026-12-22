@@ -50,6 +50,10 @@ class CompanySettingsIn(BaseModel):
     # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
     invoice_number_format: str | None = None
     account_number_format: str | None = None
+    # Cash on hand as at a date, for the cashflow statement. Both or neither (422
+    # opening_cash_incomplete); omitted keeps the current pair, explicit nulls clear it.
+    opening_cash_balance: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
+    opening_cash_date: date | None = None
 
     @field_validator("name")
     @classmethod
@@ -76,6 +80,7 @@ class CompanySettingsIn(BaseModel):
 
 
 FORMAT_FIELDS = {"invoice_number_format", "account_number_format"}
+OPENING_FIELDS = ("opening_cash_balance", "opening_cash_date")
 
 
 class CompanyOut(CompanySettingsIn):
@@ -90,6 +95,10 @@ class CompanyOut(CompanySettingsIn):
     def _lpr(self, v: Decimal | None) -> str | None:
         return None if v is None else f"{v:.2f}"
 
+    @field_serializer("opening_cash_balance")
+    def _ocb(self, v: Decimal | None) -> str | None:
+        return None if v is None else f"{v:.2f}"
+
     @field_serializer("water_rate")
     def _wr(self, v: Decimal) -> str:
         return f"{v:.2f}"
@@ -97,6 +106,17 @@ class CompanyOut(CompanySettingsIn):
 
 def _out(c: Company) -> CompanyOut:
     return CompanyOut.model_validate(c, from_attributes=True)
+
+
+def _opening_change(body: CompanySettingsIn, c: Company) -> dict[str, dict]:
+    """The opening cash fields that differ from the company's, as {field: {"new": value}}.
+    422 opening_cash_incomplete when only one of the pair would be set."""
+    if not body.model_fields_set & set(OPENING_FIELDS):
+        return {}
+    new = {f: getattr(body, f) for f in OPENING_FIELDS}
+    if (new["opening_cash_balance"] is None) != (new["opening_cash_date"] is None):
+        raise DomainError(422, "opening_cash_incomplete")
+    return {f: {"new": v} for f, v in new.items() if getattr(c, f) != v}
 
 
 @router.get("", response_model=CompanyOut)
@@ -108,7 +128,10 @@ def get_company(ctx: AnyStaff) -> CompanyOut:
 def update_company(body: CompanySettingsIn, ctx: CanSettingsCompany) -> CompanyOut:
     c = ctx.db.get(Company, ctx.company_id)
     changed: dict[str, dict] = {}
+    opening = _opening_change(body, c)
     for field, new in body.model_dump().items():
+        if field in OPENING_FIELDS:
+            continue  # audited on its own, below
         if new is None and field in FORMAT_FIELDS | {"late_penalty_grace_days"}:
             continue
         if field == "late_penalty_rate" and field not in body.model_fields_set:
@@ -127,6 +150,15 @@ def update_company(body: CompanySettingsIn, ctx: CanSettingsCompany) -> CompanyO
         if since != c.late_penalty_since:
             c.late_penalty_since = since
             changed["late_penalty_since"] = {"new": since.isoformat() if since else None}
+    if opening:
+        for field, v in opening.items():
+            setattr(c, field, v["new"])
+        ctx.db.flush()
+        write_audit(
+            ctx.db, company_id=c.id, actor_user_id=ctx.user.id,
+            action="company.opening_cash_set", entity_type="company", entity_id=c.id,
+            data={k: None if v["new"] is None else str(v["new"]) for k, v in opening.items()},
+        )
     if changed:
         ctx.db.flush()
         write_audit(

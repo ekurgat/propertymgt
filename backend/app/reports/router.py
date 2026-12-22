@@ -570,6 +570,25 @@ def _month_bounds(today: date) -> tuple[date, date]:
     return today.replace(day=1), today.replace(day=calendar.monthrange(today.year, today.month)[1])
 
 
+def _statement_csv(rows: list[tuple], name: str) -> Response:
+    """(section, code, label, amount) rows as a CSV download."""
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["section", "code", "label", "amount"])
+    for section, code, label, amount in rows:
+        w.writerow([section, code, label, f"{amount:.2f}"])
+    return Response(buf.getvalue(), media_type="text/csv", headers={
+        "Content-Disposition": f'attachment; filename="{name}.csv"'})
+
+
+def _statement_period(date_from: date | None, date_to: date | None) -> tuple[date, date]:
+    """The requested period (default: this Nairobi month), checked."""
+    first, last = _month_bounds(clock.today())
+    first, last = date_from or first, date_to or last
+    finance.check_period(first, last)
+    return first, last
+
+
 def _pnl_csv(out: ProfitLossOut) -> Response:
     rows = [("income", x.code, x.label, x.amount) for x in out.income]
     rows.append(("total", "income_total", "Total income", out.income_total))
@@ -578,13 +597,7 @@ def _pnl_csv(out: ProfitLossOut) -> Response:
     rows.append(("total", "net", _net_label(out), out.net))
     if out.margin_pct is not None:
         rows.append(("total", "margin_pct", "Margin %", out.margin_pct))
-    buf = io.StringIO()
-    w = csv.writer(buf)
-    w.writerow(["section", "code", "label", "amount"])
-    for section, code, label, amount in rows:
-        w.writerow([section, code, label, f"{amount:.2f}"])
-    return Response(buf.getvalue(), media_type="text/csv", headers={
-        "Content-Disposition": 'attachment; filename="profit-loss.csv"'})
+    return _statement_csv(rows, "profit-loss")
 
 
 def _net_label(out: ProfitLossOut) -> str:
@@ -615,9 +628,7 @@ def profit_loss_report(ctx: CanReportsView, date_from: date | None = None,
                        format: Format = "json"):
     """Accrual profit and loss for the period (default: this Nairobi month); derivation in
     `app.reports.finance`. csv: one row per line then the totals."""
-    first, last = _month_bounds(clock.today())
-    first, last = date_from or first, date_to or last
-    finance.check_period(first, last)
+    first, last = _statement_period(date_from, date_to)
     scope = _scope(ctx, property_id)
     hr = bool(ctx.db.get(Company, ctx.company_id).hr_enabled)
     out = ProfitLossOut(date_from=first, date_to=last,
@@ -627,4 +638,78 @@ def profit_loss_report(ctx: CanReportsView, date_from: date | None = None,
         return _pnl_csv(out)
     if format == "pdf":
         return pdf.pdf_response(pdf.render(_pnl_pdf(ctx, out, scope)), "profit-loss")
+    return out
+
+
+# ------------------------------------------------------------------ cashflow
+
+class CashflowOut(BaseModel):
+    date_from: date
+    date_to: date
+    money_in: list[StatementLine]
+    in_total: MoneyOut
+    money_out: list[StatementLine]
+    out_total: MoneyOut
+    net_movement: MoneyOut
+    opening: MoneyOut | None  # null without a recorded opening balance, or for one property
+    closing: MoneyOut | None
+    deposits_held: MoneyOut  # memo: tenants' money inside the cash
+    notes: list[str]
+
+
+def _cashflow_csv(out: CashflowOut) -> Response:
+    rows = [("in", x.code, x.label, x.amount) for x in out.money_in]
+    rows.append(("total", "in_total", "Total money in", out.in_total))
+    rows += [("out", x.code, x.label, x.amount) for x in out.money_out]
+    rows.append(("total", "out_total", "Total money out", out.out_total))
+    rows.append(("total", "net_movement", "Net cash movement", out.net_movement))
+    if out.opening is not None and out.closing is not None:
+        rows.append(("total", "opening", "Opening cash", out.opening))
+        rows.append(("total", "closing", "Closing cash", out.closing))
+    rows.append(("memo", "deposits_held", "Tenant deposits held at period end", out.deposits_held))
+    return _statement_csv(rows, "cashflow")
+
+
+def _cashflow_pdf(ctx: CompanyContext, out: CashflowOut, scope: list[str]) -> pdf.Report:
+    cols = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "money")]
+
+    def table(lines, total, label, title):
+        return pdf.table_from([{"label": x.label, "amount": x.amount} for x in lines], cols,
+                              totals={"amount": total}, totals_label=label, title=title)
+
+    money_in = table(out.money_in, out.in_total, "Total money in", "Money in")
+    money_out = table(out.money_out, out.out_total, "Total money out", "Money out")
+    shown = f"({-out.net_movement:,.2f})" if out.net_movement < 0 else pdf.fmt_money(out.net_movement)
+    extra = []
+    if out.opening is not None and out.closing is not None:
+        line = f"Opening cash {pdf.fmt_money(out.opening)} · closing cash {pdf.fmt_money(out.closing)}"
+        extra = [[line, ""]]
+    extra = extra or [["Opening and closing cash: not shown", ""]]
+    extra.append([f"Tenant deposits held at period end: {pdf.fmt_money(out.deposits_held)}", ""])
+    result = pdf.Table(columns=cols, rows=extra, totals=["Net cash movement", shown],
+                       title="Result")
+    sub = [*scope, f"{pdf.fmt_day(out.date_from)} to {pdf.fmt_day(out.date_to)} · cash basis",
+           *out.notes]
+    return _report(ctx, "Cashflow statement", sub, money_in, money_out, result)
+
+
+@router.get("/reports/cashflow", response_model=CashflowOut)
+def cashflow_report(ctx: CanReportsView, date_from: date | None = None,
+                    date_to: date | None = None, property_id: int | None = None,
+                    format: Format = "json"):
+    """Cash-basis statement for the period (default: this Nairobi month); derivation in
+    `app.reports.finance`. csv: one row per line then the totals."""
+    first, last = _statement_period(date_from, date_to)
+    scope = _scope(ctx, property_id)
+    co = ctx.db.get(Company, ctx.company_id)
+    opening = None
+    if co.opening_cash_balance is not None and co.opening_cash_date is not None:
+        opening = (co.opening_cash_balance, co.opening_cash_date)
+    out = CashflowOut(date_from=first, date_to=last,
+                      **finance.cashflow(ctx.db, first, last, property_id,
+                                         hr_enabled=bool(co.hr_enabled), opening=opening))
+    if format == "csv":
+        return _cashflow_csv(out)
+    if format == "pdf":
+        return pdf.pdf_response(pdf.render(_cashflow_pdf(ctx, out, scope)), "cashflow")
     return out
