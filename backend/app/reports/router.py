@@ -1,3 +1,4 @@
+import calendar
 import csv
 import io
 from collections.abc import Callable
@@ -5,7 +6,7 @@ from datetime import date, timedelta
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query, Response
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict
 from sqlalchemy import select
 
 from app import clock
@@ -17,7 +18,7 @@ from app.maintenance.schemas import Status as MaintenanceStatus
 from app.models import Company, MaintenanceRequest, Payment, Property, Tenancy, Unit
 from app.payments.router import payment_rows
 from app.payments.schemas import PaymentRow
-from app.reports import pdf, service
+from app.reports import finance, pdf, service
 from app.reports.statement import statement_pdf, statement_rows
 from app.tenants.schemas import LedgerEntryOut, MoneyOut
 
@@ -540,3 +541,84 @@ def tenancy_statement(
         return pdf.pdf_response(statement_pdf(ctx.db, t, rows, from_, to),
                                 f"statement-{pdf.safe_name(t.account_number)}")
     return rows
+
+
+# ------------------------------------------------------------------ profit and loss
+
+class StatementLine(BaseModel):
+    model_config = ConfigDict(from_attributes=True)
+
+    code: str
+    label: str
+    amount: MoneyOut
+
+
+class ProfitLossOut(BaseModel):
+    date_from: date
+    date_to: date
+    income: list[StatementLine]
+    income_total: MoneyOut
+    expenses: list[StatementLine]
+    staff: list[StatementLine]
+    costs_total: MoneyOut
+    net: MoneyOut
+    margin_pct: MoneyOut | None  # percent of income; null when there was no income
+    warnings: list[str]
+
+
+def _month_bounds(today: date) -> tuple[date, date]:
+    return today.replace(day=1), today.replace(day=calendar.monthrange(today.year, today.month)[1])
+
+
+def _pnl_csv(out: ProfitLossOut) -> Response:
+    rows = [("income", x.code, x.label, x.amount) for x in out.income]
+    rows.append(("total", "income_total", "Total income", out.income_total))
+    rows += [("costs", x.code, x.label, x.amount) for x in (*out.expenses, *out.staff)]
+    rows.append(("total", "costs_total", "Total costs", out.costs_total))
+    rows.append(("total", "net", "Net profit", out.net))
+    if out.margin_pct is not None:
+        rows.append(("total", "margin_pct", "Margin %", out.margin_pct))
+    buf = io.StringIO()
+    w = csv.writer(buf)
+    w.writerow(["section", "code", "label", "amount"])
+    for section, code, label, amount in rows:
+        w.writerow([section, code, label, f"{amount:.2f}"])
+    return Response(buf.getvalue(), media_type="text/csv", headers={
+        "Content-Disposition": 'attachment; filename="profit-loss.csv"'})
+
+
+def _pnl_pdf(ctx: CompanyContext, out: ProfitLossOut, scope: list[str]) -> pdf.Report:
+    cols = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "money")]
+    rows = [{"label": "INCOME", "amount": None}]
+    rows += [{"label": x.label, "amount": x.amount} for x in out.income]
+    rows += [{"label": "Total income", "amount": out.income_total},
+             {"label": "COSTS", "amount": None}]
+    rows += [{"label": x.label, "amount": x.amount} for x in (*out.expenses, *out.staff)]
+    rows.append({"label": "Total costs", "amount": out.costs_total})
+    if out.margin_pct is not None:
+        rows.append({"label": f"Margin: {out.margin_pct:.2f}% of income", "amount": None})
+    sub = [*scope, f"{pdf.fmt_day(out.date_from)} to {pdf.fmt_day(out.date_to)} · accrual basis",
+           *out.warnings]
+    table = pdf.table_from(rows, cols, totals={"amount": out.net}, totals_label="Net profit")
+    return _report(ctx, "Profit and loss", sub, table)
+
+
+@router.get("/reports/profit-loss", response_model=ProfitLossOut)
+def profit_loss_report(ctx: CanReportsView, date_from: date | None = None,
+                       date_to: date | None = None, property_id: int | None = None,
+                       format: Format = "json"):
+    """Accrual profit and loss for the period (default: this Nairobi month); derivation in
+    `app.reports.finance`. csv: one row per line then the totals."""
+    first, last = _month_bounds(clock.today())
+    first, last = date_from or first, date_to or last
+    finance.check_period(first, last)
+    scope = _scope(ctx, property_id)
+    hr = bool(ctx.db.get(Company, ctx.company_id).hr_enabled)
+    out = ProfitLossOut(date_from=first, date_to=last,
+                        **finance.profit_and_loss(ctx.db, first, last, property_id,
+                                                  hr_enabled=hr))
+    if format == "csv":
+        return _pnl_csv(out)
+    if format == "pdf":
+        return pdf.pdf_response(pdf.render(_pnl_pdf(ctx, out, scope)), "profit-loss")
+    return out
