@@ -43,7 +43,7 @@ TOTALS = HexColor("#e2e8f0")
 
 MARGIN = 36
 BAND = 58  # header band height
-NUMERIC = {"money", "int", "pct"}
+NUMERIC = {"money", "accounts", "int", "pct"}
 LANDSCAPE_OVER = 7  # columns
 
 
@@ -51,6 +51,13 @@ LANDSCAPE_OVER = 7  # columns
 
 def fmt_money(v: Decimal | None) -> str:
     return "" if v is None else f"{v:,.2f}"
+
+
+def fmt_accounts(v: Decimal | None) -> str:
+    """Money as in a financial statement: a negative amount in brackets, no minus sign."""
+    if v is None:
+        return ""
+    return f"({-v:,.2f})" if v < 0 else f"{v:,.2f}"
 
 
 def fmt_day(d: date | datetime | None) -> str:
@@ -66,6 +73,8 @@ def fmt_cell(value: Any, kind: str) -> str:
         return ""
     if kind == "money":
         return fmt_money(Decimal(value))
+    if kind == "accounts":
+        return fmt_accounts(Decimal(value))
     if kind == "pct":
         return f"{Decimal(value):.2f}%"
     if kind == "date":
@@ -94,7 +103,7 @@ def as_at_label(d: date | None = None) -> str:
 class Col:
     field: str
     label: str
-    kind: str = "text"  # text | money | int | pct | date | month | bool | label
+    kind: str = "text"  # text | money | accounts | int | pct | date | month | bool | label
     width: float = 1.0  # relative
 
     @property

@@ -321,10 +321,25 @@ def test_loss_is_labelled_and_margin_hidden_without_income(admin, billed):
     assert "Margin: not shown" in _pdf_text(dec)
 
 
+def test_pdf_brackets_every_negative_amount(admin, billed, world, owner_engine):
+    with owner_engine.begin() as c:  # a credit bigger than the income: negative line and total
+        c.execute(text(
+            "insert into ledger_entries (company_id, tenancy_id, entry_date, entry_type, "
+            "category, amount) values (:c, :t, '2026-11-21', 'charge', 'other', -25000)"),
+            {"c": world["company"], "t": billed["tenancy_id"]})
+    out = _pnl(admin)
+    assert out["income_total"] == "-4000.00"
+    body = _pdf_text(admin.get(f"/api/reports/profit-loss?{NOV}&format=pdf").content)
+    assert "\\(25,000.00\\)" in body and "\\(4,000.00\\)" in body
+    assert "-25,000.00" not in body and "-4,000.00" not in body
+    rows = admin.get(f"/api/reports/profit-loss?{NOV}&format=csv").text.splitlines()
+    assert "income,other,Other income,-25000.00" in rows  # the CSV keeps the sign
+
+
 def test_invalid_period(admin):
     for q in ("date_from=2026-12-01&date_to=2026-11-01", "date_from=2025-01-01&date_to=2026-02-04"):
         r = admin.get(f"/api/reports/profit-loss?{q}")
-        assert (r.status_code, r.json()) == (422, {"detail": "invalid_period"}), q
+        assert (r.status_code, r.json()) == (422, {"detail": "invalid_report_period"}), q
     r = admin.get("/api/reports/profit-loss?date_from=2026-01-01&date_to=2026-12-31")
     assert r.status_code == 200  # 365 days
 

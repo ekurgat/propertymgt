@@ -604,15 +604,19 @@ def _net_label(out: ProfitLossOut) -> str:
     return "Net loss" if out.net < 0 else "Net profit"
 
 
+# Statement PDFs show every negative amount in brackets (`pdf.fmt_accounts`); CSVs stay signed.
+STATEMENT_COLS = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "accounts")]
+
+
 def _pnl_pdf(ctx: CompanyContext, out: ProfitLossOut, scope: list[str]) -> pdf.Report:
-    cols = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "money")]
+    cols = STATEMENT_COLS
     income = pdf.table_from([{"label": x.label, "amount": x.amount} for x in out.income], cols,
                             totals={"amount": out.income_total}, totals_label="Total income",
                             title="Income")
     costs = pdf.table_from(
         [{"label": x.label, "amount": x.amount} for x in (*out.expenses, *out.staff)], cols,
         totals={"amount": out.costs_total}, totals_label="Total costs", title="Costs")
-    shown = f"({-out.net:,.2f})" if out.net < 0 else pdf.fmt_money(out.net)
+    shown = pdf.fmt_accounts(out.net)
     margin = (f"Margin: {out.margin_pct:.2f}% of income" if out.margin_pct is not None
               else "Margin: not shown (no income)")
     result = pdf.Table(columns=cols, rows=[[margin, ""]], totals=[_net_label(out), shown],
@@ -672,7 +676,7 @@ def _cashflow_csv(out: CashflowOut) -> Response:
 
 
 def _cashflow_pdf(ctx: CompanyContext, out: CashflowOut, scope: list[str]) -> pdf.Report:
-    cols = [pdf.Col("label", "Item", width=4), pdf.Col("amount", "KSh", "money")]
+    cols = STATEMENT_COLS
 
     def table(lines, total, label, title):
         return pdf.table_from([{"label": x.label, "amount": x.amount} for x in lines], cols,
@@ -680,13 +684,14 @@ def _cashflow_pdf(ctx: CompanyContext, out: CashflowOut, scope: list[str]) -> pd
 
     money_in = table(out.money_in, out.in_total, "Total money in", "Money in")
     money_out = table(out.money_out, out.out_total, "Total money out", "Money out")
-    shown = f"({-out.net_movement:,.2f})" if out.net_movement < 0 else pdf.fmt_money(out.net_movement)
+    shown = pdf.fmt_accounts(out.net_movement)
     extra = []
     if out.opening is not None and out.closing is not None:
-        line = f"Opening cash {pdf.fmt_money(out.opening)} · closing cash {pdf.fmt_money(out.closing)}"
+        line = (f"Opening cash {pdf.fmt_accounts(out.opening)} · "
+                f"closing cash {pdf.fmt_accounts(out.closing)}")
         extra = [[line, ""]]
     extra = extra or [["Opening and closing cash: not shown", ""]]
-    extra.append([f"Tenant deposits held today: {pdf.fmt_money(out.deposits_held)}", ""])
+    extra.append([f"Tenant deposits held today: {pdf.fmt_accounts(out.deposits_held)}", ""])
     result = pdf.Table(columns=cols, rows=extra, totals=["Net cash movement", shown],
                        title="Result")
     sub = [*scope, f"{pdf.fmt_day(out.date_from)} to {pdf.fmt_day(out.date_to)} · cash basis",

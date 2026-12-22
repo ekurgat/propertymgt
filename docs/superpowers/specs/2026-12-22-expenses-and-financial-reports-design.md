@@ -155,11 +155,15 @@ Same filters. Cash basis: what moved, when it moved.
   credit (overpayment, prepaid rent, what is left of a deposit), so the line is not called a
   deposit refund.
 
-**Result**: Total in, Total out, Net cash movement. Opening and closing cash: TenMS does not hold
-bank balances, so the company may record one **opening cash balance as at a date** in Company
-settings (two nullable columns on `companies`; company admins only; audited); with it the statement shows opening = that balance + all movements from that date to
-the day before the period, and closing = opening + net movement. Without it the statement shows
-net movement only, with a note explaining how to add the opening balance. (My call.)
+**Result**: Total money in, Total money out, Net cash movement. Opening and closing cash: TenMS
+does not hold bank balances, so the company may record one **opening cash balance at the start
+of a date** (cash in hand and at the bank before that day's receipts and payments; may be
+negative when overdrawn) in Company settings (two nullable columns on `companies`; company
+admins only; audited); with it the statement shows opening = that balance + all movements from
+that date to the day before the period, and closing = opening + net movement. Without it the
+statement shows net movement only, with a note explaining how to add the opening balance.
+(My call.) On the screen and in the PDFs every negative amount is shown in brackets, e.g.
+"(106,670.50)"; the CSV keeps the signed number.
 
 Memo line under the statement: "Tenant deposits held at period end" (from the deposits report
 logic), so the reader knows how much of the cash belongs to tenants. Deposits received are not

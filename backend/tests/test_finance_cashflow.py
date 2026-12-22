@@ -86,6 +86,31 @@ def test_received_matches_collections_report(admin, billed, world, owner_engine)
     assert D(one["in_total"]) == methods
 
 
+def test_payment_reversed_after_the_period_leaves_it(admin, billed, world):
+    kept = _receive(world, billed["tenancy_id"], "5000", "mpesa")
+    gone = _receive(world, billed["tenancy_id"], "3000", "bank")
+    assert _cf(admin)["in_total"] == "8000.00"
+    CLOCK["today"] = date(2026, 12, 3)  # bounced, found out the next month
+    r = admin.post(f"/api/payments/{gone}/reverse", json={"reason": "bounced"})
+    assert r.status_code == 200, r.text
+    nov = _cf(admin)
+    assert _by_code(nov["money_in"]) == {"mpesa": "5000.00"}
+    coll = admin.get("/api/reports/collections?from=2026-11-01&to=2026-11-30").json()
+    assert D(nov["in_total"]) == sum(D(x["collected"]) for x in coll) == D(5000)
+    assert kept != gone and _cf(admin, DEC)["money_in"] == []
+
+
+def test_refund_only_under_its_own_property(admin, billed, world):
+    p2, _ = make_property(admin, "Amani Court", ("1A",))
+    _receive(world, billed["tenancy_id"], "43000")  # 41,000 billed: a 2,000 credit
+    r = admin.post(f"/api/tenancies/{billed['tenancy_id']}/refund",
+                   json={"amount": "2000", "reason": "Overpaid"})
+    assert r.status_code == 201, r.text
+    one = _cf(admin, f"{NOV}&property_id={billed['property']}")
+    assert _by_code(one["money_out"]) == {"refunds": "2000.00"}
+    assert _cf(admin, f"{NOV}&property_id={p2}")["money_out"] == []
+
+
 def test_payment_date_is_the_nairobi_date(admin, billed, world):
     # 23:30 UTC on 30 Nov is 02:30 on 1 Dec in Nairobi
     _receive(world, billed["tenancy_id"], "4000",
@@ -140,7 +165,7 @@ def test_net_pay_counts_when_marked_paid(admin, approved, owner_engine):
     assert "net_pay" not in _by_code(_cf(admin, DEC)["money_out"])
 
 
-def test_net_pay_skips_skipped_lines_and_followsmake_property(admin, billed, approved, owner_engine):
+def test_net_pay_skips_skipped_lines_and_follows_property(admin, billed, approved, owner_engine):
     run = admin.get("/api/payroll/runs").json()[0]["id"]
     _mark_paid(admin, owner_engine, run)
     lines = admin.get(f"/api/payroll/runs/{run}").json()["lines"]
@@ -321,7 +346,7 @@ def test_opening_cash_needs_both_fields(admin, world):
     assert (r.status_code, r.json()["detail"]) == (422, "opening_cash_incomplete")
     r = admin.put("/api/company", json={**body, "opening_cash_balance": "-1",
                                         "opening_cash_date": "2026-11-01"})
-    assert r.status_code == 422
+    assert r.status_code == 200 and r.json()["opening_cash_balance"] == "-1.00"  # overdrawn
     out = _set_opening(admin, "1000", "2026-11-01")
     assert out["opening_cash_balance"] == "1000.00" and out["opening_cash_date"] == "2026-11-01"
     # omitted keeps the pair; explicit nulls clear it
@@ -372,7 +397,7 @@ def test_default_period_is_current_nairobi_month(admin, billed, world):
 def test_invalid_period(admin):
     for q in ("date_from=2026-12-01&date_to=2026-11-01", "date_from=2025-01-01&date_to=2026-02-04"):
         r = admin.get(f"/api/reports/cashflow?{q}")
-        assert (r.status_code, r.json()) == (422, {"detail": "invalid_period"}), q
+        assert (r.status_code, r.json()) == (422, {"detail": "invalid_report_period"}), q
     assert admin.get(f"/api/reports/cashflow?{NOV}&property_id=999999").status_code == 404
 
 
@@ -397,6 +422,21 @@ def test_pdf_and_csv(admin, billed, world):
     assert ["out", "exp_repairs", "Repairs", "2000.00"] in rows
     assert ["total", "net_movement", "Net cash movement", "19000.00"] in rows
     assert ["total", "closing", "Closing cash", "119000.00"] in rows
+
+
+def test_pdf_brackets_negative_movement_and_cash(admin, billed, world):
+    _set_opening(admin, "-1000", "2026-11-01")  # an overdrawn company
+    make_expense(admin, category="repairs", amount="2000", status="paid",
+                 paid_on="2026-11-04", pay_method="cash")
+    out = _cf(admin)
+    assert (out["net_movement"], out["opening"], out["closing"]) == (
+        "-2000.00", "-1000.00", "-3000.00")
+    body = _pdf_text(admin.get(f"/api/reports/cashflow?{NOV}&format=pdf").content)
+    for shown in ("\\(2,000.00\\)", "\\(1,000.00\\)", "\\(3,000.00\\)"):
+        assert shown in body
+    assert "-2,000.00" not in body and "-1,000.00" not in body
+    rows = admin.get(f"/api/reports/cashflow?{NOV}&format=csv").text.splitlines()
+    assert "total,net_movement,Net cash movement,-2000.00" in rows
 
 
 def test_needs_reports_view(admin, world, client):

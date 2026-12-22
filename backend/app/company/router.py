@@ -50,10 +50,14 @@ class CompanySettingsIn(BaseModel):
     # Omitted (None) keeps the current format. `{n}` is the only placeholder and must appear once.
     invoice_number_format: str | None = None
     account_number_format: str | None = None
-    # Cash on hand as at a date, for the cashflow statement. Both or neither (422
-    # opening_cash_incomplete); omitted keeps the current pair, explicit nulls clear it.
-    opening_cash_balance: Decimal | None = Field(default=None, ge=0, max_digits=14, decimal_places=2)
-    opening_cash_date: date | None = None
+    # Cash in hand and at the bank at the START of `opening_cash_date` (before that day's
+    # receipts and payments), for the cashflow statement; may be negative (overdrawn). Both or
+    # neither (422 opening_cash_incomplete); omitted keeps the current pair, explicit nulls clear it.
+    opening_cash_balance: Decimal | None = Field(
+        default=None, max_digits=14, decimal_places=2,
+        description="Cash at the start of opening_cash_date; negative when overdrawn.")
+    opening_cash_date: date | None = Field(
+        default=None, description="The day the opening balance is at the start of.")
 
     @field_validator("name")
     @classmethod

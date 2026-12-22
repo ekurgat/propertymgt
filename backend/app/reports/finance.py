@@ -52,9 +52,10 @@ class Line:
 
 
 def check_period(first: date, last: date) -> None:
-    """422 invalid_period when the period runs backwards or is longer than 366 days."""
+    """422 invalid_report_period when the period runs backwards or is longer than 366 days
+    (its own code: billing's invalid_period means "not the 1st of a month")."""
     if first > last or (last - first).days + 1 > MAX_DAYS:
-        raise DomainError(422, "invalid_period")
+        raise DomainError(422, "invalid_report_period")
 
 
 def _lines(labels, sums: dict[str, Decimal]) -> list[Line]:
