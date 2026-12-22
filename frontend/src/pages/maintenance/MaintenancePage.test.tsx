@@ -199,4 +199,22 @@ describe('MaintenancePage', () => {
       expect(mocked).toHaveBeenCalledWith('/expenses', { method: 'POST', json: expect.objectContaining({ maintenance_request_id: 3, property_id: 1, unit_id: 4, amount: '300.00', status: 'unpaid' }) }),
     )
   })
+
+  it('saving a cost from the request dialog does not also save the request', async () => {
+    const user = userEvent.setup()
+    renderPage(<MaintenancePage />)
+    await screen.findByRole('table', { name: 'Maintenance requests' })
+    await user.click(screen.getByRole('button', { name: 'Update Kitchen sink leaking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kitchen sink leaking' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Add expense' }))
+    const form = await screen.findByRole('dialog', { name: 'Add expense' })
+    await pick(user, within(form).getByRole('combobox', { name: /Category/ }), 'Repairs')
+    await user.type(within(form).getByRole('textbox', { name: /Description/ }), 'Washer')
+    await user.type(within(form).getByRole('textbox', { name: /Amount/ }), '300')
+    await user.click(within(form).getByRole('button', { name: 'Add expense' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/expenses', expect.objectContaining({ method: 'POST' })))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add expense' })).not.toBeInTheDocument())
+    expect(mocked.mock.calls.filter(([p]) => p === '/maintenance/3')).toHaveLength(0)
+    expect(screen.getByRole('dialog', { name: 'Kitchen sink leaking' })).toBeInTheDocument()
+  })
 })

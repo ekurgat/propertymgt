@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import type { Expense, ExpenseCategory, MeOut, Property, Unit } from '../../api/types'
 import { todayISO } from '../../dates'
 import { makeMe, renderPage } from '../../test/render'
@@ -124,7 +124,6 @@ describe('ExpensesTab', () => {
     await user.click(within(dialog).getByRole('button', { name: 'Add expense' }))
     expect(await within(dialog).findByText('Enter the date it was paid')).toBeInTheDocument()
     expect(writes()).toHaveLength(0)
-
   })
 
   it('posts status paid with paid_on and pay_method when Paid is on', async () => {
@@ -175,6 +174,24 @@ describe('ExpensesTab', () => {
     await waitFor(() => expect(mocked).toHaveBeenCalledWith('/expenses/9/receipt', { method: 'PUT', body: expect.any(FormData) }))
     const body = mocked.mock.calls.find(([p]) => p === '/expenses/9/receipt')![1] as { body: FormData }
     expect((body.body.get('file') as File).name).toBe('tap.pdf')
+  })
+
+  it('tells the user when the expense is saved but the receipt upload fails, and refreshes the list', async () => {
+    const user = userEvent.setup()
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
+      if (path === '/expenses/9/receipt') throw new ApiError(415, 'receipt_type')
+      return base(path, init as never)
+    })
+    const dialog = await openAddForm(user)
+    await fillBasics(user, dialog)
+    await user.upload(dialog.querySelector('input[type="file"]') as HTMLInputElement, new File(['x'], 'tap.pdf', { type: 'application/pdf' }))
+    const listCalls = () => mocked.mock.calls.filter(([p]) => String(p).startsWith('/expenses?')).length
+    const before = listCalls()
+    await user.click(within(dialog).getByRole('button', { name: 'Add expense' }))
+    expect(await screen.findByText('Expense saved, but the receipt was not uploaded. Upload the receipt as a PDF, PNG or JPEG file.')).toBeInTheDocument()
+    expect(mocked).toHaveBeenCalledWith('/expenses', expect.objectContaining({ method: 'POST' }))
+    await waitFor(() => expect(listCalls()).toBeGreaterThan(before))
   })
 
   it('refuses a 5 MB receipt in the form and posts nothing', async () => {

@@ -9,59 +9,13 @@ import { api } from '../../api/client'
 import type { MaintenanceCategory, MaintenanceIn, MaintenanceKind, MaintenancePatch, MaintenancePriority, MaintenanceRequest, MaintenanceStatus, Property, Unit } from '../../api/types'
 import { formatDate, formatDateTime } from '../../dates'
 import { notifyError, notifyOk } from '../../lib'
-import { Dash, DataTable, EmptyState, Money, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
+import { Dash, DataTable, EmptyState, PageHeader, SectionCard, StatusBadge, TableSkeleton, useIsPhone, type DataColumn } from '../../ui'
 import { plural } from '../payments/payments'
 import { CATEGORY_OPTIONS, categoryLabel, daysLabel, KIND_OPTIONS, kindLabel, maintenanceKeys, PRIORITY_OPTIONS, STATUS_OPTIONS } from './maintenance'
 import { usePermissions } from '../../auth/permissions'
-import type { Expense } from '../../api/types'
 import { ExpenseFormModal } from './ExpenseFormModal'
 import { ExpensesTab } from './ExpensesTab'
-import { expensesQuery, expenseStatus } from './expenses'
-
-/** What this request has cost: its expenses, their total, and Add expense with the request, property and unit prefilled. */
-function RequestCosts({ request }: { request: MaintenanceRequest }) {
-  const { can } = usePermissions()
-  const [adding, setAdding] = useState(false)
-  const costs = useQuery(expensesQuery({ maintenance_request_id: request.id }))
-  const columns: DataColumn<Expense>[] = [
-    { key: 'date', label: 'Date', render: (e) => formatDate(e.expense_date) },
-    { key: 'description', label: 'Description', render: (e) => e.description },
-    { key: 'amount', label: 'Amount', numeric: true, render: (e) => <Money value={e.amount} /> },
-    { key: 'status', label: 'Status', render: (e) => <StatusBadge status={expenseStatus(e)} /> },
-  ]
-  const rows = costs.data?.rows ?? []
-  return (
-    <Stack gap="xs" aria-label="Costs">
-      <Group justify="space-between" gap="sm">
-        <Text fw={600} size="sm">
-          Costs
-        </Text>
-        {can('expenses.manage') && (
-          <Button size="compact-xs" variant="default" leftSection={<IconPlus size={14} stroke={2} aria-hidden />} onClick={() => setAdding(true)}>
-            Add expense
-          </Button>
-        )}
-      </Group>
-      {costs.isError ? (
-        <Text size="sm" c="red">
-          Could not load the costs.
-        </Text>
-      ) : rows.length === 0 ? (
-        <Text size="sm" c="dimmed">
-          {costs.isLoading ? 'Loading costs…' : 'No costs recorded for this request.'}
-        </Text>
-      ) : (
-        <>
-          <DataTable caption="Costs" rows={rows} rowKey={(e) => e.id} columns={columns} pageSize={0} exportable={false} />
-          <Text size="sm">
-            Total cost <Money value={costs.data!.total} fw={600} />
-          </Text>
-        </>
-      )}
-      {adding && <ExpenseFormModal defaults={{ property_id: request.property_id, unit_id: request.unit_id, maintenance_request_id: request.id }} onClose={() => setAdding(false)} />}
-    </Stack>
-  )
-}
+import { RequestCosts } from './RequestCosts'
 
 /** Invalidate the list and the dashboard (its open_maintenance drives the sidebar badge). */
 function useRefreshMaintenance() {
@@ -171,6 +125,7 @@ export function NewRequestModal({ opened, onClose }: { opened: boolean; onClose:
 export function UpdateRequestModal({ request, onClose }: { request: MaintenanceRequest | null; onClose: () => void }) {
   const phone = useIsPhone()
   const { can } = usePermissions()
+  const [addingCost, setAddingCost] = useState(false)
   const refresh = useRefreshMaintenance()
   const form = useForm({
     initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', assigned_email: '', resolution_note: '', notify: false },
@@ -245,7 +200,7 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
               {...form.getInputProps('notify', { type: 'checkbox' })}
             />
             <Textarea label="Resolution note" rows={3} placeholder="What was done" {...form.getInputProps('resolution_note')} />
-            {can('expenses.view') && <RequestCosts request={request} />}
+            {can('expenses.view') && <RequestCosts request={request} onAdd={() => setAddingCost(true)} />}
             <Group justify="flex-end" gap="sm">
               <Button variant="default" onClick={onClose}>
                 Cancel
@@ -256,6 +211,9 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
             </Group>
           </Stack>
         </form>
+      )}
+      {request && addingCost && (
+        <ExpenseFormModal defaults={{ property_id: request.property_id, unit_id: request.unit_id, maintenance_request_id: request.id }} onClose={() => setAddingCost(false)} />
       )}
     </Modal>
   )

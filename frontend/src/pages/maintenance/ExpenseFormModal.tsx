@@ -37,13 +37,15 @@ export interface ExpenseDefaults {
   maintenance_request_id?: number | null
 }
 
+const idOrNull = (id: number | null | undefined): string | null => (id ? String(id) : null)
+
 const toValues = (e?: Expense, d?: ExpenseDefaults): Values => ({
   expense_date: e?.expense_date ?? todayISO(),
   category: e?.category ?? null,
   description: e?.description ?? '',
   amount: e?.amount ?? '',
-  property_id: String(e ? (e.property_id ?? '') : (d?.property_id ?? '')) || null,
-  unit_id: String(e ? (e.unit_id ?? '') : (d?.unit_id ?? '')) || null,
+  property_id: idOrNull(e ? e.property_id : d?.property_id),
+  unit_id: idOrNull(e ? e.unit_id : d?.unit_id),
   payee: e?.payee ?? '',
   paid: e?.status === 'paid',
   paid_on: e?.paid_on ?? todayISO(),
