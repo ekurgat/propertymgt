@@ -13,6 +13,7 @@ import {
   IconDeviceMobileDollar,
   IconFileImport,
   IconFileInvoice,
+  IconFileText,
   IconGauge,
   IconHome,
   IconInbox,
@@ -43,6 +44,7 @@ import { quickSearchKeys } from './text'
 import { Clock, ColorSchemeButton, UserPill } from './TopBar'
 import { BrandLogo } from '../components/BrandLogo'
 import { Copyright } from '../ui/Copyright'
+import { myEmployeeQuery } from '../pages/hr/hrQueries'
 
 
 interface NavItem {
@@ -71,6 +73,8 @@ const HR: NavItem[] = [
   { to: '/hr/employees', label: 'Employees', icon: IconUserSquare, perm: 'hr.view' },
   { to: '/payroll', label: 'Payroll', icon: IconCashBanknote, perm: 'payroll.view' },
 ]
+/** For a user whose login HR has linked to an employee record. */
+const MY_PAYSLIPS: NavItem = { to: '/hr/my-payslips', label: 'My payslips', icon: IconFileText }
 const SETTINGS: NavItem[] = [
   { to: '/inbox', label: 'Inbox', icon: IconInbox, adminOnly: true },
   { to: '/settings/company', label: 'Company', icon: IconSettings },
@@ -198,6 +202,7 @@ export function BackOfficeShell() {
   const runs = useQuery({ queryKey: ['billing-runs'], queryFn: () => api<BillingRunSummary[]>('/billing-runs'), enabled: staff, staleTime: 60_000 })
   const dashboard = useQuery({ ...dashboardQuery(DASHBOARD_MONTHS), enabled: staff && can('dashboard.view'), staleTime: 60_000 })
   const inbox = useQuery({ queryKey: ['inbox'], queryFn: () => api<Inbox>('/inbox'), enabled: admin, staleTime: 60_000 })
+  const myEmployee = useQuery(myEmployeeQuery(active?.id ?? null, staff && Boolean(active?.hr_enabled)))
   if (!me) return null
 
   const unread = inbox.data?.unread ?? 0
@@ -231,7 +236,7 @@ export function BackOfficeShell() {
   }
 
   const operations = active ? OPERATIONS.filter(allowed) : []
-  const hr = active?.hr_enabled ? HR.filter(allowed) : []
+  const hr = active?.hr_enabled ? [...HR.filter(allowed), ...(myEmployee.data ? [MY_PAYSLIPS] : [])] : []
   const settings = active ? SETTINGS.filter(allowed) : []
   const destinations = [...operations, ...hr, ...settings, ...(me.user.is_platform_admin ? PLATFORM : [])]
   const name = me.user.full_name || me.user.email

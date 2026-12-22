@@ -58,8 +58,11 @@ function twoCompanies(roles: MembershipRole[], otherRoles: MembershipRole[]): Me
 /** What switch-company returns: the same user, now active in company 6. */
 const switchedTo6 = (m: MeOut): MeOut => ({ ...m, active_company_id: 6 })
 
+let myEmployee: { id: number; number: string; full_name: string } | null = null
+
 beforeEach(() => {
   switchCompany.mockReset()
+  myEmployee = null
   phone = false
   hasLogo = false
   runs = []
@@ -71,6 +74,7 @@ beforeEach(() => {
     if (path === '/portal/overview') return { company: { name: 'Co', has_logo: hasLogo } } as PortalOverview
     if (path === '/portal/maintenance') return []
     if (path === '/billing-runs') return runs
+    if (path === '/my/employee') return myEmployee
     if (path === '/roles/mine') return { permissions: ['dashboard.view', 'properties.manage', 'tenants.view', 'readings.view', 'billing.view', 'payments.view', 'maintenance.view', 'reports.view'] }
     if (path === '/dashboard?months=6') return { unmatched_payments: { count: unmatchedCount, amount: '0.00' }, open_maintenance: openMaintenance } as Dashboard
     if (path === '/company/mpesa') return { configured: mpesaConfigured, shortcode: mpesaConfigured ? '600100' : null } as MpesaConfig
@@ -216,6 +220,23 @@ describe('BackOfficeShell rail', () => {
     await screen.findByRole('link', { name: 'Tenants' })
     expect(screen.queryByRole('link', { name: 'Employees' })).not.toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'HR & Payroll' })).not.toBeInTheDocument()
+  })
+
+  it('a user linked to an employee gets My payslips, even without HR permissions', async () => {
+    current = makeMe('company_staff', false, true) // /roles/mine grants no hr.* keys
+    myEmployee = { id: 7, number: 'EMP0007', full_name: 'Jane Wambui' }
+    renderShell('back', '/dashboard')
+    const link = await screen.findByRole('link', { name: 'My payslips' })
+    expect(link).toHaveAttribute('href', '/hr/my-payslips')
+    expect(screen.queryByRole('link', { name: 'Employees' })).not.toBeInTheDocument()
+  })
+
+  it('no My payslips for an unlinked user', async () => {
+    current = makeMe('company_admin', false, true)
+    renderShell('back', '/dashboard')
+    await screen.findByRole('link', { name: 'Employees' })
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/my/employee'))
+    expect(screen.queryByRole('link', { name: 'My payslips' })).not.toBeInTheDocument()
   })
 
   it('badges Billing when a draft run is waiting and Payments with the unmatched count', async () => {

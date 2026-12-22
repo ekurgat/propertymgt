@@ -109,6 +109,8 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
     ("POST", "/api/hr/import/{employee_import_id}/commit", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/approve", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/reopen", None),
+    ("PUT", "/api/hr/employees/{employee_id}/user", {"user_id": None}),
+    ("GET", "/api/my/payslips/{payroll_line_id}", None),
     ("GET", "/api/payroll/lines/{payroll_line_id}/payslip", None),
     ("GET", "/api/payroll/runs/{payroll_run_id}/payslips", None),
     ("POST", "/api/payroll/runs/{payroll_run_id}/email-payslips", None),

@@ -1340,6 +1340,8 @@ export interface Employee {
   bank_account_name: string | null
   /** mpesa_number or phone; only when pay_method is mpesa */
   mpesa_destination: string | null
+  /** The login linked to this employee, or null. */
+  user_id: number | null
   /** payroll.view only */
   basic: string | null
   pay_basis: PayBasis | null
@@ -1643,4 +1645,31 @@ export interface EmployeeImport {
   uploaded_by_name: string | null
   summary: EmployeeImportSummary
   rows: EmployeeImportRow[]
+}
+
+/** A company admin or staff login that HR can link to an employee (GET /hr/users). */
+export interface LinkableUser {
+  id: number
+  full_name: string
+  email: string
+  employee_id: number | null
+}
+
+/** The employee linked to the signed-in user (GET /my/employee). */
+export interface MyEmployee {
+  id: number
+  number: string
+  full_name: string
+}
+
+/** One of the signed-in user's own payslips (GET /my/payslips). */
+export interface MyPayslip {
+  line_id: number
+  run_id: number
+  year: number
+  month: number
+  kind: 'regular' | 'supplementary'
+  sequence: number
+  gross: string
+  net: string
 }

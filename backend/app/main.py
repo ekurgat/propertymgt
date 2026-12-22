@@ -21,6 +21,7 @@ from app.imports.router import router as imports_router
 from app.jobs import runner as jobs_runner
 from app.hr.router import router as hr_router
 from app.hr.loans import router as hr_loans_router
+from app.hr.self_service import router as hr_self_router
 from app.maintenance.router import router as maintenance_router
 from app.mpesa.router import public_router as daraja_callbacks_router
 from app.mpesa.router import router as mpesa_router
@@ -127,6 +128,7 @@ app.include_router(reports_router)
 app.include_router(maintenance_router)
 app.include_router(hr_router)
 app.include_router(hr_loans_router)
+app.include_router(hr_self_router)
 app.include_router(search_router)
 app.include_router(portal_router)
 app.include_router(imports_router)

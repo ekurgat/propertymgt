@@ -1,6 +1,6 @@
 import { queryOptions, type QueryClient } from '@tanstack/react-query'
 import { api } from '../../api/client'
-import type { Employee, EmployeeLoan, EmployeePay, PayGrade, PayMethod, Property, RecurringItem } from '../../api/types'
+import type { Employee, EmployeeLoan, EmployeePay, LinkableUser, MyEmployee, MyPayslip, PayGrade, PayMethod, Property, RecurringItem } from '../../api/types'
 
 /** Shared by the HR and payroll screens: query keys, fetchers and labels. */
 
@@ -43,6 +43,15 @@ export const employeeLoansQuery = (id: number, enabled = true) =>
 
 export const gradesQuery = (enabled = true) =>
   queryOptions({ queryKey: gradesKey, queryFn: () => api<PayGrade[]>('/hr/grades'), enabled })
+
+/** Company admins and staff that can be linked to an employee. */
+export const linkableUsersQuery = () => queryOptions({ queryKey: ['hr', 'users'], queryFn: () => api<LinkableUser[]>('/hr/users') })
+
+/** The employee linked to the signed-in user in the active company (null when none). */
+export const myEmployeeQuery = (companyId: number | null, enabled: boolean) =>
+  queryOptions({ queryKey: ['my', 'employee', companyId], queryFn: () => api<MyEmployee | null>('/my/employee'), enabled, staleTime: 60_000 })
+
+export const myPayslipsQuery = () => queryOptions({ queryKey: ['my', 'payslips'], queryFn: () => api<MyPayslip[]>('/my/payslips') })
 
 /** The same cache entry the Properties page uses for its active list. */
 export const propertiesQuery = () =>

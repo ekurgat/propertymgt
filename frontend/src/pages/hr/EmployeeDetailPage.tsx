@@ -1,11 +1,11 @@
-import { Alert, Button, Group, Modal, SimpleGrid, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core'
+import { Alert, Button, Group, Modal, Select, SimpleGrid, Skeleton, Stack, Tabs, Text, TextInput } from '@mantine/core'
 import { DateInput } from '@mantine/dates'
 import { useForm } from '@mantine/form'
-import { IconBriefcase, IconBuildingCommunity, IconCash, IconCoins, IconHash, IconId, IconListDetails, IconPhone, IconPencil, IconUserOff } from '@tabler/icons-react'
+import { IconBriefcase, IconBuildingCommunity, IconCash, IconCoins, IconHash, IconId, IconListDetails, IconLink, IconPhone, IconPencil, IconUserOff } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState, type ReactNode } from 'react'
 import { useParams } from 'react-router-dom'
-import { api } from '../../api/client'
+import { api, ApiError } from '../../api/client'
 import type { Employee, EmployeeExitIn } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
 import { formatDate, todayISO } from '../../dates'
@@ -15,7 +15,7 @@ import { Dash, Money, PageHeader, SectionCard, StatusBadge } from '../../ui'
 import { confirmAction } from '../../ui/confirm'
 import { EmployeeFormModal } from './EmployeeFormModal'
 import { ItemsTab, LoansTab, PayTab } from './EmployeePayTabs'
-import { employeeQuery, employmentTypeLabel, invalidateEmployees, orNull, payBasisLabel, payMethodLabel, propertiesQuery } from './hrQueries'
+import { employeeQuery, employmentTypeLabel, invalidateEmployees, linkableUsersQuery, orNull, payBasisLabel, payMethodLabel, propertiesQuery } from './hrQueries'
 
 function Fact({ label, children }: { label: string; children: ReactNode }) {
   return (
@@ -74,11 +74,91 @@ function ExitModal({ employee, onClose }: { employee: Employee; onClose: () => v
   )
 }
 
+const LINK_ERRORS: Record<string, string> = {
+  user_already_linked: 'That user is already linked to another employee.',
+  user_not_member: 'That user is no longer an admin or staff member of this company.',
+}
+
+/** Link the employee to a company login so they can see their own payslips, or unlink. */
+function LinkUserModal({ employee, onClose }: { employee: Employee; onClose: () => void }) {
+  const qc = useQueryClient()
+  const users = useQuery(linkableUsersQuery())
+  const [userId, setUserId] = useState<string | null>(employee.user_id ? String(employee.user_id) : null)
+  const [error, setError] = useState<string | null>(null)
+  const save = useMutation({
+    mutationFn: (user_id: number | null) => api<Employee>(`/hr/employees/${employee.id}/user`, { method: 'PUT', json: { user_id } }),
+    onSuccess: (_e, user_id) => {
+      invalidateEmployees(qc, employee.id)
+      void qc.invalidateQueries({ queryKey: ['hr', 'users'] })
+      void qc.invalidateQueries({ queryKey: ['my'] })
+      notifyOk(user_id ? 'Login linked' : 'Login unlinked')
+      onClose()
+    },
+    onError: (err) => {
+      if (err instanceof ApiError && LINK_ERRORS[err.code]) setError(LINK_ERRORS[err.code])
+      else notifyError(err)
+    },
+  })
+  const options = (users.data ?? []).map((u) => ({
+    value: String(u.id),
+    label: `${u.full_name} (${u.email})`,
+    disabled: u.employee_id !== null && u.employee_id !== employee.id,
+  }))
+  const submit = (id: number | null) =>
+    confirmAction({
+      title: id ? 'Link this login?' : 'Unlink this login?',
+      confirm: id ? 'Link login' : 'Unlink',
+      onConfirm: () => save.mutate(id),
+    })
+  return (
+    <Modal opened onClose={onClose} title={`Login for ${employee.full_name}`}>
+      <Stack gap="sm">
+        <Text size="sm" c="dimmed">
+          A linked user sees their own payslips under My payslips. Only company admins and staff can be linked; add a user first in Settings &gt; Users.
+        </Text>
+        <Select
+          label="User"
+          placeholder={users.isLoading ? 'Loading…' : 'Choose a user'}
+          searchable
+          data={options}
+          value={userId}
+          onChange={(v) => {
+            setUserId(v)
+            setError(null)
+          }}
+          error={error}
+          nothingFoundMessage="No matching user"
+        />
+        <Group justify="space-between">
+          {employee.user_id ? (
+            <Button variant="subtle" color="red" onClick={() => submit(null)} loading={save.isPending && save.variables === null}>
+              Unlink
+            </Button>
+          ) : (
+            <span />
+          )}
+          <Group gap="sm">
+            <Button variant="default" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button disabled={!userId || userId === String(employee.user_id)} onClick={() => submit(Number(userId))} loading={save.isPending && save.variables !== null}>
+              Link login
+            </Button>
+          </Group>
+        </Group>
+      </Stack>
+    </Modal>
+  )
+}
+
 function DetailsTab({ employee }: { employee: Employee }) {
   const { can } = usePermissions()
   const [editing, setEditing] = useState(false)
   const [exiting, setExiting] = useState(false)
+  const [linking, setLinking] = useState(false)
   const properties = useQuery(propertiesQuery())
+  const users = useQuery({ ...linkableUsersQuery(), enabled: employee.user_id !== null })
+  const login = users.data?.find((u) => u.id === employee.user_id)
   const property = properties.data?.find((p) => p.id === employee.property_id)?.name
   const destination =
     employee.pay_method === 'mpesa'
@@ -95,6 +175,9 @@ function DetailsTab({ employee }: { employee: Employee }) {
           <>
             <Button size="xs" variant="default" leftSection={<IconPencil size={14} stroke={2} />} onClick={() => setEditing(true)}>
               Edit details
+            </Button>
+            <Button size="xs" variant="default" leftSection={<IconLink size={14} stroke={2} />} onClick={() => setLinking(true)}>
+              {employee.user_id ? 'Change login' : 'Link login'}
             </Button>
             {employee.status === 'active' && (
               <Button size="xs" variant="default" color="red" leftSection={<IconUserOff size={14} stroke={2} />} onClick={() => setExiting(true)}>
@@ -124,9 +207,11 @@ function DetailsTab({ employee }: { employee: Employee }) {
         <Fact label={employee.pay_method === 'bank' ? 'Bank account' : 'Pay to'}>{destination}</Fact>
         <Fact label="Disability exemption">{employee.disability_exempt ? 'Yes' : 'No'}</Fact>
         <Fact label="Another employer">{employee.secondary_employment ? 'Yes' : 'No'}</Fact>
+        <Fact label="Login">{employee.user_id === null ? 'Not linked' : login ? `${login.full_name} (${login.email})` : 'Linked'}</Fact>
       </SimpleGrid>
       {editing && <EmployeeFormModal employee={employee} onClose={() => setEditing(false)} />}
       {exiting && <ExitModal employee={employee} onClose={() => setExiting(false)} />}
+      {linking && <LinkUserModal employee={employee} onClose={() => setLinking(false)} />}
     </SectionCard>
   )
 }

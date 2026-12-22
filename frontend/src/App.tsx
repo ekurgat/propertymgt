@@ -31,6 +31,7 @@ import { InvoicesPage } from './pages/invoices/InvoicesPage'
 import { ReadingsPage } from './pages/readings/ReadingsPage'
 import { InboxPage } from './pages/inbox/InboxPage'
 import { EmployeeDetailPage } from './pages/hr/EmployeeDetailPage'
+import { MyPayslipsPage } from './pages/hr/MyPayslipsPage'
 import { EmployeesPage } from './pages/hr/EmployeesPage'
 import { PayrollRunPage } from './pages/payroll/PayrollRunPage'
 import { PayrollRunsPage } from './pages/payroll/PayrollRunsPage'
@@ -113,6 +114,7 @@ export default function App() {
             <Route path="/inbox" element={<InboxPage />} />
             <Route path="/hr/employees" element={<RequirePerm perm="hr.view"><EmployeesPage /></RequirePerm>} />
             <Route path="/hr/employees/:id" element={<RequirePerm perm="hr.view"><EmployeeDetailPage /></RequirePerm>} />
+            <Route path="/hr/my-payslips" element={<MyPayslipsPage />} />
             <Route path="/payroll" element={<RequirePerm perm="payroll.view"><PayrollRunsPage /></RequirePerm>} />
             <Route path="/payroll/runs/:id" element={<RequirePerm perm="payroll.view"><PayrollRunPage /></RequirePerm>} />
             <Route path="/settings/company" element={<CompanySettingsPage />} />

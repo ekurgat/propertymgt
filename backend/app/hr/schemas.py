@@ -142,6 +142,7 @@ class EmployeeOut(BaseModel):
     bank_account_number: str | None
     bank_account_name: str | None
     mpesa_destination: str | None = None  # mpesa_number or phone; only when pay_method = mpesa
+    user_id: int | None = None  # the login linked to this employee (stage 4)
     basic: str | None = None  # only with payroll.view
     pay_basis: str | None = None  # only with payroll.view
 

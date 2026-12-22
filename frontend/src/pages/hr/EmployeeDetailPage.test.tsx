@@ -20,12 +20,17 @@ const employee: Employee = {
   employment_type: 'permanent', start_date: '2026-01-01', end_date: null, exit_reason: null, status: 'active',
   disability_exempt: false, disability_cert_number: null, disability_cert_expiry: null, secondary_employment: false,
   pay_method: 'mpesa', mpesa_number: null, bank_name: null, bank_branch: null, bank_account_number: null, bank_account_name: null,
-  mpesa_destination: '0712000000', basic: '45000.00', pay_basis: 'gross',
+  mpesa_destination: '0712000000', basic: '45000.00', pay_basis: 'gross', user_id: null,
 }
 const pay: EmployeePay[] = [{ id: 1, employee_id: 7, effective_from: '2026-01-01', pay_basis: 'gross', amount: '45000.00', grade_id: null, step: null, reason: 'Hired' }]
 const items: RecurringItem[] = [{ id: 4, employee_id: 7, kind: 'earning', name: 'House allowance', amount: '5000.00', taxable: true, reduces_taxable: false, relief_type: null, from_month: '2026-01-01', to_month: null }]
 const loans: EmployeeLoan[] = [{ id: 9, employee_id: 7, kind: 'loan', principal: '60000.00', instalment: '10000.00', opening_recovered: '0.00', start_month: '2026-06-01', status: 'active', notes: null, recovered: '30000.00', balance: '30000.00' }]
 
+const users = [
+  { id: 20, full_name: 'Amina Admin', email: 'amina@example.com', employee_id: null },
+  { id: 21, full_name: 'Jane Wambui', email: 'jane@example.com', employee_id: null },
+  { id: 22, full_name: 'Otieno Taken', email: 'otieno@example.com', employee_id: 99 },
+]
 let current7: Employee = employee
 beforeEach(() => {
   current7 = employee
@@ -39,6 +44,8 @@ beforeEach(() => {
     if (path === '/hr/employees/7/items') return items
     if (path === '/hr/employees/7/loans') return loans
     if (path === '/hr/grades') return []
+    if (path === '/hr/users') return users
+    if (path === '/hr/employees/7/user') return { ...current7, user_id: 21 }
     if (path === '/properties') return []
     if (path === '/properties?include_archived=true') return [{ id: 3, name: 'Old Court' }]
     if (path === '/hr/items/4') return { ...items[0], to_month: '2026-11-01' }
@@ -136,5 +143,27 @@ describe('EmployeeDetailPage', () => {
     expect(within(row).getByText('60,000.00')).toBeInTheDocument()
     expect(within(row).getAllByText('30,000.00')).toHaveLength(2) // recovered and balance
     expect(within(row).getByRole('button', { name: /write off/i })).toBeInTheDocument()
+  })
+  it('links a login to the employee after confirming', async () => {
+    const user = userEvent.setup()
+    show()
+    expect(await screen.findByText('Not linked')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Link login' }))
+    const dialog = await screen.findByRole('dialog', { name: /login for jane wambui/i })
+    await user.click(screen.getByRole('combobox', { name: 'User' }))
+    expect(await screen.findByRole('option', { name: /otieno taken/i, hidden: true })).toHaveAttribute('data-combobox-disabled', 'true')
+    await user.click(screen.getByRole('option', { name: /jane wambui \(jane@example.com\)/i, hidden: true }))
+    await user.click(within(dialog).getByRole('button', { name: 'Link login' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees/7/user', { method: 'PUT', json: { user_id: 21 } }))
+  })
+
+  it('names the linked login and offers to unlink it', async () => {
+    const user = userEvent.setup()
+    current7 = { ...employee, user_id: 21 }
+    show()
+    expect(await screen.findByText('Jane Wambui (jane@example.com)')).toBeInTheDocument()
+    await user.click(screen.getByRole('button', { name: 'Change login' }))
+    await user.click(await screen.findByRole('button', { name: 'Unlink' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees/7/user', { method: 'PUT', json: { user_id: null } }))
   })
 })

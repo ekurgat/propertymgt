@@ -192,7 +192,7 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
           </SimpleGrid>
           {askPay && (
             <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
-              <TextInput label="Monthly pay" description="Optional. You can also set it later on the Pay tab" inputMode="decimal" {...form.getInputProps('pay_amount')} />
+              <TextInput label="Monthly pay" description="Optional. Can be set later" inputMode="decimal" {...form.getInputProps('pay_amount')} />
               <Select label="Pay basis" description="Gross, or agreed take-home (net)" allowDeselect={false} data={PAY_BASES} {...form.getInputProps('pay_basis')} />
             </SimpleGrid>
           )}

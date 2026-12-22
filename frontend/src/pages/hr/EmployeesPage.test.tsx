@@ -19,7 +19,7 @@ const emp = (o: Partial<Employee>): Employee => ({
   employment_type: 'permanent', start_date: '2026-01-01', end_date: null, exit_reason: null, status: 'active',
   disability_exempt: false, disability_cert_number: null, disability_cert_expiry: null, secondary_employment: false,
   pay_method: 'mpesa', mpesa_number: null, bank_name: null, bank_branch: null, bank_account_number: null, bank_account_name: null,
-  mpesa_destination: '0712000000', basic: '45000.00', pay_basis: 'gross', ...o,
+  mpesa_destination: '0712000000', basic: '45000.00', pay_basis: 'gross', user_id: null, ...o,
 })
 const rows = [
   emp({}),
