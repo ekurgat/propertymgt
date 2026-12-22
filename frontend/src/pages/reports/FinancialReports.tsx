@@ -6,8 +6,9 @@ import { useState } from 'react'
 import { api } from '../../api/client'
 import type { Cashflow, FinanceLine, ProfitLoss } from '../../api/types'
 import { formatDate, todayISO } from '../../dates'
-import { formatKsh } from '../../format'
-import { DataTable, Money, SectionCard, TableSkeleton, type DataColumn } from '../../ui'
+import { formatAccounts, isNegativeMoney } from '../../format'
+import { DataTable, SectionCard, TableSkeleton, type DataColumn } from '../../ui'
+import { friendlyError } from '../auth/errors'
 import { reportPath } from './paths'
 import { ReportActions } from './shared'
 
@@ -45,7 +46,7 @@ export interface StatementRow {
   kind: 'heading' | 'line' | 'total'
   /** A 2-decimal money string; null leaves the amount empty (headings). */
   amount?: string | null
-  /** Text shown instead of the amount (brackets for a loss, a percentage, a dash). */
+  /** Text shown instead of the amount (a percentage, a dash). */
   text?: string
 }
 
@@ -71,17 +72,17 @@ const columns: DataColumn<StatementRow>[] = [
     render: (r) => {
       if (r.text !== undefined) return <Text component="span" inherit fw={r.kind === 'total' ? 700 : undefined}>{r.text}</Text>
       if (r.amount == null) return ''
-      const money = <Money value={r.amount} bare />
-      return r.kind === 'total' ? <b>{money}</b> : money
+      // every amount, negative ones in brackets, through the one statement formatter
+      return (
+        <Text component="span" inherit className="tenms-money" data-tone={isNegativeMoney(r.amount) ? 'debit' : undefined} fw={r.kind === 'total' ? 700 : undefined}>
+          {formatAccounts(r.amount)}
+        </Text>
+      )
     },
   },
 ]
 
 const lines = (items: FinanceLine[]): StatementRow[] => items.map((l) => ({ key: l.code, label: l.label, kind: 'line', amount: l.amount }))
-
-/** Money without "KSh" and without a minus sign: for the bracketed loss. */
-const plain = (v: string) => formatKsh(v.replace(/^-/, '')).replace('KSh ', '')
-const isLoss = (v: string) => v.trim().startsWith('-') && /[1-9]/.test(v)
 
 /** Period and preset controls, then the statement table, notes and downloads: shared by both statements. */
 function StatementCard<T>({
@@ -126,7 +127,7 @@ function StatementCard<T>({
       >
         {query.isError ? (
           <Alert color="red" variant="light" m="md">
-            Could not load the report.
+            {friendlyError(query.error)}
           </Alert>
         ) : !data ? (
           <TableSkeleton cols={2} />
@@ -150,7 +151,6 @@ function StatementCard<T>({
 }
 
 function profitLossRows(d: ProfitLoss): StatementRow[] {
-  const loss = isLoss(d.net)
   return [
     { key: 'h-income', label: 'Income', kind: 'heading' },
     ...lines(d.income),
@@ -159,7 +159,7 @@ function profitLossRows(d: ProfitLoss): StatementRow[] {
     ...lines(d.expenses),
     ...lines(d.staff),
     { key: 'costs-total', label: 'Total costs', kind: 'total', amount: d.costs_total },
-    loss ? { key: 'net', label: 'Net loss', kind: 'total', text: `(${plain(d.net)})` } : { key: 'net', label: 'Net profit', kind: 'total', amount: d.net },
+    { key: 'net', label: isNegativeMoney(d.net) ? 'Net loss' : 'Net profit', kind: 'total', amount: d.net },
     { key: 'margin', label: 'Margin', kind: 'line', text: d.margin_pct === null ? '–' : `${d.margin_pct}%` },
   ]
 }
@@ -168,10 +168,10 @@ function cashflowRows(d: Cashflow): StatementRow[] {
   return [
     { key: 'h-in', label: 'Money in', kind: 'heading' },
     ...lines(d.money_in),
-    { key: 'in-total', label: 'Total in', kind: 'total', amount: d.in_total },
+    { key: 'in-total', label: 'Total money in', kind: 'total', amount: d.in_total },
     { key: 'h-out', label: 'Money out', kind: 'heading' },
     ...lines(d.money_out),
-    { key: 'out-total', label: 'Total out', kind: 'total', amount: d.out_total },
+    { key: 'out-total', label: 'Total money out', kind: 'total', amount: d.out_total },
     { key: 'net', label: 'Net cash movement', kind: 'total', amount: d.net_movement },
     ...(d.opening !== null ? [{ key: 'opening', label: 'Opening cash', kind: 'line' as const, amount: d.opening }] : []),
     ...(d.closing !== null ? [{ key: 'closing', label: 'Closing cash', kind: 'line' as const, amount: d.closing }] : []),

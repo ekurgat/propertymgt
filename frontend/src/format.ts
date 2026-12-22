@@ -1,10 +1,26 @@
-/** Format a 2-decimal money string (never via floats) as "KSh 19,000.00". */
-export function formatKsh(value: string): string {
-  const neg = value.trim().startsWith('-')
+/** The amount of a 2-decimal money string, grouped, without its sign or "KSh": "19,000.00". */
+export function formatMoneyDigits(value: string): string {
   const [intRaw = '0', fracRaw = ''] = value.trim().replace(/^[-+]/, '').split('.')
   const int = (intRaw.replace(/\D/g, '') || '0').replace(/^0+(?=\d)/, '')
   const frac = (fracRaw.replace(/\D/g, '') + '00').slice(0, 2)
-  return `${neg ? '-' : ''}KSh ${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac}`
+  return `${int.replace(/\B(?=(\d{3})+(?!\d))/g, ',')}.${frac}`
+}
+
+/** Format a 2-decimal money string (never via floats) as "KSh 19,000.00". */
+export function formatKsh(value: string): string {
+  return `${value.trim().startsWith('-') ? '-' : ''}KSh ${formatMoneyDigits(value)}`
+}
+
+/** A non-zero amount below zero ("-0.00" is not). */
+export function isNegativeMoney(value: string): boolean {
+  const v = value.trim()
+  return v.startsWith('-') && /[1-9]/.test(v)
+}
+
+/** Money as in a financial statement: "19,000.00", a negative in brackets "(19,000.00)". */
+export function formatAccounts(value: string): string {
+  const digits = formatMoneyDigits(value)
+  return isNegativeMoney(value) ? `(${digits})` : digits
 }
 
 /** Normalise user input like "19000" or "0.5" to a 2-decimal string, or null if invalid. */

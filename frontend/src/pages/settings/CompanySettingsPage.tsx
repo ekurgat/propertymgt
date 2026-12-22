@@ -11,7 +11,7 @@ import { api } from '../../api/client'
 import type { Company } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
 import { formatDate, todayISO } from '../../dates'
-import { ordinal, toMoneyString } from '../../format'
+import { ordinal, toMoneyString, toSignedMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
 
@@ -112,7 +112,7 @@ export function CompanySettingsPage() {
       opening_cash_balance: (v, all) => {
         if (!v.trim()) return all.opening_cash_date ? OPENING_INCOMPLETE : null
         if (!all.opening_cash_date) return OPENING_INCOMPLETE
-        return toMoneyString(v) ? null : 'Enter an amount like 100000 or 100000.50'
+        return toSignedMoneyString(v) ? null : 'Enter an amount like 100000 or 100000.50 (-5000 if overdrawn)'
       },
       opening_cash_date: (v, all) => (!v && all.opening_cash_balance.trim() ? OPENING_INCOMPLETE : null),
       late_penalty_grace_days: (v, all) => (!all.penalty_on || graceCheck(v) ? null : 'Enter 0 to 15 days'),
@@ -148,12 +148,14 @@ export function CompanySettingsPage() {
           ...(v.penalty_on && graceCheck(v.late_penalty_grace_days) ? { late_penalty_grace_days: Number(v.late_penalty_grace_days) } : {}),
           invoice_number_format: v.invoice_number_format.trim(), account_number_format: v.account_number_format.trim(),
           // Both or neither: clearing both removes the opening balance.
-          opening_cash_balance: v.opening_cash_balance.trim() ? toMoneyString(v.opening_cash_balance) : null,
+          opening_cash_balance: v.opening_cash_balance.trim() ? toSignedMoneyString(v.opening_cash_balance) : null,
           opening_cash_date: v.opening_cash_balance.trim() ? v.opening_cash_date : null,
         },
       }),
     onSuccess: (c) => {
       qc.setQueryData(['company'], c)
+      // the cashflow statement's opening and closing cash depend on the opening balance
+      void qc.invalidateQueries({ queryKey: ['reports'] })
       notifyOk('Settings saved')
     },
     onError: notifyError,
@@ -281,7 +283,7 @@ export function CompanySettingsPage() {
                 )}
               </Stack>
             </SectionCard>
-            <SectionCard title="Opening cash balance" description="The cash you held on a date. The cashflow report adds the money moved since then to show opening and closing cash. Leave both empty to show net movement only.">
+            <SectionCard title="Opening cash balance" description="The cash you held at the start of a day. The cashflow report adds the money moved since then to show opening and closing cash. Leave both empty to show net movement only.">
               <SimpleGrid cols={{ base: 1, sm: 2 }} spacing="md">
                 <TextInput
                   label="Opening cash balance"
@@ -291,7 +293,7 @@ export function CompanySettingsPage() {
                   styles={{ input: { fontVariantNumeric: 'tabular-nums' } }}
                   {...form.getInputProps('opening_cash_balance')}
                 />
-                <DateInput label="As at" description="The day this balance was true" valueFormat="D MMM YYYY" maxDate={todayISO()} clearable disabled={ro} {...form.getInputProps('opening_cash_date')} />
+                <DateInput label="At the start of" description="Cash in hand and at the bank at the start of this day, before that day's receipts and payments." valueFormat="D MMM YYYY" maxDate={todayISO()} clearable disabled={ro} {...form.getInputProps('opening_cash_date')} />
               </SimpleGrid>
             </SectionCard>
             {canEdit && (

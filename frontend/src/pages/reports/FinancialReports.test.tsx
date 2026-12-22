@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { api, apiBlob } from '../../api/client'
 import type { Cashflow, ProfitLoss } from '../../api/types'
 import { makeMe, renderPage } from '../../test/render'
+import { friendlyError } from '../auth/errors'
 import { ReportsPage } from './ReportsPage'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn(), apiBlob: vi.fn() }))
@@ -89,6 +90,28 @@ describe('Profit & loss tab', () => {
     expect(table).toHaveTextContent('Margin–')
   })
 
+  it('shows a negative line inside a section and a negative total in brackets', async () => {
+    pnlPayload = { ...pnl, income: [{ code: 'other', label: 'Other income', amount: '-106670.50' }], income_total: '-106670.50', net: '-139170.50', margin_pct: null }
+    renderTab('profit-loss')
+    const table = await screen.findByRole('table', { name: 'Profit and loss' })
+    expect(table).toHaveTextContent('Other income(106,670.50)')
+    expect(table).toHaveTextContent('Total income(106,670.50)')
+    expect(table).toHaveTextContent('Net loss(139,170.50)')
+    expect(table).not.toHaveTextContent('-')
+  })
+
+  it("shows the API's reason when the period is refused", async () => {
+    mocked.mockImplementation(async (path: string) => {
+      if (path.startsWith('/reports/profit-loss')) throw Object.assign(new Error('invalid_report_period'), { code: 'invalid_report_period' })
+      if (path === '/properties') return []
+      return []
+    })
+    renderTab('profit-loss')
+    expect(await screen.findByText(friendlyError({ code: 'invalid_report_period' }))).toBeInTheDocument()
+    expect(friendlyError({ code: 'invalid_report_period' })).toMatch(/366 days/)
+    expect(screen.queryByText('Could not load the report.')).not.toBeInTheDocument()
+  })
+
   it('refetches with the new period when a preset is picked', async () => {
     const user = userEvent.setup()
     renderTab('profit-loss')
@@ -118,7 +141,7 @@ describe('Cashflow tab', () => {
   it('shows money in and out, the net movement, the deposits memo and the note when there is no opening balance', async () => {
     renderTab('cashflow')
     const table = await screen.findByRole('table', { name: 'Cashflow' })
-    for (const t of ['Money in', 'M-Pesa', 'Total in', 'Money out', 'Total out', 'Net cash movement'])
+    for (const t of ['Money in', 'M-Pesa', 'Total money in', 'Money out', 'Total money out', 'Net cash movement'])
       expect(within(table).getByText(t)).toBeInTheDocument()
     expect(table).toHaveTextContent('Net cash movement39,000.00')
     expect(table).toHaveTextContent('Tenant deposits held today75,000.00')
@@ -135,6 +158,16 @@ describe('Cashflow tab', () => {
     expect(table).toHaveTextContent('Opening cash100,000.00')
     expect(table).toHaveTextContent('Closing cash139,000.00')
     expect(screen.queryByText(/Record an opening cash balance/)).not.toBeInTheDocument()
+  })
+
+  it('shows a negative net movement and negative opening and closing cash in brackets', async () => {
+    cashPayload = { ...cash, money_in: [], in_total: '0.00', net_movement: '-9000.00', opening: '-1000.00', closing: '-10000.00', notes: [] }
+    renderTab('cashflow')
+    const table = await screen.findByRole('table', { name: 'Cashflow' })
+    expect(table).toHaveTextContent('Net cash movement(9,000.00)')
+    expect(table).toHaveTextContent('Opening cash(1,000.00)')
+    expect(table).toHaveTextContent('Closing cash(10,000.00)')
+    expect(table).not.toHaveTextContent('-')
   })
 
   it('carries the period and property into the PDF', async () => {

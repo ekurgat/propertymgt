@@ -167,6 +167,7 @@ const MESSAGES: Record<string, string> = {
   paid_on_in_future: 'The payment date cannot be in the future.',
   paid_on_required: 'Enter the date the expense was paid.',
   opening_cash_incomplete: 'Enter both the balance and its date',
+  invalid_report_period: 'Choose a period of at most 366 days, with the start date on or before the end date.',
   pay_method_required: 'Choose how the expense was paid.',
 }
 

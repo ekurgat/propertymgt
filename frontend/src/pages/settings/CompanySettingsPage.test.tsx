@@ -1,3 +1,4 @@
+import { QueryClient } from '@tanstack/react-query'
 import { screen, waitFor } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
@@ -151,7 +152,9 @@ describe('CompanySettingsPage', () => {
       renderPage(<CompanySettingsPage />)
       const balance = await screen.findByLabelText(/opening cash balance/i)
       expect(balance).toHaveValue('100000.00')
-      expect(screen.getByLabelText(/as at/i)).toHaveValue('1 Dec 2026')
+      expect(screen.getByLabelText(/at the start of/i)).toHaveValue('1 Dec 2026')
+      expect(screen.getByText("Cash in hand and at the bank at the start of this day, before that day's receipts and payments.")).toBeInTheDocument()
+      expect(screen.queryByLabelText(/as at/i)).not.toBeInTheDocument()
       await user.clear(balance)
       await user.type(balance, '250,000')
       await user.click(screen.getByRole('button', { name: /save/i }))
@@ -167,7 +170,7 @@ describe('CompanySettingsPage', () => {
       const user = userEvent.setup()
       renderPage(<CompanySettingsPage />)
       await user.clear(await screen.findByLabelText(/opening cash balance/i))
-      await user.clear(screen.getByLabelText(/as at/i))
+      await user.clear(screen.getByLabelText(/at the start of/i))
       await user.click(screen.getByRole('button', { name: /save/i }))
       await waitFor(() =>
         expect(mocked).toHaveBeenCalledWith('/company', {
@@ -184,6 +187,32 @@ describe('CompanySettingsPage', () => {
       await user.click(screen.getByRole('button', { name: /save/i }))
       expect(await screen.findAllByText('Enter both the balance and its date')).not.toHaveLength(0)
       expect(mocked).not.toHaveBeenCalledWith('/company', expect.objectContaining({ method: 'PUT' }))
+    })
+
+    it('accepts a negative (overdrawn) balance', async () => {
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      const balance = await screen.findByLabelText(/opening cash balance/i)
+      await user.clear(balance)
+      await user.type(balance, '-2,500.5')
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() =>
+        expect(mocked).toHaveBeenCalledWith('/company', {
+          method: 'PUT',
+          json: expect.objectContaining({ opening_cash_balance: '-2500.50' }),
+        }),
+      )
+    })
+
+    it('saving refreshes the cached reports', async () => {
+      const spy = vi.spyOn(QueryClient.prototype, 'invalidateQueries')
+      mocked.mockImplementation(async (path: string) => (path === '/company' ? withOpening : undefined))
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      await screen.findByLabelText(/opening cash balance/i)
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() => expect(spy).toHaveBeenCalledWith({ queryKey: ['reports'] }))
+      spy.mockRestore()
     })
 
     it('the server code opening_cash_incomplete has the same sentence', async () => {
