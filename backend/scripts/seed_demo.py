@@ -15,6 +15,9 @@ Finally HR & Payroll is switched on for the company and 4 employees are added (M
 cash and a disability-exempt one with a staff loan) with 2 pay grades, unless it already has
 employees.
 
+Last, five expenses (previous and current month) and an opening cash balance are added, unless
+they are already there (seed_finance).
+
 The demo logins are written to backend/.env (gitignored) as DEMO_ADMIN_EMAIL /
 DEMO_ADMIN_PASSWORD, DEMO_STAFF_EMAIL / DEMO_STAFF_PASSWORD and DEMO_TENANT_EMAIL /
 DEMO_TENANT_PASSWORD. Passwords are never printed.
@@ -405,6 +408,84 @@ def seed_hr(base: str, name: str) -> None:
         api.close()
 
 
+# ---------------------------------------------------------------- expenses & opening cash
+REQUEST_TITLE = "Burst pipe in the Block A kitchen"
+OPENING_CASH = "250000.00"
+
+
+def seed_finance(base: str, name: str) -> None:
+    """Five expenses in the previous and current month across both properties (one unpaid, one
+    statutory remittance, one linked to a maintenance request) and the opening cash balance
+    (250,000 as at the first of the previous month). Idempotent: the request is looked up by
+    title, an expense by description + date, and the opening balance is only set while empty."""
+    env = read_env()
+    password = env.get("DEMO_ADMIN_PASSWORD")
+    if not password:
+        print("DEMO_ADMIN_PASSWORD not in backend/.env: expenses not seeded.")
+        return
+    email = env.get("DEMO_ADMIN_EMAIL", f"admin@{slug(name)}.test")
+    today = datetime.now(TZ).date()
+    current = today.replace(day=1)
+    previous = add_months(current, -1)
+
+    def on(month: date, day: int) -> date:
+        return min(month.replace(day=day), today)
+
+    api = Api(base)
+    try:
+        api.login(email, password)
+        props = {p["name"]: p for p in api.get("/properties")}
+        court, gardens = props["Kilima Court"], props["Mvule Gardens"]
+
+        request = next((r for r in api.get("/maintenance") if r["title"] == REQUEST_TITLE), None)
+        if request is None:
+            request = api.post("/maintenance", {
+                "kind": "maintenance", "category": "plumbing", "title": REQUEST_TITLE,
+                "description": "Pipe under the sink burst; plumber called out.",
+                "property_id": court["id"], "priority": "high"}, expect=201)
+
+        # (date, category, description, amount, property, payee, (method, paid on) or None, request)
+        rows = [
+            (on(previous, 8), "repairs", "Plumber: burst pipe, Block A kitchen", "12500.00",
+             court, "Mwangi Plumbing Works", ("mpesa", on(previous, 9)), request),
+            (on(previous, 12), "security", "Security guard services", "22000.00",
+             court, "Ulinzi Guards Ltd", ("bank", on(previous, 14)), None),
+            (on(previous, 20), "garbage", "Garbage collection contract", "6000.00",
+             gardens, "Ruaka Waste Handlers", ("cash", on(previous, 21)), None),
+            (on(current, 5), "statutory_remittance",
+             "PAYE, NSSF, SHIF and Housing Levy remittance", "18400.00",
+             gardens, "Kenya Revenue Authority", ("bank", on(current, 6)), None),
+            (on(current, 9), "utilities", "Common area electricity", "9800.00",
+             court, "Kenya Power", None, None),
+        ]
+        have = {(e["description"], e["expense_date"]) for e in api.get("/expenses")["rows"]}
+        added = 0
+        for day, cat, desc, amount, prop, payee, paid, req in rows:
+            if (desc, day.isoformat()) in have:
+                continue
+            body = {"expense_date": day.isoformat(), "category": cat, "description": desc,
+                    "amount": amount, "property_id": prop["id"], "payee": payee,
+                    "status": "paid" if paid else "unpaid",
+                    "maintenance_request_id": req["id"] if req else None}
+            if paid:
+                body.update(pay_method=paid[0], paid_on=paid[1].isoformat())
+            api.post("/expenses", body, expect=201)
+            added += 1
+        print(f"expenses: {added} added, {len(rows) - added} already there")
+
+        c = api.get("/company")
+        if c.get("opening_cash_balance") is None:
+            for k in ("id", "status"):
+                c.pop(k, None)
+            c.update(opening_cash_balance=OPENING_CASH, opening_cash_date=previous.isoformat())
+            api.put("/company", c)
+            print(f"opening cash {OPENING_CASH} as at {previous.isoformat()} set")
+        else:
+            print("opening cash already set: left as is")
+    finally:
+        api.close()
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__.split("\n\n")[0])
     ap.add_argument("--base-url", default="http://localhost:8000")
@@ -427,6 +508,7 @@ def main() -> int:
         finally:
             seeder.staff.close()
     seed_hr(args.base_url, args.name)
+    seed_finance(args.base_url, args.name)
     return 0
 
 

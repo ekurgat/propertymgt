@@ -253,7 +253,8 @@ def test_every_company_scoped_table_has_rls(owner_engine):
             "payroll_line_items", "employee_imports",
         }
         assert tables - {"companies", "properties"} <= set(SCOPED_TABLES) | hr_tables | {
-            "email_outbox", "platform_plans", "platform_invoices"}
+            "email_outbox", "platform_plans", "platform_invoices",
+            "expenses"}  # expenses (migration 0031): tests/test_expenses_schema.py
         for t in sorted(tables):
             rls = c.execute(
                 text("select relrowsecurity from pg_class where oid = to_regclass(:t)"),
