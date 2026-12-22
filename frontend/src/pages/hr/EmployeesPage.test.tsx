@@ -90,6 +90,46 @@ describe('EmployeesPage', () => {
     )
   })
 
+  it('sends the monthly pay with a new employee', async () => {
+    const user = userEvent.setup()
+    renderPage(<EmployeesPage />)
+    await screen.findByRole('link', { name: 'Jane Wambui' })
+    await user.click(screen.getByRole('button', { name: 'Add employee' }))
+    await user.type(await screen.findByLabelText(/full name/i), 'Mary Atieno')
+    await user.type(screen.getByLabelText(/monthly pay/i), '25,000')
+    await user.click(screen.getByRole('button', { name: 'Save employee' }))
+    await waitFor(() =>
+      expect(mocked).toHaveBeenCalledWith(
+        '/hr/employees',
+        expect.objectContaining({ method: 'POST', json: expect.objectContaining({ full_name: 'Mary Atieno', starting_pay: { pay_basis: 'gross', amount: '25000.00' } }) }),
+      ),
+    )
+  })
+
+  it('omits starting pay when the amount is left blank', async () => {
+    const user = userEvent.setup()
+    renderPage(<EmployeesPage />)
+    await screen.findByRole('link', { name: 'Jane Wambui' })
+    await user.click(screen.getByRole('button', { name: 'Add employee' }))
+    await user.type(await screen.findByLabelText(/full name/i), 'Mary Atieno')
+    await user.click(screen.getByRole('button', { name: 'Save employee' }))
+    await waitFor(() => expect(mocked).toHaveBeenCalledWith('/hr/employees', expect.objectContaining({ method: 'POST' })))
+    const call = mocked.mock.calls.find(([p, i]) => p === '/hr/employees' && (i as { method?: string })?.method === 'POST')!
+    expect((call[1] as { json: Record<string, unknown> }).json).not.toHaveProperty('starting_pay')
+  })
+
+  it('rejects a monthly pay that is not an amount', async () => {
+    const user = userEvent.setup()
+    renderPage(<EmployeesPage />)
+    await screen.findByRole('link', { name: 'Jane Wambui' })
+    await user.click(screen.getByRole('button', { name: 'Add employee' }))
+    await user.type(await screen.findByLabelText(/full name/i), 'Mary Atieno')
+    await user.type(screen.getByLabelText(/monthly pay/i), 'abc')
+    await user.click(screen.getByRole('button', { name: 'Save employee' }))
+    expect(await screen.findByText('Enter an amount above zero, or leave it blank')).toBeInTheDocument()
+    expect(mocked).not.toHaveBeenCalledWith('/hr/employees', expect.objectContaining({ method: 'POST' }))
+  })
+
   it('shows the server message beside the KRA PIN field', async () => {
     const user = userEvent.setup()
     mocked.mockImplementation(async (path: string, init?: { method?: string }) => {

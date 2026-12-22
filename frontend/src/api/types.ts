@@ -1371,6 +1371,8 @@ export interface EmployeeIn {
   bank_branch?: string | null
   bank_account_number?: string | null
   bank_account_name?: string | null
+  /** Only when adding: first pay, effective from the start month. */
+  starting_pay?: { pay_basis: PayBasis; amount: string } | null
 }
 
 export interface EmployeeExitIn {

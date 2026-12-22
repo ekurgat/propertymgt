@@ -5,12 +5,14 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { api, ApiError } from '../../api/client'
 import { queryOptions } from '@tanstack/react-query'
 import type { Property } from '../../api/types'
-import type { Employee, EmployeeIn, EmploymentType, PayMethod } from '../../api/types'
+import type { Employee, EmployeeIn, EmploymentType, PayBasis, PayMethod } from '../../api/types'
+import { usePermissions } from '../../auth/permissions'
 import { todayISO } from '../../dates'
+import { toMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { friendlyError } from '../auth/errors'
 import { confirmAction } from '../../ui/confirm'
-import { EMPLOYMENT_TYPES, invalidateEmployees, orNull, PAY_METHODS, propertiesQuery } from './hrQueries'
+import { EMPLOYMENT_TYPES, invalidateEmployees, orNull, PAY_BASES, PAY_METHODS, propertiesQuery } from './hrQueries'
 
 interface Values {
   full_name: string
@@ -35,6 +37,8 @@ interface Values {
   bank_branch: string
   bank_account_number: string
   bank_account_name: string
+  pay_basis: PayBasis
+  pay_amount: string
 }
 
 const toValues = (e?: Employee): Values => ({
@@ -60,6 +64,8 @@ const toValues = (e?: Employee): Values => ({
   bank_branch: e?.bank_branch ?? '',
   bank_account_number: e?.bank_account_number ?? '',
   bank_account_name: e?.bank_account_name ?? '',
+  pay_basis: 'gross',
+  pay_amount: '',
 })
 
 const toBody = (v: Values): EmployeeIn => ({
@@ -108,6 +114,8 @@ const FIELD_ERRORS: Record<string, keyof Values> = {
 /** Add an employee, or edit one (pass `employee`). */
 export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: Employee; onClose: () => void; onSaved?: (e: Employee) => void }) {
   const qc = useQueryClient()
+  const { can } = usePermissions()
+  const askPay = !employee && can('payroll.run')
   const properties = useQuery(propertiesQuery())
   // An employee at an archived property: look it up so the select can show (and keep) it.
   const missingProperty = Boolean(employee?.property_id && properties.data && !properties.data.some((p) => p.id === employee.property_id))
@@ -123,6 +131,7 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
       full_name: (v) => (v.trim() ? null : 'Full name is required'),
       email: (v) => (!v.trim() || /^\S+@\S+\.\S+$/.test(v.trim()) ? null : 'Enter a valid email'),
       start_date: (v) => (v ? null : 'Choose the start date'),
+      pay_amount: (v) => (!v.trim() || (toMoneyString(v) && Number(toMoneyString(v)) > 0) ? null : 'Enter an amount above zero, or leave it blank'),
     },
   })
   const save = useMutation({
@@ -151,7 +160,12 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
           confirmAction({
             title: employee ? 'Save changes to this employee?' : 'Add this employee?',
             confirm: employee ? 'Save changes' : 'Add employee',
-            onConfirm: () => save.mutate(employee ? changedFields(toBody(toValues(employee)), toBody(values)) : toBody(values)),
+            onConfirm: () =>
+              save.mutate(
+                employee
+                  ? changedFields(toBody(toValues(employee)), toBody(values))
+                  : { ...toBody(values), ...(askPay && values.pay_amount.trim() ? { starting_pay: { pay_basis: values.pay_basis, amount: toMoneyString(values.pay_amount)! } } : {}) },
+              ),
           }),
         )}
       >
@@ -176,6 +190,12 @@ export function EmployeeFormModal({ employee, onClose, onSaved }: { employee?: E
             <TextInput label="NSSF number" {...form.getInputProps('nssf_number')} />
             <TextInput label="SHA number" {...form.getInputProps('sha_number')} />
           </SimpleGrid>
+          {askPay && (
+            <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
+              <TextInput label="Monthly pay" description="Optional. You can also set it later on the Pay tab" inputMode="decimal" {...form.getInputProps('pay_amount')} />
+              <Select label="Pay basis" description="Gross, or agreed take-home (net)" allowDeselect={false} data={PAY_BASES} {...form.getInputProps('pay_basis')} />
+            </SimpleGrid>
+          )}
           <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="sm">
             <Select label="Pay method" allowDeselect={false} data={PAY_METHODS} {...form.getInputProps('pay_method')} />
             {v.pay_method === 'mpesa' && <TextInput label="M-Pesa number" description="Leave blank to use the phone number" inputMode="tel" {...form.getInputProps('mpesa_number')} />}

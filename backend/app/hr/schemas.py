@@ -49,6 +49,12 @@ class GradeOut(BaseModel):
     sort_order: int
 
 
+class StartingPay(BaseModel):
+    """First pay, saved with a new employee and effective from the first of the start month."""
+    pay_basis: PayBasis = "gross"
+    amount: Annotated[Decimal, Field(gt=0, max_digits=12, decimal_places=2)]
+
+
 class EmployeeIn(BaseModel):
     full_name: Name
     id_number: OptText = None
@@ -74,6 +80,7 @@ class EmployeeIn(BaseModel):
     bank_branch: OptText = None
     bank_account_number: OptText = None
     bank_account_name: OptText = None
+    starting_pay: StartingPay | None = None
 
 
 class EmployeePatch(BaseModel):

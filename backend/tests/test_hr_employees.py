@@ -277,3 +277,31 @@ def test_item_on_a_draft_run_is_removed_from_it(admin, owner_engine):
     assert after["gross"].startswith("30000") and after["paye"] == "731.25"
     assert admin.post(f"/api/payroll/runs/{run['id']}/approve").status_code == 200
     assert _audit(owner_engine, "hr.item.deleted") == 1
+
+
+def test_create_with_starting_pay(admin, owner_engine):
+    e = _emp(admin, start_date="2026-03-17", starting_pay={"pay_basis": "net", "amount": "25000"})
+    assert e["pay_basis"] == "net" and e["basic"] == "25000.00"
+    rows = admin.get(f"/api/hr/employees/{e['id']}/pay").json()
+    assert len(rows) == 1 and rows[0]["effective_from"] == "2026-03-01"
+    assert _audit(owner_engine, "hr.pay.added") == 1
+    plain = _emp(admin, full_name="No Pay Yet")
+    assert plain["basic"] is None and admin.get(f"/api/hr/employees/{plain['id']}/pay").json() == []
+
+
+def test_create_with_bad_starting_pay_saves_nothing(admin):
+    r = admin.post("/api/hr/employees", json=employee_body(starting_pay={"amount": "0"}))
+    assert r.status_code == 422
+    assert admin.get("/api/hr/employees").json() == []
+
+
+def test_starting_pay_needs_payroll_run(client, admin, world):
+    r = admin.post("/api/roles", json={"name": "Clerk"})
+    role_id = next(x["id"] for x in r.json()["roles"] if x["name"] == "Clerk")
+    admin.put("/api/roles/permissions", json={"roles": [{"id": role_id, "permissions": ["hr.view", "hr.manage"]}]})
+    assert admin.put(f"/api/staff/{world['staff_m']}/role", json={"role_id": role_id}).status_code == 204
+    staff = as_user(client, "staff@acme.co.ke")
+    r = staff.post("/api/hr/employees", json=employee_body(starting_pay={"amount": "20000"}))
+    assert r.status_code == 403 and r.json()["detail"] == "forbidden"
+    assert admin.get("/api/hr/employees").json() == []
+    assert staff.post("/api/hr/employees", json=employee_body()).status_code == 201

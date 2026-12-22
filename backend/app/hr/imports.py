@@ -223,7 +223,7 @@ def _check(db: Session, raw: dict, look: dict, today: date, seen: dict) -> _Row 
     clean = None
     if not any(e["field"] in ("full_name", "start_date", "pay_method") for e in r.errors):
         try:
-            clean = EmployeeIn(**schema_in).model_dump()
+            clean = EmployeeIn(**schema_in).model_dump(exclude={"starting_pay"})
         except ValidationError as e:
             for err in e.errors():
                 col = str(err["loc"][0]) if err["loc"] else "full_name"

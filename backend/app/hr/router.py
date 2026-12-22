@@ -100,7 +100,14 @@ def _one(ctx: CompanyContext, e: Employee) -> EmployeeOut:
 
 @router.post("/employees", response_model=EmployeeOut, status_code=201)
 def create_employee(body: EmployeeIn, ctx: HrManage):
-    return _one(ctx, service.create_employee(ctx, body.model_dump()))
+    data = body.model_dump()
+    pay = data.pop("starting_pay")
+    if pay is not None and not can(ctx, "payroll.run"):  # setting pay needs payroll.run
+        raise DomainError(403, "forbidden")
+    e = service.create_employee(ctx, data)
+    if pay is not None:
+        service.add_pay(ctx, e.id, {"effective_from": e.start_date.replace(day=1), **pay})
+    return _one(ctx, e)
 
 
 @router.get("/employees/{employee_id}", response_model=EmployeeOut)
