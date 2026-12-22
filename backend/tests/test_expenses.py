@@ -260,3 +260,25 @@ def test_permissions(admin, world, client):
     assert staff.get("/api/expenses").status_code == 200
     assert staff.get("/api/expenses/categories").status_code == 200
     assert staff.post("/api/expenses", json=expense_body()).status_code == 403
+
+
+def test_paid_needs_pay_method(admin):
+    _err(admin.post("/api/expenses", json=expense_body(status="paid", paid_on="2026-11-12")),
+         422, "pay_method_required")
+    e = make_expense(admin)
+    _err(admin.patch(f"/api/expenses/{e['id']}", json={"status": "paid", "paid_on": "2026-11-12"}),
+         422, "pay_method_required")
+    r = admin.patch(f"/api/expenses/{e['id']}", json={
+        "status": "paid", "paid_on": "2026-11-12", "pay_method": "cash"})
+    assert r.status_code == 200 and r.json()["pay_method"] == "cash"
+
+
+def test_patch_request_keeps_chosen_property(admin, estate):
+    e = make_expense(admin, property_id=estate["p2"])
+    r = admin.patch(f"/api/expenses/{e['id']}", json={"maintenance_request_id": estate["request"]})
+    assert r.status_code == 200, r.text
+    assert (r.json()["property_id"], r.json()["unit_id"]) == (estate["p2"], None)
+    bare = make_expense(admin)
+    r = admin.patch(f"/api/expenses/{bare['id']}",
+                    json={"maintenance_request_id": estate["request"]})
+    assert (r.json()["property_id"], r.json()["unit_id"]) == (estate["p1"], estate["unit"])

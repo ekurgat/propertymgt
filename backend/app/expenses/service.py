@@ -104,6 +104,8 @@ def _check_paid(f: dict) -> None:
             raise DomainError(422, "paid_on_required")
         if f["paid_on"] > clock.today():
             raise DomainError(422, "paid_on_in_future")
+        if f.get("pay_method") is None:
+            raise DomainError(422, "pay_method_required")
     elif any(f.get(k) is not None for k in PAID_FIELDS):
         raise DomainError(422, "paid_fields_when_unpaid")
 
@@ -168,7 +170,8 @@ def update(ctx: CompanyContext, expense_id: int, patch: dict) -> ExpenseOut:
             if k not in patch:
                 f[k] = None
     links = {"property_id", "unit_id", "maintenance_request_id"}
-    if "maintenance_request_id" in patch and patch["maintenance_request_id"] != e.maintenance_request_id:
+    if (patch.get("maintenance_request_id") not in (None, e.maintenance_request_id)
+            and f["property_id"] is None):  # a property already chosen stays
         _copy_from_request(ctx, f, set(patch))
     if links & set(patch):
         _check_links(ctx, f)
@@ -185,7 +188,7 @@ def pay(ctx: CompanyContext, expense_id: int, paid_on: date, pay_method: str,
     e = _load(ctx, expense_id)
     if e.status == "paid":
         raise DomainError(409, "already_paid")
-    _check_paid({"status": "paid", "paid_on": paid_on})
+    _check_paid({"status": "paid", "paid_on": paid_on, "pay_method": pay_method})
     e.status, e.paid_on, e.pay_method, e.reference = "paid", paid_on, pay_method, reference
     ctx.db.flush()
     _audit(ctx, "expense.paid", e, {"paid_on": paid_on.isoformat(), "pay_method": pay_method})

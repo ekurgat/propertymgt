@@ -27,7 +27,6 @@ CATEGORIES: tuple[tuple[str, str], ...] = (
     ("staff_costs", "Staff costs"),
 )
 CASH_ONLY = {"statutory_remittance"}
-HR_ONLY_OFF = "staff_costs"  # offered only when HR is switched off
 
 Category = Literal[tuple(code for code, _ in CATEGORIES)]  # type: ignore[valid-type]
 PayMethod = Literal["cash", "mpesa", "bank", "other"]
