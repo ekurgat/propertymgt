@@ -125,7 +125,13 @@ export function NewRequestModal({ opened, onClose }: { opened: boolean; onClose:
 export function UpdateRequestModal({ request, onClose }: { request: MaintenanceRequest | null; onClose: () => void }) {
   const phone = useIsPhone()
   const { can } = usePermissions()
-  const [addingCost, setAddingCost] = useState(false)
+  // The request whose expense form is open: keyed on the id, and cleared on close, so the form
+  // never reopens on another request.
+  const [addingCostFor, setAddingCostFor] = useState<number | null>(null)
+  const close = () => {
+    setAddingCostFor(null)
+    onClose()
+  }
   const refresh = useRefreshMaintenance()
   const form = useForm({
     initialValues: { status: 'open' as MaintenanceStatus, priority: 'normal' as MaintenancePriority, assigned_to: '', assigned_email: '', resolution_note: '', notify: false },
@@ -158,13 +164,13 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
     onSuccess: (r, v) => {
       refresh()
       notifyOk(v.notify ? `Request updated and emailed to ${r.assigned_email}` : 'Request updated')
-      onClose()
+      close()
     },
     onError: notifyError,
   })
 
   return (
-    <Modal opened={request !== null} onClose={onClose} title={request ? request.title : 'Request'} size="lg" fullScreen={phone}>
+    <Modal opened={request !== null} onClose={close} title={request ? request.title : 'Request'} size="lg" fullScreen={phone}>
       {request && (
         <form
           noValidate
@@ -200,9 +206,9 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
               {...form.getInputProps('notify', { type: 'checkbox' })}
             />
             <Textarea label="Resolution note" rows={3} placeholder="What was done" {...form.getInputProps('resolution_note')} />
-            {can('expenses.view') && <RequestCosts request={request} onAdd={() => setAddingCost(true)} />}
+            {can('expenses.view') && <RequestCosts request={request} onAdd={() => setAddingCostFor(request.id)} />}
             <Group justify="flex-end" gap="sm">
-              <Button variant="default" onClick={onClose}>
+              <Button variant="default" onClick={close}>
                 Cancel
               </Button>
               <Button type="submit" loading={update.isPending}>
@@ -212,8 +218,8 @@ export function UpdateRequestModal({ request, onClose }: { request: MaintenanceR
           </Stack>
         </form>
       )}
-      {request && addingCost && (
-        <ExpenseFormModal defaults={{ property_id: request.property_id, unit_id: request.unit_id, maintenance_request_id: request.id }} onClose={() => setAddingCost(false)} />
+      {request && addingCostFor === request.id && (
+        <ExpenseFormModal defaults={{ property_id: request.property_id, unit_id: request.unit_id, maintenance_request_id: request.id }} onClose={() => setAddingCostFor(null)} />
       )}
     </Modal>
   )

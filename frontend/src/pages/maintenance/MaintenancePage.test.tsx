@@ -1,4 +1,4 @@
-import { screen, waitFor, within } from '@testing-library/react'
+import { fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api/client'
@@ -216,5 +216,28 @@ describe('MaintenancePage', () => {
     await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add expense' })).not.toBeInTheDocument())
     expect(mocked.mock.calls.filter(([p]) => p === '/maintenance/3')).toHaveLength(0)
     expect(screen.getByRole('dialog', { name: 'Kitchen sink leaking' })).toBeInTheDocument()
+  })
+
+  it('closing a request with its expense form open does not reopen the form on the next request', async () => {
+    const other = { ...row, id: 9, title: 'Gate lock broken' }
+    const base = mocked.getMockImplementation()!
+    mocked.mockImplementation(async (path: string, init?: { method?: string }) =>
+      path.startsWith('/maintenance') && !init?.method ? [row, other] : base(path, init),
+    )
+    const user = userEvent.setup()
+    renderPage(<MaintenancePage />)
+    await screen.findByRole('table', { name: 'Maintenance requests' })
+    await user.click(screen.getByRole('button', { name: 'Update Kitchen sink leaking' }))
+    const dialog = await screen.findByRole('dialog', { name: 'Kitchen sink leaking' })
+    await user.click(await within(dialog).findByRole('button', { name: 'Add expense' }))
+    await screen.findByRole('dialog', { name: 'Add expense' })
+    // the request is closed while its expense form is still open (that form goes with it)
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }))
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Kitchen sink leaking' })).not.toBeInTheDocument())
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Add expense' })).not.toBeInTheDocument())
+    await user.click(screen.getByRole('button', { name: 'Update Gate lock broken' }))
+    await screen.findByRole('dialog', { name: 'Gate lock broken' })
+    await within(screen.getByRole('dialog', { name: 'Gate lock broken' })).findByRole('button', { name: 'Add expense' })
+    expect(screen.queryByRole('dialog', { name: 'Add expense' })).not.toBeInTheDocument()
   })
 })
