@@ -121,6 +121,7 @@ COMPANY_SCOPED_ROUTES: list[tuple[str, str, dict | None]] = [
      {"kind": "earning", "name": "x", "amount": "1"}),
     ("PATCH", "/api/payroll/line-items/{line_item_id}", {"amount": "1"}),
     ("DELETE", "/api/payroll/line-items/{line_item_id}", None),
+    ("GET", "/api/payroll/p9/{employee_id}?year=2026", None),
     ("PATCH", "/api/expenses/{expense_id}", {"description": "Hijacked"}),
     ("POST", "/api/expenses/{expense_id}/pay", {"paid_on": "2026-11-01", "pay_method": "cash"}),
     ("POST", "/api/expenses/{expense_id}/void", {"reason": "x"}),
@@ -485,6 +486,9 @@ def test_route_list_is_complete():
         for method in operations:
             if method.upper() in {"GET", "POST", "PUT", "PATCH", "DELETE"}:
                 actual.add((method.upper(), _canonical(path)))
+    # {key} is a return type (paye, nssf, ...), not an id of a stored row: the file is always
+    # built from the caller's own company (tests/test_returns*.py).
+    actual.discard(("GET", "/api/payroll/returns/{key}/file"))
     missing = sorted(actual - covered)
     stale = sorted(covered - actual)
     assert not missing, (

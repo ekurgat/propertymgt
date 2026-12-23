@@ -348,6 +348,26 @@ EMPLOYEES = [
 ]
 
 
+# Obviously fake but well-formed company statutory numbers for the return files.
+STATUTORY = {"kra_pin": "P000000000A", "nssf_employer_number": "00000000",
+             "sha_employer_code": "SHA-DEMO-0001"}
+
+
+def set_statutory_numbers(api: Api) -> None:
+    """Give the company its three statutory numbers, only the ones not set yet."""
+    c = api.get("/company")
+    missing = {k: v for k, v in STATUTORY.items() if not c.get(k)}
+    if not missing:
+        print("statutory numbers already set: left as is")
+        return
+    sys.path.insert(0, str(BACKEND_DIR))
+    from app.company.router import CompanySettingsIn
+    body = {k: v for k, v in c.items() if k in CompanySettingsIn.model_fields}
+    body.update(missing)
+    api.put("/company", body)
+    print("statutory numbers set: " + ", ".join(missing))
+
+
 def seed_hr(base: str, name: str) -> None:
     """Switch HR on for the company and add demo employees through the API. Idempotent: does
     nothing when the company already has employees."""
@@ -370,6 +390,7 @@ def seed_hr(base: str, name: str) -> None:
     api = Api(base)
     try:
         api.login(email, password)
+        set_statutory_numbers(api)
         if api.get("/hr/employees"):
             print("HR on; employees already exist: nothing to add.")
             return
