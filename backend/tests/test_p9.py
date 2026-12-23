@@ -15,7 +15,7 @@ from app.payroll import p9
 from app.payroll.calc import _r, band_tax
 from app.payroll.returns.figures import month_figures
 from app.payroll.rules import rules_by_id
-from tests.factories import login
+from tests.factories import add_membership, login, make_company, make_user
 from tests.hr_helpers import as_user, hr_world
 from tests.test_billing import _pdf_text
 from tests.test_email_outbox import use_sender  # noqa: F401  (fixture)
@@ -159,7 +159,7 @@ def test_brought_forward_row_and_blank_cells(admin, world, owner_engine):
     t = card.totals
     assert t.gross == bf.gross + nov.gross and t.paye == bf.paye + nov.paye
     assert t.basic == nov.basic and t.tax_charged == nov.tax_charged
-    assert t.pension_limit is None or t.pension_limit == nov.pension_limit
+    assert t.pension_limit is None  # a sum of monthly limits means nothing
 
 
 def test_opening_row_alone_gives_a_p9(admin, world, owner_engine):
@@ -322,3 +322,39 @@ def test_email_needs_payroll_approve(admin, world):
     staff = as_user(admin, "staff@acme.co.ke")
     assert staff.post("/api/payroll/p9/email", params={"year": 2026}).status_code == 403
     assert staff.get("/api/payroll/p9", params={"year": 2026}).status_code == 403
+
+
+def _beta(owner_engine, admin):
+    """A second company with its own approved payroll in the same month."""
+    with owner_engine.begin() as c:
+        co = make_company(c, "Beta")
+        c.execute(text("update companies set hr_enabled = true where id = :c"), {"c": co})
+        add_membership(c, co, make_user(c, "admin@beta.co.ke"), "company_admin")
+    other = as_user(admin, "admin@beta.co.ke")
+    emp = _emp(other, full_name="Beta Person", amount="90000")
+    _approve(other)
+    return co, emp
+
+
+def test_p9_never_crosses_companies(admin, world, owner_engine, monkeypatch):
+    mine = _emp(admin, full_name="Anne Cash")
+    _approve(admin)
+    beta, theirs = _beta(owner_engine, admin)
+    sender = ConsoleEmailSender()
+    monkeypatch.setattr("app.jobs.email_outbox.get_email_sender", lambda: sender)
+    # Beta's row naming Acme's employee: never sent
+    _queue_p9(owner_engine, world, mine, company=beta)
+    drain_outbox(None)
+    assert sender.sent == []
+    with owner_engine.connect() as c:
+        status, err = c.execute(text("select status, last_error from email_outbox")).one()
+    assert (status, err) == ("failed", "p9_unavailable")
+    # Acme's own row: only Acme's figures, though Beta paid more in the same month
+    _queue_p9(owner_engine, world, mine)
+    drain_outbox(None)
+    (_name, data), = sender.sent[0].attachments
+    text_ = _pdf_text(data)
+    fig, _ = _month(world, 11)
+    assert "Anne Cash" in text_ and "Beta" not in text_
+    assert f"{fig.gross:,.2f}" in text_ and "90,000.00" not in text_
+    assert theirs

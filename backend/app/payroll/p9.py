@@ -108,8 +108,10 @@ def _brought_forward(o: EmployeeOpeningYtd) -> P9Row:
 
 
 def _totals(rows: list[P9Row]) -> P9Row:
-    return P9Row("Total", **{
-        f: sum((v for r in rows if (v := getattr(r, f)) is not None), ZERO) for f in _MONEY})
+    """Column sums of what is not None; the pension limit has no total (a sum of limits means nothing)."""
+    return P9Row("Total", pension_limit=None, **{
+        f: sum((v for r in rows if (v := getattr(r, f)) is not None), ZERO)
+        for f in _MONEY if f != "pension_limit"})
 
 
 def _card(y: _Year, employee_id: int, year: int, emp: Employee | None) -> P9:
