@@ -11,7 +11,7 @@ _FORMULA_START = ("=", "+", "-", "@")
 
 
 @dataclass(frozen=True)
-class Warning:  # noqa: A001 - the domain word
+class Warning:
     return_key: str
     employee_id: int
     employee_number: str | None
