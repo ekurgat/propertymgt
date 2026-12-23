@@ -59,6 +59,11 @@ class CompanySettingsIn(BaseModel):
     opening_cash_date: date | None = Field(
         default=None, description="The day the opening balance is at the start of.")
 
+    # Printed on statutory returns; omitted keeps the stored value, empty text clears it.
+    kra_pin: str | None = None
+    nssf_employer_number: str | None = None
+    sha_employer_code: str | None = None
+
     @field_validator("name")
     @classmethod
     def _name(cls, v: str) -> str:
@@ -67,7 +72,8 @@ class CompanySettingsIn(BaseModel):
             raise ValueError("name required")
         return v
 
-    @field_validator("email", "phone", "po_box", "address", "paybill", "token_paybill")
+    @field_validator("email", "phone", "po_box", "address", "paybill", "token_paybill",
+                     "nssf_employer_number", "sha_employer_code")
     @classmethod
     def _opt(cls, v: str | None) -> str | None:
         return _clean(v)
@@ -83,7 +89,9 @@ class CompanySettingsIn(BaseModel):
         return v
 
 
+KRA_PIN = re.compile(r"[A-Z]\d{9}[A-Z]")
 FORMAT_FIELDS = {"invoice_number_format", "account_number_format"}
+KEPT_WHEN_OMITTED = {"kra_pin", "nssf_employer_number", "sha_employer_code"}
 OPENING_FIELDS = ("opening_cash_balance", "opening_cash_date")
 
 
@@ -133,9 +141,17 @@ def update_company(body: CompanySettingsIn, ctx: CanSettingsCompany) -> CompanyO
     c = ctx.db.get(Company, ctx.company_id)
     changed: dict[str, dict] = {}
     opening = _opening_change(body, c)
+    if "kra_pin" in body.model_fields_set:
+        pin = _clean(body.kra_pin)
+        pin = pin.upper() if pin else None
+        if pin is not None and not KRA_PIN.fullmatch(pin):
+            raise DomainError(422, "invalid_kra_pin")
+        body.kra_pin = pin
     for field, new in body.model_dump().items():
         if field in OPENING_FIELDS:
             continue  # audited on its own, below
+        if field in KEPT_WHEN_OMITTED and field not in body.model_fields_set:
+            continue
         if new is None and field in FORMAT_FIELDS | {"late_penalty_grace_days"}:
             continue
         if field == "late_penalty_rate" and field not in body.model_fields_set:

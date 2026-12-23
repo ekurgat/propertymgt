@@ -48,4 +48,8 @@ class Company(CreatedMixin, Base):
     late_penalty_rate: Mapped[Decimal | None] = mapped_column(Numeric(5, 2))
     late_penalty_since: Mapped[date | None] = mapped_column(Date)
     late_penalty_grace_days: Mapped[int] = mapped_column(SmallInteger, server_default="3")
+    # printed on statutory returns (migration 0032)
+    kra_pin: Mapped[str | None] = mapped_column(Text)
+    nssf_employer_number: Mapped[str | None] = mapped_column(Text)
+    sha_employer_code: Mapped[str | None] = mapped_column(Text)
     approved_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))

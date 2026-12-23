@@ -1,6 +1,6 @@
 from datetime import datetime
 
-from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, Text, func
+from sqlalchemy import BigInteger, DateTime, ForeignKey, Integer, SmallInteger, Text, func
 from sqlalchemy.orm import Mapped, mapped_column
 
 from app.models.base import Base, CreatedMixin, IdMixin
@@ -21,6 +21,9 @@ class EmailOutbox(IdMixin, CreatedMixin, Base):
     platform_invoice_id: Mapped[int | None] = mapped_column(BigInteger)
     # the payslip (payroll line) this email carries (migration 0027)
     payroll_line_id: Mapped[int | None] = mapped_column(BigInteger)
+    # the P9 (employee, tax year) whose PDF is attached at send time (migration 0032); both or neither
+    p9_employee_id: Mapped[int | None] = mapped_column(BigInteger)
+    p9_year: Mapped[int | None] = mapped_column(SmallInteger)
     status: Mapped[str] = mapped_column(Text, server_default="pending")  # pending|sent|failed
     attempts: Mapped[int] = mapped_column(Integer, server_default="0")
     next_attempt_at: Mapped[datetime] = mapped_column(

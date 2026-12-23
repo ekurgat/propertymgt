@@ -330,3 +330,34 @@ def test_property_place_validation(client, owner_engine):
     assert _prop(client, notes="x" * 2001).status_code == 422
     pid = _prop(client).json()["id"]
     assert client.patch(f"/api/properties/{pid}", json={"longitude": "36.8"}).status_code == 422
+
+
+def test_statutory_numbers_saved_and_returned(client, owner_engine):
+    _setup(owner_engine, client)
+    body = {**SETTINGS, "kra_pin": " p051234567q ", "nssf_employer_number": " 123456 ",
+            "sha_employer_code": "SHA-77"}
+    r = client.put("/api/company", json=body)
+    assert r.status_code == 200, r.text
+    got = client.get("/api/company").json()
+    assert (got["kra_pin"], got["nssf_employer_number"], got["sha_employer_code"]) == (
+        "P051234567Q", "123456", "SHA-77")
+    cleared = client.put("/api/company", json={**body, "kra_pin": "", "sha_employer_code": " "})
+    assert cleared.json()["kra_pin"] is None and cleared.json()["sha_employer_code"] is None
+    assert cleared.json()["nssf_employer_number"] == "123456"
+
+
+def test_statutory_numbers_kept_when_omitted(client, owner_engine):
+    _setup(owner_engine, client)
+    client.put("/api/company", json={**SETTINGS, "kra_pin": "P051234567Q",
+                                     "nssf_employer_number": "123456", "sha_employer_code": "S1"})
+    got = client.put("/api/company", json=SETTINGS).json()
+    assert (got["kra_pin"], got["nssf_employer_number"], got["sha_employer_code"]) == (
+        "P051234567Q", "123456", "S1")
+
+
+def test_invalid_kra_pin_rejected(client, owner_engine):
+    _setup(owner_engine, client)
+    for bad in ("P05123456Q", "1051234567Q", "P051234567", "PP51234567Q", "P0512345678Q"):
+        r = client.put("/api/company", json={**SETTINGS, "kra_pin": bad})
+        assert r.status_code == 422 and r.json()["detail"] == "invalid_kra_pin", bad
+    assert client.get("/api/company").json()["kra_pin"] is None
