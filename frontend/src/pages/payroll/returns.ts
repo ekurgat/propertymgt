@@ -127,10 +127,16 @@ export function p9Years(runs: PayrollRun[]): number[] {
   return [...years].sort((a, b) => b - a)
 }
 
-/** The current year when it has approved runs, else the latest year that does, else null. */
-export function defaultP9Year(runs: PayrollRun[], currentYear: number): number | null {
+/**
+ * The year the P9 tab opens on. January to March: the previous year when it has approved or paid
+ * runs (that is when its P9s are handed out). Otherwise the current year when it has approved
+ * runs, else the latest year that does, else null.
+ */
+export function defaultP9Year(runs: PayrollRun[], today: Date = new Date()): number | null {
   const years = p9Years(runs)
-  return years.includes(currentYear) ? currentYear : (years[0] ?? null)
+  const current = today.getFullYear()
+  if (today.getMonth() < 3 && years.includes(current - 1)) return current - 1
+  return years.includes(current) ? current : (years[0] ?? null)
 }
 
 /** Fetch one employee's P9 (or all of them as one PDF) and hand it to the browser. */

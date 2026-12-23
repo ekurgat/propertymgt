@@ -17,7 +17,7 @@ export function P9Tab() {
   const { can } = usePermissions()
   const years = useMemo(() => p9Years(runs.data ?? []), [runs.data])
   const [picked, setPicked] = useState<string | null>(null)
-  const fallback = defaultP9Year(runs.data ?? [], new Date().getFullYear())
+  const fallback = defaultP9Year(runs.data ?? [])
   const year = picked ? Number(picked) : fallback
   const list = useQuery({ ...p9Query(year ?? 0), enabled: year !== null })
   const [error, setError] = useState<string | null>(null)

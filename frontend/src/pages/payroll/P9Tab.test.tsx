@@ -18,6 +18,8 @@ const mocked = vi.mocked(api)
 const blob = vi.mocked(apiBlob)
 
 const thisYear = new Date().getFullYear()
+// the tab's default year depends on the month: pin it to June (Date only, so timers keep running)
+vi.useFakeTimers({ toFake: ['Date'], now: new Date(thisYear, 5, 15) })
 const run = (o: Partial<PayrollRun>): PayrollRun => ({
   id: 9, year: thisYear, month: 3, kind: 'regular', sequence: 1, status: 'approved', statutory_rate_id: 1,
   totals: null, approved_at: '2026-03-28T10:00:00Z', created_at: '2026-03-25T10:00:00Z', ...o,

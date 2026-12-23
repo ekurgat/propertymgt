@@ -33,7 +33,7 @@ function Warnings({ rows, warnings }: { rows: ReturnRow[]; warnings: ReturnWarni
               {items.map((w, i) => (
                 <List.Item key={`${w.employee_id}-${w.code}-${i}`}>
                   {w.employee_id !== null && <Link to={`/hr/employees/${w.employee_id}`}>{w.employee_number ? `${w.name} (${w.employee_number})` : w.name}</Link>} {warningText(w)}
-                  {isLeftOut(w) && Number(w.amount) > 0 && (
+                  {isLeftOut(w) && w.amount !== null && Number(w.amount) > 0 && (
                     <>
                       {' '}
                       Add <Money value={w.amount} /> by hand.
