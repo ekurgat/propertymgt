@@ -303,6 +303,7 @@ def email_p9(ctx: PayApprove, sender: Sender, year: Year, resend: bool = False) 
     company = ctx.db.get(Company, ctx.company_id).name
     cards = p9.all_p9(ctx.db, year)
     queued = skipped = already = 0
+    no_email: list[dict] = []
     if not resend and cards:
         emailed = set(ctx.db.scalars(select(EmailOutbox.p9_employee_id).where(
             EmailOutbox.p9_employee_id.in_([c.employee_id for c in cards]),
@@ -315,6 +316,8 @@ def email_p9(ctx: PayApprove, sender: Sender, year: Year, resend: bool = False) 
         to = addresses.get(card.employee_id)
         if not to:
             skipped += 1
+            no_email.append({"employee_id": card.employee_id, "number": card.number,
+                             "name": card.name})
             continue
         sender.send(to, f"P9 tax deduction card {year} \u2013 {company}",
                     f"Dear {card.name or 'colleague'},\n\n"
@@ -327,7 +330,7 @@ def email_p9(ctx: PayApprove, sender: Sender, year: Year, resend: bool = False) 
     write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
                 action="payroll.p9.emailed", entity_type="payroll_p9", entity_id=None,
                 data={**out, "year": year, "resend": resend})
-    return out
+    return {**out, "no_email": no_email}
 
 
 @router.get("/p9/{employee_id}")

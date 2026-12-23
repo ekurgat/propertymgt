@@ -119,11 +119,18 @@ def test_columns_add_up_with_taxable_bonus_and_non_taxable_mileage(admin, world)
 
 def test_deductions_follow_the_rates_flags(admin, world, owner_engine):
     emp = _emp(admin, amount="50000")
-    with owner_engine.begin() as c:
+    with owner_engine.begin() as c:  # the seeded rates outlive the test: restore them below
+        saved = c.execute(text("select id, nssf_deductible, levy_deductible from statutory_rates")).all()
         c.execute(text("update statutory_rates set nssf_deductible = false, levy_deductible = false"))
-    _approve(admin)
-    nov = _card(world, emp).rows[10]
-    fig, rules = _month(world, 11)
+    try:
+        _approve(admin)
+        nov = _card(world, emp).rows[10]
+        fig, rules = _month(world, 11)
+    finally:
+        with owner_engine.begin() as c:
+            for rid, nssf, levy in saved:
+                c.execute(text("update statutory_rates set nssf_deductible = :n, levy_deductible = :l "
+                               "where id = :i"), {"n": nssf, "l": levy, "i": rid})
     assert not rules.nssf_deductible and not rules.levy_deductible
     assert nov.deductions == min(fig.pension, rules.pension_cap) + (
         fig.shif if rules.shif_deductible else 0)
@@ -296,7 +303,8 @@ def test_email_queues_once_and_resend(admin, world, owner_engine, use_sender):  
     url = "/api/payroll/p9/email"
     r = admin.post(url, params={"year": 2026})
     assert r.status_code == 200, r.text
-    assert r.json() == {"queued": 1, "skipped": 0, "skipped_no_email": 0, "sending_later": 0}
+    assert r.json() == {"queued": 1, "skipped": 0, "skipped_no_email": 0, "sending_later": 0,
+                        "no_email": []}
     (row,) = _p9_outbox(owner_engine)
     assert (row.to_addr, row.p9_employee_id, row.p9_year) == ("anne@example.com", a, 2026)
     assert "P9" in row.subject and "2026" in row.subject and "Acme" in row.subject
@@ -315,10 +323,13 @@ def test_email_queues_once_and_resend(admin, world, owner_engine, use_sender):  
 
 def test_email_skips_missing_address(admin, world, owner_engine, use_sender):  # noqa: F811
     use_sender(ConsoleEmailSender())
-    _emp(admin, full_name="No Mail")
+    emp = _emp(admin, full_name="No Mail")
     _approve(admin)
     r = admin.post("/api/payroll/p9/email", params={"year": 2026})
-    assert r.json() == {"queued": 0, "skipped": 0, "skipped_no_email": 1, "sending_later": 0}
+    body = r.json()
+    (who,) = body.pop("no_email")
+    assert body == {"queued": 0, "skipped": 0, "skipped_no_email": 1, "sending_later": 0}
+    assert who == {"employee_id": emp, "number": who["number"], "name": "No Mail"} and who["number"]
     assert _p9_outbox(owner_engine) == []
 
 
@@ -397,3 +408,15 @@ def test_p9_never_crosses_companies(admin, world, owner_engine, monkeypatch):
     assert "Anne Cash" in text_ and "Beta" not in text_
     assert f"{fig.base:,.2f}" in text_ and "90,000.00" not in text_
     assert theirs
+
+
+def test_single_card_equals_the_card_from_all_p9(admin, world):
+    a = _emp(admin, full_name="Anne")
+    b = _emp(admin, full_name="Bob", amount="50000")
+    _approve(admin, items=[(a, {"kind": "earning", "name": "Bonus", "amount": "3000"})])
+    _approve(admin, month=12)
+    with AppSession() as db:
+        set_context(db, company_id=world["company"], user_id=None)
+        everyone = {c.employee_id: c for c in p9.all_p9(db, 2026)}
+        assert p9.p9_for(db, b, 2026) == everyone[b]
+        assert p9.p9_for(db, a, 2026) == everyone[a]

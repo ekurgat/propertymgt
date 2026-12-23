@@ -65,22 +65,26 @@ class _Year:
     opening: dict[int, EmployeeOpeningYtd]
 
 
-def _load(db: Session, year: int) -> _Year:
+def _load(db: Session, year: int, employee_id: int | None = None) -> _Year:
     months: dict[int, dict[int, EmployeeMonth]] = {}
     rules: dict[int, Rules] = {}
     by_id: dict[int, Rules] = {}
     for month in range(1, 13):
-        fig = month_figures(db, year, month)
+        fig = month_figures(db, year, month, employee_id)
         if fig is None:
             continue
         if fig.rate_id is None:  # old data: the rates in force that month
             rules[month] = rules_for(db, year, month)
         else:
-            rules[month] = by_id.setdefault(fig.rate_id, rules_by_id(db, fig.rate_id))
+            if fig.rate_id not in by_id:
+                by_id[fig.rate_id] = rules_by_id(db, fig.rate_id)
+            rules[month] = by_id[fig.rate_id]
         for row in fig.rows:
             months.setdefault(row.employee_id, {})[month] = row
-    opening = {o.employee_id: o for o in db.scalars(
-        select(EmployeeOpeningYtd).where(EmployeeOpeningYtd.tax_year == year))}
+    stmt = select(EmployeeOpeningYtd).where(EmployeeOpeningYtd.tax_year == year)
+    if employee_id is not None:
+        stmt = stmt.where(EmployeeOpeningYtd.employee_id == employee_id)
+    opening = {o.employee_id: o for o in db.scalars(stmt)}
     return _Year(months, rules, opening)
 
 
@@ -158,7 +162,7 @@ def p9_list(db: Session, year: int) -> list[dict]:
 
 def p9_for(db: Session, employee_id: int, year: int) -> P9:
     """The employee's card; 404 `no_p9` when no approved pay and no opening row fall in the year."""
-    y = _load(db, year)
+    y = _load(db, year, employee_id)
     if employee_id not in y.months and employee_id not in y.opening:
         raise DomainError(404, "no_p9")
     return _card(y, employee_id, year, db.get(Employee, employee_id))

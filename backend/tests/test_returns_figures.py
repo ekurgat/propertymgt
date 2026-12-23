@@ -129,3 +129,17 @@ def test_identity_from_latest_approved_run(admin, world, owner_engine):
              items=[(emp, {"kind": "earning", "name": "Bonus", "amount": "10000"})])
     row = _figures(world).rows[0]
     assert (row.full_name, row.kra_pin) == ("New Name", "A000000002C")
+
+
+def test_month_figures_for_one_employee_matches_the_full_run(admin, world):
+    a = _emp(admin, full_name="Anne")
+    b = _emp(admin, full_name="Bob", amount="50000")
+    _approve(admin, items=[(a, {"kind": "earning", "name": "Bonus", "amount": "3000"})])
+    full = _figures(world)
+    with AppSession() as db:
+        set_context(db, company_id=world["company"], user_id=None)
+        one = month_figures(db, 2026, 11, employee_id=b)
+    assert [r.employee_id for r in full.rows] == [a, b]
+    assert one.rows == tuple(r for r in full.rows if r.employee_id == b)
+    assert (one.last_approved_at, one.has_draft, one.rate_id) == (
+        full.last_approved_at, full.has_draft, full.rate_id)

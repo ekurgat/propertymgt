@@ -72,16 +72,22 @@ def _item_figures(item: PayrollLineItem) -> dict[str, Decimal]:
     return {}
 
 
-def month_figures(db: Session, year: int, month: int) -> MonthFigures | None:
-    """The month's figures, or None when no run of the month is approved."""
+def month_figures(db: Session, year: int, month: int,
+                  employee_id: int | None = None) -> MonthFigures | None:
+    """The month's figures, or None when no run of the month is approved.
+
+    `employee_id` limits the rows (lines and items loaded) to one employee; the run-level
+    fields do not change."""
     runs = list(db.scalars(select(PayrollRun).where(
         PayrollRun.year == year, PayrollRun.month == month).order_by(PayrollRun.sequence)))
     final = [r for r in runs if r.status in _FINAL]
     if not final:
         return None
     ids = [r.id for r in final]
-    lines = list(db.scalars(select(PayrollLine).where(
-        PayrollLine.run_id.in_(ids), PayrollLine.skipped.is_(False))))
+    stmt = select(PayrollLine).where(PayrollLine.run_id.in_(ids), PayrollLine.skipped.is_(False))
+    if employee_id is not None:
+        stmt = stmt.where(PayrollLine.employee_id == employee_id)
+    lines = list(db.scalars(stmt))
     items_by_line: dict[int, list[PayrollLineItem]] = {}
     for item in db.scalars(select(PayrollLineItem).where(
             PayrollLineItem.line_id.in_([ln.id for ln in lines]))):

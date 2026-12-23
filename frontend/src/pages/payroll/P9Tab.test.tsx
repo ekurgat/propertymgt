@@ -25,10 +25,12 @@ const run = (o: Partial<PayrollRun>): PayrollRun => ({
 let runs: PayrollRun[]
 let rows: P9Row[]
 let permissions: string[]
+let noEmail: { employee_id: number; number: string | null; name: string }[]
 
 beforeEach(() => {
   current = makeMe()
   permissions = []
+  noEmail = [{ employee_id: 8, number: 'E008', name: 'Peter Kimani' }]
   runs = [run({}), run({ id: 8, year: thisYear - 1, month: 12 })]
   rows = [
     { employee_id: 7, number: 'E007', name: 'Jane Wanjiru', gross: '600000.00', chargeable: '540000.00', paye: '120000.00' },
@@ -40,7 +42,7 @@ beforeEach(() => {
   mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
     if (path === '/roles/mine') return { permissions }
     if (path === '/payroll/runs') return runs
-    if (path.startsWith('/payroll/p9/email')) return { queued: 3, skipped: 2, skipped_no_email: 1, sending_later: 0 }
+    if (path.startsWith('/payroll/p9/email')) return { queued: 3, skipped: 2, skipped_no_email: noEmail.length, sending_later: 0, no_email: noEmail }
     if (path.startsWith('/payroll/p9?')) return rows
     throw new Error(`unexpected ${path} ${init?.method ?? ''}`)
   })
@@ -81,7 +83,18 @@ describe('P9Tab', () => {
     expect(confirm).toHaveBeenCalledWith(expect.objectContaining({ title: 'Email P9s?', confirm: 'Send P9s' }))
     confirm.mock.calls[0][0].onConfirm()
     await waitFor(() => expect(mocked).toHaveBeenCalledWith(`/payroll/p9/email?year=${thisYear}&resend=false`, { method: 'POST' }))
-    expect(await screen.findByText('Queued 3, skipped 2 already sent, 1 without an email address')).toBeInTheDocument()
+    expect(await screen.findByText('Queued 3, skipped 2 already sent, 1 without an email address: Peter Kimani')).toBeInTheDocument()
+  })
+
+  it('lists up to ten employees without an address, then "and N more"', async () => {
+    noEmail = Array.from({ length: 12 }, (_, i) => ({ employee_id: 100 + i, number: null, name: `Person ${i + 1}` }))
+    const user = userEvent.setup()
+    renderPage(<P9Tab />)
+    await screen.findByText('Jane Wanjiru')
+    await user.click(screen.getByRole('button', { name: 'Email P9s' }))
+    confirm.mock.calls[0][0].onConfirm()
+    const names = Array.from({ length: 10 }, (_, i) => `Person ${i + 1}`).join(', ')
+    expect(await screen.findByText(`Queued 3, skipped 2 already sent, 12 without an email address: ${names} and 2 more`)).toBeInTheDocument()
   })
 
   it('hides Email P9s without payroll.approve', async () => {

@@ -24,7 +24,12 @@ export function P9Tab() {
 
   const email = useMutation({
     mutationFn: () => api<P9EmailOut>(`/payroll/p9/email?year=${year}&resend=false`, { method: 'POST' }),
-    onSuccess: (r) => notifyOk(`Queued ${r.queued}, skipped ${r.skipped} already sent, ${r.skipped_no_email} without an email address`),
+    onSuccess: (r) => {
+      const names = r.no_email.slice(0, 10).map((e) => e.name).join(', ')
+      const more = r.no_email.length > 10 ? ` and ${r.no_email.length - 10} more` : ''
+      const who = r.no_email.length > 0 ? `: ${names}${more}` : ''
+      notifyOk(`Queued ${r.queued}, skipped ${r.skipped} already sent, ${r.skipped_no_email} without an email address${who}`)
+    },
     onError: (e) => setError(friendlyError(e)),
   })
 

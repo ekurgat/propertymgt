@@ -1553,6 +1553,8 @@ export interface P9EmailOut {
   skipped: number
   skipped_no_email: number
   sending_later: number
+  /** Who was skipped for having no email address. */
+  no_email: { employee_id: number; number: string | null; name: string }[]
 }
 
 export interface PayslipEmailOut {
