@@ -22,7 +22,7 @@ from app.payroll.rules import Rules, rules_by_id, rules_for
 
 ZERO = Decimal("0.00")
 BROUGHT_FORWARD = "Brought forward"
-_MONEY = ("basic", "gross", "pension", "pension_limit", "levy", "shif", "nssf", "deductions",
+_MONEY = ("basic", "other_taxable", "gross", "pension", "pension_limit", "levy", "shif", "nssf", "deductions",
           "chargeable", "tax_charged", "personal_relief", "insurance_relief", "paye")
 
 
@@ -30,7 +30,8 @@ _MONEY = ("basic", "gross", "pension", "pension_limit", "levy", "shif", "nssf", 
 class P9Row:
     label: str  # "Brought forward", "January" ... "December", "Total"
     basic: Decimal | None
-    gross: Decimal | None
+    other_taxable: Decimal | None  # taxable earnings other than basic
+    gross: Decimal | None  # basic + taxable earnings (the statutory base)
     pension: Decimal | None
     pension_limit: Decimal | None
     levy: Decimal | None
@@ -92,17 +93,24 @@ def _month_row(label: str, e: EmployeeMonth | None, rules: Rules | None) -> P9Ro
     chargeable = max(chargeable, ZERO)
     tax = _r(chargeable * rules.bands[-1].rate) if e.secondary_employment \
         else _r(band_tax(chargeable, rules))
+    allowed = min(e.pension, rules.pension_cap)
+    if rules.nssf_deductible:
+        allowed += e.nssf
+    if rules.shif_deductible:
+        allowed += e.shif
+    if rules.levy_deductible:
+        allowed += e.levy
     return P9Row(
-        label, basic=e.basic, gross=e.gross, pension=e.pension, pension_limit=rules.pension_cap,
-        levy=e.levy, shif=e.shif, nssf=e.nssf,
-        deductions=min(e.pension, rules.pension_cap) + e.levy + e.shif + e.nssf,
+        label, basic=e.basic, other_taxable=e.base - e.basic, gross=e.base, pension=e.pension,
+        pension_limit=rules.pension_cap, levy=e.levy, shif=e.shif, nssf=e.nssf,
+        deductions=allowed,
         chargeable=chargeable, tax_charged=tax, personal_relief=e.personal_relief,
         insurance_relief=e.insurance_relief, paye=e.paye)
 
 
 def _brought_forward(o: EmployeeOpeningYtd) -> P9Row:
     return P9Row(
-        BROUGHT_FORWARD, basic=None, gross=o.gross, pension=o.pension, pension_limit=None,
+        BROUGHT_FORWARD, basic=None, other_taxable=None, gross=o.gross, pension=o.pension, pension_limit=None,
         levy=o.levy, shif=o.shif, nssf=o.nssf, deductions=None, chargeable=o.taxable,
         tax_charged=None, personal_relief=None, insurance_relief=o.insurance_relief, paye=o.paye)
 
@@ -123,6 +131,8 @@ def _card(y: _Year, employee_id: int, year: int, emp: Employee | None) -> P9:
     if months:  # identity as of the latest month with pay
         latest = months[max(months)]
         number, name, pin = latest.number, latest.full_name, latest.kra_pin
+        if not pin and emp is not None:
+            pin = emp.kra_pin
     else:
         number, name, pin = emp.number, emp.full_name, emp.kra_pin
     return P9(employee_id, number, name, pin, year, tuple(rows), _totals(rows))
@@ -132,9 +142,9 @@ def all_p9(db: Session, year: int) -> list[P9]:
     """Every employee's card for the year, by employee number."""
     y = _load(db, year)
     ids = set(y.months) | set(y.opening)
-    missing = {i for i in ids if i not in y.months}  # opening row only: identity from Employee
-    emps = {e.id: e for e in db.scalars(select(Employee).where(Employee.id.in_(missing)))} \
-        if missing else {}
+    # the Employee record: identity of opening-only cards, PIN fallback for the rest
+    emps = {e.id: e for e in db.scalars(select(Employee).where(Employee.id.in_(ids)))} \
+        if ids else {}
     cards = [_card(y, i, year, emps.get(i)) for i in ids]
     cards.sort(key=lambda c: (c.number is None, c.number or "", c.employee_id))
     return cards
@@ -151,8 +161,7 @@ def p9_for(db: Session, employee_id: int, year: int) -> P9:
     y = _load(db, year)
     if employee_id not in y.months and employee_id not in y.opening:
         raise DomainError(404, "no_p9")
-    emp = None if employee_id in y.months else db.get(Employee, employee_id)
-    return _card(y, employee_id, year, emp)
+    return _card(y, employee_id, year, db.get(Employee, employee_id))
 
 
 def p9_filename(card: P9) -> str:

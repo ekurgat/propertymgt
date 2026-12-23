@@ -87,10 +87,10 @@ def test_twelve_month_rows_and_totals(admin, world):
     jan, nov = card.rows[0], card.rows[10]
     assert (jan.gross, jan.paye, jan.tax_charged, jan.chargeable) == (D(0),) * 4
     fig, rules = _month(world, 11)
-    assert (nov.basic, nov.gross, nov.chargeable) == (fig.basic, fig.gross, fig.taxable)
+    assert (nov.basic, nov.gross, nov.chargeable) == (fig.basic, fig.base, fig.taxable)
     assert (nov.paye, nov.nssf, nov.shif, nov.levy) == (fig.paye, fig.nssf, fig.shif, fig.levy)
     assert nov.pension_limit == rules.pension_cap
-    assert nov.deductions == min(fig.pension, rules.pension_cap) + fig.levy + fig.shif + fig.nssf
+    assert nov.deductions == min(fig.pension, rules.pension_cap) + fig.levy + fig.shif + fig.nssf  # all deductible
     assert nov.tax_charged == _r(band_tax(fig.taxable, rules))
     assert nov.personal_relief == fig.personal_relief
     t = card.totals
@@ -98,6 +98,45 @@ def test_twelve_month_rows_and_totals(admin, world):
     assert t.deductions == nov.deductions * 2 and t.tax_charged == nov.tax_charged * 2
     assert (card.employee_id, card.year, card.name) == (emp, 2026, "Jane Wanjiru")
     assert card.number and card.kra_pin is None
+
+
+def test_columns_add_up_with_taxable_bonus_and_non_taxable_mileage(admin, world):
+    emp = _emp(admin, amount="50000")
+    _approve(admin, items=[
+        (emp, {"kind": "earning", "name": "Bonus", "amount": "7000"}),
+        (emp, {"kind": "earning", "name": "Mileage", "amount": "2500", "taxable": False})])
+    nov = _card(world, emp).rows[10]
+    fig, rules = _month(world, 11)
+    assert fig.gross > fig.base  # the mileage is in the run's gross, not on the card
+    assert nov.other_taxable == D("7000.00") and nov.gross == fig.base
+    assert nov.basic + nov.other_taxable == nov.gross
+    assert nov.gross - nov.deductions == nov.chargeable
+    t = _card(world, emp).totals
+    assert t.other_taxable == nov.other_taxable and t.gross == nov.gross
+    assert next(r for r in admin.get("/api/payroll/p9", params={"year": 2026}).json())["gross"] \
+        == f"{nov.gross:.2f}"
+
+
+def test_deductions_follow_the_rates_flags(admin, world, owner_engine):
+    emp = _emp(admin, amount="50000")
+    with owner_engine.begin() as c:
+        c.execute(text("update statutory_rates set nssf_deductible = false, levy_deductible = false"))
+    _approve(admin)
+    nov = _card(world, emp).rows[10]
+    fig, rules = _month(world, 11)
+    assert not rules.nssf_deductible and not rules.levy_deductible
+    assert nov.deductions == min(fig.pension, rules.pension_cap) + (
+        fig.shif if rules.shif_deductible else 0)
+    assert nov.gross - nov.deductions == nov.chargeable
+
+
+def test_pin_falls_back_to_employee_record(admin, world, owner_engine):
+    emp = _emp(admin)
+    _approve(admin)
+    assert _card(world, emp).kra_pin is None
+    with owner_engine.begin() as c:
+        c.execute(text("update employees set kra_pin = 'A000000009Z' where id = :i"), {"i": emp})
+    assert _card(world, emp).kra_pin == "A000000009Z"
 
 
 def test_tax_charged_is_band_tax_for_low_earner(admin, world):
@@ -138,10 +177,10 @@ def test_supplementary_run_adds_into_its_month(admin, world):
              items=[(emp, {"kind": "earning", "name": "Bonus", "amount": "10000"})])
     nov = _card(world, emp).rows[10]
     fig, rules = _month(world, 11)
-    assert nov.gross == fig.gross and nov.paye == fig.paye and nov.gross > D(30000)
+    assert nov.gross == fig.base and nov.paye == fig.paye and nov.gross > D(30000)
     assert nov.chargeable == fig.taxable
     assert nov.tax_charged == _r(band_tax(fig.taxable, rules))  # on the month's sum, not per run
-    assert _card(world, emp).totals.gross == fig.gross
+    assert _card(world, emp).totals.gross == fig.base
 
 
 def test_brought_forward_row_and_blank_cells(admin, world, owner_engine):
@@ -153,7 +192,7 @@ def test_brought_forward_row_and_blank_cells(admin, world, owner_engine):
     assert card.rows[1].label == "January" and len(card.rows) == 13 and bf.label == "Brought forward"
     assert (bf.gross, bf.chargeable, bf.pension, bf.levy, bf.shif, bf.nssf, bf.insurance_relief,
             bf.paye) == tuple(D(x) for x in (100000, 90000, 500, 1500, 2000, 1000, 300, 8000))
-    for blank in ("basic", "pension_limit", "deductions", "tax_charged", "personal_relief"):
+    for blank in ("basic", "other_taxable", "pension_limit", "deductions", "tax_charged", "personal_relief"):
         assert getattr(bf, blank) is None, blank
     nov = card.rows[11]
     t = card.totals
@@ -203,7 +242,7 @@ def test_list_sorted_by_number(admin, world):
     assert rows[0]["number"] < rows[1]["number"]
     fig, _ = _month(world, 11)
     assert set(rows[0]) == {"employee_id", "number", "name", "gross", "chargeable", "paye"}
-    assert (rows[0]["name"], D(rows[0]["gross"])) == ("Anne", fig.gross)
+    assert (rows[0]["name"], D(rows[0]["gross"])) == ("Anne", fig.base)
     assert D(rows[0]["chargeable"]) == fig.taxable and D(rows[0]["paye"]) == fig.paye
 
 
@@ -356,5 +395,5 @@ def test_p9_never_crosses_companies(admin, world, owner_engine, monkeypatch):
     text_ = _pdf_text(data)
     fig, _ = _month(world, 11)
     assert "Anne Cash" in text_ and "Beta" not in text_
-    assert f"{fig.gross:,.2f}" in text_ and "90,000.00" not in text_
+    assert f"{fig.base:,.2f}" in text_ and "90,000.00" not in text_
     assert theirs

@@ -18,7 +18,7 @@ from app.payroll.p9 import BROUGHT_FORWARD, P9, P9Row
 W, H = landscape(A4)
 MARGIN = 24
 NOTE = "This card records pay and tax deducted in the year. Keep it for your own tax return."
-HEADERS = ("Month", "Basic salary", "Benefits non-cash", "Value of quarters", "Total gross pay",
+HEADERS = ("Month", "Basic salary", "Other taxable pay", "Benefits non-cash", "Value of quarters", "Total gross pay",
            "Pension actual", "Pension limit", "Housing Levy", "SHIF", "NSSF",
            "Owner-occupied interest", "Total deductions", "Chargeable pay", "Tax charged",
            "Personal relief", "Insurance relief", "PAYE tax")
@@ -37,7 +37,7 @@ def _m(v: Decimal | None) -> str:
 
 def _cells(r: P9Row) -> list[str]:
     zero = "" if r.label == BROUGHT_FORWARD else "0.00"  # no benefits or quarters are recorded
-    return [r.label, _m(r.basic), zero, zero, _m(r.gross), _m(r.pension), _m(r.pension_limit),
+    return [r.label, _m(r.basic), _m(r.other_taxable), zero, zero, _m(r.gross), _m(r.pension), _m(r.pension_limit),
             _m(r.levy), _m(r.shif), _m(r.nssf), zero, _m(r.deductions), _m(r.chargeable),
             _m(r.tax_charged), _m(r.personal_relief), _m(r.insurance_relief), _m(r.paye)]
 
@@ -60,8 +60,8 @@ def _draw_card(c: canvas.Canvas, card: P9, company: dict) -> None:
     body = [_cells(r) for r in (*card.rows, card.totals)]
     data = [[Paragraph(h, _HEAD) for h in HEADERS], *body]
     first = (W - 2 * MARGIN) * 0.075
-    rest = (W - 2 * MARGIN - first) / 16
-    t = Table(data, colWidths=[first] + [rest] * 16, repeatRows=1)
+    rest = (W - 2 * MARGIN - first) / 17
+    t = Table(data, colWidths=[first] + [rest] * 17, repeatRows=1)
     last = len(data) - 1
     t.setStyle(TableStyle([
         ("FONT", (0, 1), (-1, -1), "Helvetica", 6.8), ("TEXTCOLOR", (0, 1), (-1, -1), INK),
