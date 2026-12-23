@@ -22,6 +22,8 @@ WARNING_TEXT = {
     "sha_number_missing": "No SHA number",
     "nssf_number_missing": "No NSSF number, left out of the file",
     "nssf_number_length": "NSSF number is not 9 or 10 characters",
+    "id_number_blank": "ID number is blank in the file",
+    "kra_pin_blank": "KRA PIN is blank in the file",
     "draft_run_not_included": "A draft payroll run exists; it is not included",
 }
 

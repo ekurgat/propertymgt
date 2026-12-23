@@ -251,3 +251,17 @@ def test_summary_pdf_downloads_and_totals_match_overview(admin, owner_engine):
     assert sum(r["amount_due"] for r in rows) == sum(D(x["amount_due"]) for x in ov["returns"])
     assert rows[0]["employees"] == 2 and rows[3]["employer_share"] is None
     assert isinstance(built["paye"], Built)
+
+
+def test_summary_has_a_sentence_for_every_warning_code():
+    import re
+    from pathlib import Path
+
+    from app.payroll.returns import summary_pdf
+
+    src = "".join(p.read_text(encoding="utf-8")
+                  for p in Path(summary_pdf.__file__).parent.glob("*.py"))
+    codes = set(re.findall(r'"([a-z_]+_(?:missing|blank|length|included))"', src))
+    assert {"id_number_blank", "kra_pin_blank"} <= codes
+    codes.discard("company_numbers_missing")  # an overview field, not a warning code
+    assert codes <= set(summary_pdf.WARNING_TEXT)
