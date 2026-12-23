@@ -89,7 +89,7 @@ class CompanySettingsIn(BaseModel):
         return v
 
 
-KRA_PIN = re.compile(r"[A-Z]\d{9}[A-Z]")
+KRA_PIN = re.compile(r"[A-Z][0-9]{9}[A-Z]")
 FORMAT_FIELDS = {"invoice_number_format", "account_number_format"}
 KEPT_WHEN_OMITTED = {"kra_pin", "nssf_employer_number", "sha_employer_code"}
 OPENING_FIELDS = ("opening_cash_balance", "opening_cash_date")

@@ -97,6 +97,49 @@ def test_nssf_name_split_and_special_characters(admin):
     assert (row[1], row[2]) == ("OKello", "MaryAnne")
 
 
+def test_nssf_accented_letters_are_transliterated(admin):
+    _full(admin, name="Zo\u00eb Mwangi")
+    _approve(admin)
+    row = _sheet(_nssf(admin))[1]
+    assert (row[1], row[2]) == ("Mwangi", "Zoe")
+
+
+def test_nssf_surname_skips_a_last_word_of_only_special_characters(admin):
+    _full(admin, name="Anne Kamau ***")
+    _approve(admin)
+    row = _sheet(_nssf(admin))[1]
+    assert (row[1], row[2]) == ("Kamau", "Anne")
+
+
+def test_nssf_blank_id_and_pin_kept_with_warnings(admin):
+    _full(admin, name="No Id", id_number=None)
+    _full(admin, name="No Pin", kra_pin=None)
+    _approve(admin)
+    assert len(_sheet(_nssf(admin))) == 3  # both stay in the file
+    ov = admin.get("/api/payroll/returns", params={"year": 2026, "month": 11}).json()
+    got = {(w["name"], w["code"]): w for w in ov["warnings"] if w["return"] == "nssf"}
+    assert set(got) == {("No Id", "id_number_blank"), ("No Pin", "kra_pin_blank")}
+    assert all(w["amount"] is None for w in got.values())
+    ret = next(r for r in ov["returns"] if r["key"] == "nssf")
+    assert (ret["employees"], ret["rows_in_file"]) == (2, 2)
+
+
+def test_housing_levy_blank_id_number_is_not_a_warning(admin):
+    _full(admin, name="No Id", id_number=None)  # KRA: the Member Number column is optional
+    _approve(admin)
+    assert len(_levy_rows(_levy(admin))) == 1
+    ov = admin.get("/api/payroll/returns", params={"year": 2026, "month": 11}).json()
+    assert [w for w in ov["warnings"] if w["return"] == "housing_levy"] == []
+
+
+def test_csv_text_has_no_commas(admin):
+    _full(admin, name="Wanjiru, Jane")
+    _approve(admin)
+    raw = _levy(admin).content.decode("utf-8")
+    assert raw.count(",") == 4 and '"' not in raw  # KRA's macro splits on every comma
+    assert _levy_rows(_levy(admin))[0][1] == "Wanjiru  Jane"
+
+
 def test_nssf_one_word_name_fills_both(admin):
     _full(admin, name="Madonna")
     _approve(admin)
@@ -276,3 +319,23 @@ def test_zero_base_employee_is_left_out_of_both_returns():
     for mod in (nssf, housing_levy):
         built = mod.build(fig)
         assert len(built.rows) == 1 and built.employees == 1 and built.warnings == [], mod.KEY
+
+
+def test_two_companies_with_payroll_in_one_month_do_not_mix(admin, owner_engine):
+    _full(admin, name="Acme Person")
+    _approve(admin)
+    before = admin.get("/api/payroll/returns", params={"year": 2026, "month": 11}).json()
+    with owner_engine.begin() as c:
+        co = make_company(c, "Beta")
+        c.execute(text("update companies set hr_enabled = true where id = :c"), {"c": co})
+        add_membership(c, co, make_user(c, "admin@beta.co.ke"), "company_admin")
+    beta = as_user(admin, "admin@beta.co.ke")
+    _full(beta, name="Beta Person", amount="90000")
+    _full(beta, name="Beta Second", amount="70000")
+    _approve(beta)
+    assert _nssf(beta).status_code == 200
+    names = [r[1] + " " + r[2] for r in _sheet(_nssf(admin))[1:]]
+    assert names == ["Person Acme"] and "Beta" not in str(_sheet(_nssf(admin)))
+    assert "Beta" not in _levy(admin).content.decode("utf-8")
+    after = admin.get("/api/payroll/returns", params={"year": 2026, "month": 11}).json()
+    assert after["returns"] == before["returns"]

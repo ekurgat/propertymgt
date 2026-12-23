@@ -33,7 +33,7 @@ function Warnings({ rows, warnings }: { rows: ReturnRow[]; warnings: ReturnWarni
               {items.map((w, i) => (
                 <List.Item key={`${w.employee_id}-${w.code}-${i}`}>
                   {w.employee_id !== null && <Link to={`/hr/employees/${w.employee_id}`}>{w.employee_number ? `${w.name} (${w.employee_number})` : w.name}</Link>} {warningText(w)}
-                  {isLeftOut(w) && w.amount && (
+                  {isLeftOut(w) && Number(w.amount) > 0 && (
                     <>
                       {' '}
                       Add <Money value={w.amount} /> by hand.
@@ -108,9 +108,12 @@ export function ReturnsTab() {
         const empty = r.rows_in_file === 0
         return (
           <Tooltip label={empty ? 'Nothing to file for this return' : `Download ${r.file_ext.toUpperCase()}`}>
-            <ActionIcon variant="default" aria-label={`Download ${r.label}`} disabled={empty} data-disabled={empty || undefined} onClick={() => void download(r)}>
-              <IconDownload size={16} stroke={1.75} />
-            </ActionIcon>
+            {/* a disabled button swallows hover, so the tooltip hangs on a wrapper */}
+            <span style={{ display: 'inline-flex' }}>
+              <ActionIcon variant="default" aria-label={`Download ${r.label}`} disabled={empty} data-disabled={empty || undefined} onClick={() => void download(r)}>
+                <IconDownload size={16} stroke={1.75} />
+              </ActionIcon>
+            </span>
           </Tooltip>
         )
       },

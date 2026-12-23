@@ -91,6 +91,8 @@ const SENTENCES: Record<string, string> = {
   nssf_number_missing: 'has no NSSF number',
   id_number_missing: 'has no ID number',
   nssf_number_length: 'has an NSSF number of the wrong length',
+  id_number_blank: 'ID number is blank in the file',
+  kra_pin_blank: 'KRA PIN is blank in the file',
   sha_number_missing: 'has no SHA number',
   disability_cert_missing: 'has no disability certificate number',
 }

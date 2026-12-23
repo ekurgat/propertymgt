@@ -109,6 +109,28 @@ describe('ReturnsTab', () => {
     expect(screen.getByText(/draft payroll/i)).toBeInTheDocument()
   })
 
+  it('adds nothing by hand when the amount is zero, and words the blank-in-file codes', async () => {
+    overview.warnings = [
+      { return: 'nssf', employee_id: 7, employee_number: 'E007', name: 'Jane Wanjiru', code: 'id_number_blank', amount: null },
+      { return: 'nssf', employee_id: 8, employee_number: 'E008', name: 'Peter Kimani', code: 'kra_pin_blank', amount: null },
+      { return: 'paye', employee_id: 9, employee_number: 'E009', name: 'Zero Owed', code: 'kra_pin_missing', amount: '0.00' },
+    ]
+    renderPage(<ReturnsTab />)
+    const jane = (await screen.findByRole('link', { name: /Jane Wanjiru/ })).closest('li')!
+    expect(jane).toHaveTextContent('ID number is blank in the file.')
+    expect(screen.getByRole('link', { name: /Peter Kimani/ }).closest('li')).toHaveTextContent('KRA PIN is blank in the file.')
+    expect(jane).not.toHaveTextContent(/not in the file/)
+    expect(screen.getByRole('link', { name: /Zero Owed/ }).closest('li')).not.toHaveTextContent('by hand')
+  })
+
+  it('explains why a disabled download is disabled', async () => {
+    const user = userEvent.setup()
+    renderPage(<ReturnsTab />)
+    const button = await screen.findByRole('button', { name: 'Download PAYE (disabled persons)' })
+    await user.hover(button.parentElement!)
+    expect(await screen.findByText('Nothing to file for this return')).toBeInTheDocument()
+  })
+
   it('shows the missing company numbers alert', async () => {
     overview.company_numbers_missing = ['kra_pin', 'sha_employer_code']
     renderPage(<ReturnsTab />)

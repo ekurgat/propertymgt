@@ -308,7 +308,7 @@ export function CompanySettingsPage() {
               </SimpleGrid>
             </SectionCard>
             {hrEnabled && (
-              <SectionCard title="Statutory numbers" description="Printed on the PAYE, Housing Levy, NSSF and SHIF return files.">
+              <SectionCard title="Statutory numbers" description="Printed on the monthly returns summary and on P9s. They are not written into the upload files.">
                 <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
                   <TextInput label="KRA PIN" description="11 characters, like A123456789Z" disabled={ro} {...form.getInputProps('kra_pin')} />
                   <TextInput label="NSSF employer number" disabled={ro} {...form.getInputProps('nssf_employer_number')} />

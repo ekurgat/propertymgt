@@ -28,6 +28,7 @@ def build(fig: MonthFigures, today: Mapping[int, Employee] | None = None) -> Bui
         if not pin:
             warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "kra_pin_missing", owed))
             continue
+        # a blank ID number is fine: KRA's guide says the Member Number column is not mandatory
         rows.append([safe_text(e.id_number), safe_text(e.full_name), pin, e.base, e.basic])
     return Built(COLUMNS, rows, warnings, employees, due)
 

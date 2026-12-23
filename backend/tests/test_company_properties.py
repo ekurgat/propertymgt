@@ -357,7 +357,7 @@ def test_statutory_numbers_kept_when_omitted(client, owner_engine):
 
 def test_invalid_kra_pin_rejected(client, owner_engine):
     _setup(owner_engine, client)
-    for bad in ("P05123456Q", "1051234567Q", "P051234567", "PP51234567Q", "P0512345678Q"):
+    for bad in ("P05123456Q", "1051234567Q", "P051234567", "PP51234567Q", "P0512345678Q", "P\u0660\u0665\u0661\u0662\u0663\u0664\u0665\u0666\u0667Q"):
         r = client.put("/api/company", json={**SETTINGS, "kra_pin": bad})
         assert r.status_code == 422 and r.json()["detail"] == "invalid_kra_pin", bad
     assert client.get("/api/company").json()["kra_pin"] is None

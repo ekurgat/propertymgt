@@ -1,6 +1,7 @@
 """NSSF monthly return: the official upload template (xlsx)."""
 
 import re
+import unicodedata
 from collections.abc import Mapping
 from decimal import Decimal
 
@@ -20,7 +21,9 @@ ZERO = Decimal("0.00")
 
 def _text(v: str | None) -> str:
     """The template takes no special characters: letters, digits and spaces only."""
-    return re.sub(r"[^A-Za-z0-9 ]", "", v or "").strip()
+    plain = "".join(ch for ch in unicodedata.normalize("NFKD", v or "")
+                    if not unicodedata.combining(ch))  # "Zo\u00eb" becomes "Zoe", not "Zo"
+    return re.sub(r"[^A-Za-z0-9 ]", "", plain).strip()
 
 
 def _split(full_name: str) -> tuple[str, str]:
@@ -28,7 +31,12 @@ def _split(full_name: str) -> tuple[str, str]:
     words = full_name.split()
     if len(words) < 2:
         return _text(full_name), _text(full_name)
-    return _text(words[-1]), _text(" ".join(words[:-1]))
+    cleaned = [_text(w) for w in words]
+    last = max((i for i, w in enumerate(cleaned) if w), default=None)  # skip trailing "***"
+    if last is None:
+        return "", ""
+    others = " ".join(w for w in cleaned[:last] if w)
+    return cleaned[last], others or cleaned[last]
 
 
 def build(fig: MonthFigures, today: Mapping[int, Employee] | None = None) -> Built:
@@ -46,6 +54,10 @@ def build(fig: MonthFigures, today: Mapping[int, Employee] | None = None) -> Bui
             continue
         if not 9 <= len(number) <= 10:
             warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "nssf_number_length", None))
+        if not _text(e.id_number):
+            warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "id_number_blank", None))
+        if not _text(e.kra_pin):
+            warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "kra_pin_blank", None))
         surname, others = _split(e.full_name)
         rows.append([_text(e.number), surname, others, _text(e.id_number), _text(e.kra_pin), number,
                      e.base, 0])

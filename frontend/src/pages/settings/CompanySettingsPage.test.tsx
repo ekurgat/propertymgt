@@ -247,6 +247,13 @@ describe('CompanySettingsPage', () => {
       )
     })
 
+    it('says where the statutory numbers are printed', async () => {
+      hr = true
+      mocked.mockImplementation(async (path: string) => (path === '/company' ? company : undefined))
+      renderPage(<CompanySettingsPage />)
+      expect(await screen.findByText('Printed on the monthly returns summary and on P9s. They are not written into the upload files.')).toBeInTheDocument()
+    })
+
     it('shows an invalid KRA PIN on the field', async () => {
       hr = true
       const { ApiError } = await import('../../api/client')

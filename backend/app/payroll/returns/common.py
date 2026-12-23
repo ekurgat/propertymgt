@@ -30,8 +30,10 @@ class Built:
 
 
 def safe_text(v: str | None) -> str:
-    """Trimmed text; a value a spreadsheet would read as a formula gets a leading quote."""
-    s = (v or "").strip()
+    """Trimmed text; a value a spreadsheet would read as a formula gets a leading quote.
+
+    Commas become spaces: KRA's "Import CSV" macro splits on every comma, quoted or not."""
+    s = (v or "").replace(",", " ").strip()
     return "'" + s if s[:1] in _FORMULA_START else s
 
 
