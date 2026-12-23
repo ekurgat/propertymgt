@@ -154,10 +154,10 @@ export function CompanySettingsPage() {
           // Both or neither: clearing both removes the opening balance.
           opening_cash_balance: v.opening_cash_balance.trim() ? toSignedMoneyString(v.opening_cash_balance) : null,
           opening_cash_date: v.opening_cash_balance.trim() ? v.opening_cash_date : null,
-          // Only HR companies show these fields; for the rest the stored values go back unchanged.
-          kra_pin: v.kra_pin.trim().toUpperCase() || null,
-          nssf_employer_number: v.nssf_employer_number.trim() || null,
-          sha_employer_code: v.sha_employer_code.trim() || null,
+          // Only HR companies show these fields; for the rest they are left out so the stored values stay.
+          ...(hrEnabled
+            ? { kra_pin: v.kra_pin.trim().toUpperCase() || null, nssf_employer_number: v.nssf_employer_number.trim() || null, sha_employer_code: v.sha_employer_code.trim() || null }
+            : {}),
         },
       }),
     onSuccess: (c) => {

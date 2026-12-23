@@ -261,6 +261,18 @@ describe('CompanySettingsPage', () => {
       expect(await screen.findByText('The KRA PIN must be 11 characters, like A123456789Z.')).toBeInTheDocument()
     })
 
+    it('leaves the statutory numbers out of the save when HR is off', async () => {
+      mocked.mockImplementation(async (path: string) => (path === '/company' ? { ...company, kra_pin: 'P051234567Q', nssf_employer_number: '1', sha_employer_code: 'S' } : undefined))
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      await screen.findByLabelText(/company name/i)
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() => expect(mocked).toHaveBeenCalledWith('/company', expect.objectContaining({ method: 'PUT' })))
+      const put = mocked.mock.calls.find((c) => c[0] === '/company' && (c[1] as { method?: string } | undefined)?.method === 'PUT')!
+      const json = (put[1] as { json: Record<string, unknown> }).json
+      for (const k of ['kra_pin', 'nssf_employer_number', 'sha_employer_code']) expect(json).not.toHaveProperty(k)
+    })
+
     it('hides the group when HR is off', async () => {
       renderPage(<CompanySettingsPage />)
       await screen.findByLabelText(/company name/i)
