@@ -57,6 +57,7 @@ _seq = itertools.count(1)
 def _full(admin, name="Jane Wanjiru", **kw):
     n = next(_seq)  # identifiers are unique per company
     kw = {"id_number": f"1234{n:04d}", "kra_pin": f"A12345{n:04d}B", "nssf_number": f"12345{n:04d}",
+          "sha_number": f"SHA{n:04d}",
           **kw}
     return _emp(admin, full_name=name, **kw)
 

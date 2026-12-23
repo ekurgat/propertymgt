@@ -235,6 +235,17 @@ def returns_overview(ctx: PayView, year: Year, month: Month) -> dict:
     return returns_service.overview(ctx.db, ctx.db.get(Company, ctx.company_id), year, month)
 
 
+@router.get("/returns/summary")
+def returns_summary(ctx: PayView, year: Year, month: Month) -> Response:
+    """One PDF of what is due for the month and what needs attention."""
+    content = returns_service.summary_pdf_bytes(
+        ctx.db, ctx.db.get(Company, ctx.company_id), year, month)
+    write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                action="payroll.return.downloaded", entity_type="payroll_return", entity_id=None,
+                data={"year": year, "month": month, "key": "summary"})
+    return pdf.pdf_response(content, f"returns-{year}-{month:02d}")
+
+
 @router.get("/returns/{key}/file")
 def return_file(key: str, ctx: PayView, year: Year, month: Month) -> Response:
     content, name, media = returns_service.build_file(

@@ -1,8 +1,10 @@
 """NSSF monthly return: the official upload template (xlsx)."""
 
 import re
+from collections.abc import Mapping
 from decimal import Decimal
 
+from app.models import Employee
 from app.payroll.returns.common import Built, Warning, xlsx_bytes
 from app.payroll.returns.figures import MonthFigures
 
@@ -29,7 +31,7 @@ def _split(full_name: str) -> tuple[str, str]:
     return _text(words[-1]), _text(" ".join(words[:-1]))
 
 
-def build(fig: MonthFigures) -> Built:
+def build(fig: MonthFigures, today: Mapping[int, Employee] | None = None) -> Built:
     rows, warnings = [], []
     employees, due = 0, ZERO
     for e in fig.rows:

@@ -13,7 +13,7 @@ _FORMULA_START = ("=", "+", "-", "@")
 @dataclass(frozen=True)
 class Warning:
     return_key: str
-    employee_id: int
+    employee_id: int | None  # None: the warning is about the month, not a person
     employee_number: str | None
     name: str
     code: str

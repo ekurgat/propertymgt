@@ -12,6 +12,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from app.models import PayrollLine, PayrollLineItem, PayrollRun
+
 ZERO = Decimal("0.00")  # stored amounts are cents already, so sums need no rounding
 _FINAL = ("approved", "paid")
 # line item code -> EmployeeMonth field
