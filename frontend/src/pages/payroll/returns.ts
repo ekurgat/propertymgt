@@ -102,3 +102,39 @@ export function warningText(w: ReturnWarning): string {
   return LEFT_OUT.has(w.code) ? `${what}, so is not in the file.` : `${what}.`
 }
 export const isLeftOut = (w: ReturnWarning) => LEFT_OUT.has(w.code)
+
+// ---------------------------------------------------------------- P9
+
+/** One employee's year totals on the P9 list: GET /api/payroll/p9. */
+export interface P9Row {
+  employee_id: number
+  number: string | null
+  name: string
+  gross: string
+  chargeable: string
+  paye: string
+}
+
+export const p9Key = (year: number) => ['payroll', 'p9', year] as const
+export const p9Query = (year: number) => queryOptions({ queryKey: p9Key(year), queryFn: () => api<P9Row[]>(`/payroll/p9?year=${year}`) })
+
+/** Years with an approved or paid run, newest first. */
+export function p9Years(runs: PayrollRun[]): number[] {
+  const years = new Set<number>()
+  for (const r of runs) if (r.status === 'approved' || r.status === 'paid') years.add(r.year)
+  return [...years].sort((a, b) => b - a)
+}
+
+/** The current year when it has approved runs, else the latest year that does, else null. */
+export function defaultP9Year(runs: PayrollRun[], currentYear: number): number | null {
+  const years = p9Years(runs)
+  return years.includes(currentYear) ? currentYear : (years[0] ?? null)
+}
+
+/** Fetch one employee's P9 (or all of them as one PDF) and hand it to the browser. */
+export async function downloadP9(year: number, what: P9Row | 'all') {
+  const path = what === 'all' ? `/payroll/p9/all?year=${year}` : `/payroll/p9/${what.employee_id}?year=${year}`
+  const fallback = `P9-${year}-${what === 'all' ? 'all' : (what.number ?? what.employee_id)}.pdf`
+  const { blob, filename } = await apiBlob(path)
+  downloadBlob(blob, filename ?? fallback)
+}

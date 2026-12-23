@@ -1546,6 +1546,15 @@ export interface MarkPaidOut {
   run_status: PayrollRunStatus
 }
 
+/** POST /api/payroll/p9/email: what happened to each employee's P9 for the year. */
+export interface P9EmailOut {
+  queued: number
+  /** Already has a pending or sent P9 email for the year. */
+  skipped: number
+  skipped_no_email: number
+  sending_later: number
+}
+
 export interface PayslipEmailOut {
   queued: number
   /** Lines that already had a payslip email (pending or sent); emailed again only with resend. */
