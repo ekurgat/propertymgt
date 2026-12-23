@@ -75,7 +75,7 @@ class PayResult:
     net: Decimal
 
 
-def _band_tax(base: Decimal, rules: Rules) -> Decimal:
+def band_tax(base: Decimal, rules: Rules) -> Decimal:
     """Unrounded tax on `base` across the graduated bands."""
     tax, lower = ZERO, ZERO
     for band in rules.bands:
@@ -135,7 +135,7 @@ def _single(basic: Decimal, items: tuple[Item, ...], disabled: bool, secondary: 
         personal_relief = rules.personal_relief
         insurance_relief = min(_r(premiums * rules.insurance_relief_rate),
                                rules.insurance_relief_cap)
-        paye = max(_r(_band_tax(base, rules) - personal_relief - insurance_relief), ZERO)
+        paye = max(_r(band_tax(base, rules) - personal_relief - insurance_relief), ZERO)
 
     total = nssf + shif + levy + paye + deductions
     return PayResult(

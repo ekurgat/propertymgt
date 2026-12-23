@@ -28,8 +28,8 @@ ERROR_CHARS = 500
 
 
 def _attachments(db, row: EmailOutbox) -> list[tuple[str, bytes]]:
-    """The PDF this email carries, if any: a TenMS invoice or a payslip (rendered now, not
-    queued). Either is attached only when it belongs to the email's own company."""
+    """The PDF this email carries, if any: a TenMS invoice, a payslip or a P9 (rendered now, not
+    queued). It is attached only when it belongs to the email's own company."""
     if row.platform_invoice_id is not None:
         from app.platform.billing import invoice_attachment  # imports the routers: keep it lazy
 
@@ -39,6 +39,11 @@ def _attachments(db, row: EmailOutbox) -> list[tuple[str, bytes]]:
         from app.payroll.payslip_pdf import payslip_attachment
 
         found = payslip_attachment(db, row.payroll_line_id, row.company_id)
+        return [found] if found else []
+    if row.p9_employee_id is not None:
+        from app.payroll.p9 import p9_attachment
+
+        found = p9_attachment(db, row.p9_employee_id, row.p9_year, row.company_id)
         return [found] if found else []
     return []
 
@@ -65,6 +70,12 @@ def _attempt(outbox_id: int, sender: EmailSender, *, due_only: bool) -> str | No
                 row.status, row.body_enc = "failed", None
                 row.last_error = "payslip_unavailable"
                 logger.warning("jobs: email_outbox %s: payslip unavailable, not sent", row.id)
+                db.commit()
+                return "failed"
+            if row.p9_employee_id is not None and not attachments:
+                row.status, row.body_enc = "failed", None
+                row.last_error = "p9_unavailable"
+                logger.warning("jobs: email_outbox %s: P9 unavailable, not sent", row.id)
                 db.commit()
                 return "failed"
             if attachments:  # only then: senders without attachment support keep working

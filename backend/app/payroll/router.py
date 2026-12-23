@@ -1,10 +1,12 @@
 """Payroll runs: monthly and supplementary runs, draft editing, approve and reopen."""
 
 from datetime import date
+from decimal import Decimal
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, Query
 from fastapi.responses import Response
+from pydantic import BaseModel
 from sqlalchemy import select
 
 from app.audit import write_audit
@@ -13,7 +15,7 @@ from app.emailer import OutboxSender, get_after_commit_sender
 from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models import Company, EmailOutbox, Employee
-from app.payroll import payments, payslip_pdf, reports, runs
+from app.payroll import p9, p9_pdf, payments, payslip_pdf, reports, runs
 from app.payroll.returns import service as returns_service
 from app.payroll.schemas import (
     ItemPatch,
@@ -255,3 +257,80 @@ def return_file(key: str, ctx: PayView, year: Year, month: Month) -> Response:
                 data={"year": year, "month": month, "key": key})
     return Response(content, media_type=media,
                     headers={"Content-Disposition": f'attachment; filename="{name}"'})
+
+
+# --- P9 tax deduction cards ------------------------------------------------------------------
+
+
+class P9ListRow(BaseModel):
+    employee_id: int
+    number: str | None
+    name: str
+    gross: Decimal
+    chargeable: Decimal
+    paye: Decimal
+
+
+def _p9_pdf(ctx: CompanyContext, cards: list[p9.P9], name: str) -> Response:
+    content = p9_pdf.render_p9_pdf(cards, p9_pdf.company_header(ctx.db, ctx.company_id))
+    write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                action="payroll.p9.downloaded", entity_type="employee",
+                entity_id=cards[0].employee_id if len(cards) == 1 else None,
+                data={"year": cards[0].year, "employees": len(cards)})
+    return _pdf(name, content)
+
+
+@router.get("/p9", response_model=list[P9ListRow])
+def p9_overview(ctx: PayView, year: Year):
+    """Everyone with a P9 for the tax year: pay in approved runs or opening figures."""
+    return p9.p9_list(ctx.db, year)
+
+
+@router.get("/p9/all")
+def p9_all(ctx: PayView, year: Year) -> Response:
+    """One PDF with every employee's P9, one per page."""
+    cards = p9.all_p9(ctx.db, year)
+    if not cards:
+        raise DomainError(404, "no_p9")
+    return _p9_pdf(ctx, cards, f"P9-{year}-all.pdf")
+
+
+@router.post("/p9/email")
+def email_p9(ctx: PayApprove, sender: Sender, year: Year, resend: bool = False) -> dict:
+    """Queue each employee's P9 by email (address from the employee record). An employee who
+    already has a pending or sent P9 email for the year is skipped (`skipped`) unless `resend`;
+    a failed one is queued again. The first SEND_NOW go out right after the response."""
+    company = ctx.db.get(Company, ctx.company_id).name
+    cards = p9.all_p9(ctx.db, year)
+    queued = skipped = already = 0
+    if not resend and cards:
+        emailed = set(ctx.db.scalars(select(EmailOutbox.p9_employee_id).where(
+            EmailOutbox.p9_employee_id.in_([c.employee_id for c in cards]),
+            EmailOutbox.p9_year == year, EmailOutbox.status != "failed")))
+        already = sum(1 for c in cards if c.employee_id in emailed)
+        cards = [c for c in cards if c.employee_id not in emailed]
+    addresses = {i: e for i, e in ctx.db.execute(select(Employee.id, Employee.email).where(
+        Employee.id.in_([c.employee_id for c in cards])))} if cards else {}
+    for card in cards:
+        to = addresses.get(card.employee_id)
+        if not to:
+            skipped += 1
+            continue
+        sender.send(to, f"P9 tax deduction card {year} \u2013 {company}",
+                    f"Dear {card.name or 'colleague'},\n\n"
+                    f"Your P9 tax deduction card for {year} is attached to this email.\n\n"
+                    f"{company}\n",
+                    p9_employee_id=card.employee_id, p9_year=year, deliver_now=queued < SEND_NOW)
+        queued += 1
+    out = {"queued": queued, "skipped": already, "skipped_no_email": skipped,
+           "sending_later": max(queued - SEND_NOW, 0)}
+    write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                action="payroll.p9.emailed", entity_type="payroll_p9", entity_id=None,
+                data={**out, "year": year, "resend": resend})
+    return out
+
+
+@router.get("/p9/{employee_id}")
+def p9_one(employee_id: int, ctx: PayView, year: Year) -> Response:
+    card = p9.p9_for(ctx.db, employee_id, year)
+    return _p9_pdf(ctx, [card], p9.p9_filename(card))

@@ -123,8 +123,10 @@ class OutboxSender:
         return OutboxSender(db, self.sender, self.tasks)
 
     def send(self, to: str, subject: str, body: str, *,
-             payroll_line_id: int | None = None, deliver_now: bool = True) -> None:
-        """`payroll_line_id`: attach that payslip (rendered when the email is delivered).
+             payroll_line_id: int | None = None, p9_employee_id: int | None = None,
+             p9_year: int | None = None, deliver_now: bool = True) -> None:
+        """`payroll_line_id`: attach that payslip (rendered when the email is delivered);
+        `p9_employee_id` with `p9_year`: attach that employee's P9 the same way.
         `deliver_now=False` only queues it: the email job sends it (bulk sends, so one request
         does not try to deliver hundreds of emails after its response)."""
         # the app role may only INSERT (no RETURNING): take the id from the sequence first
@@ -133,9 +135,10 @@ class OutboxSender:
             "nullif(current_setting('app.company_id', true), '')::bigint")).one()
         self.db.execute(
             text("insert into email_outbox (id, company_id, to_addr, subject, body_enc, "
-                 "payroll_line_id) values (:id, :c, :to, :s, :b, :l)"),
+                 "payroll_line_id, p9_employee_id, p9_year) "
+                 "values (:id, :c, :to, :s, :b, :l, :pe, :py)"),
             {"id": outbox_id, "c": company_id, "to": to, "s": subject, "b": encrypt(body),
-             "l": payroll_line_id})
+             "l": payroll_line_id, "pe": p9_employee_id, "py": p9_year})
         if deliver_now:
             self.tasks.add_task(_deliver_after_commit, outbox_id, self.sender)
 

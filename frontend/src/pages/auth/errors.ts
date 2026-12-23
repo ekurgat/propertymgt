@@ -150,6 +150,7 @@ const MESSAGES: Record<string, string> = {
   no_approved_payroll: 'No payroll has been approved for that month yet.',
   nothing_to_file: 'There is nothing to file for this return in that month.',
   unknown_return: 'That return does not exist.',
+  no_p9: 'There is no approved pay for that year, so there is no P9 to show.',
   rate_in_use: 'This rate set was already used by an approved payroll run, so it can no longer be edited. Add a new rate set instead.',
   effective_date_taken: 'Another rate set already starts on that date.',
   invalid_bands: 'Check the PAYE bands: limits ascending, one open band, and it must be last.',
