@@ -1,0 +1,31 @@
+"""Affordable Housing Levy monthly return: KRA CSV upload, no header row."""
+
+from decimal import Decimal
+
+from app.payroll.returns.common import Built, Warning, csv_bytes, safe_text
+from app.payroll.returns.figures import MonthFigures
+
+KEY = "housing_levy"
+LABEL = "Housing Levy"
+CONFIRMED = True
+EXT = "csv"
+COLUMNS = ("ID number", "Name", "KRA PIN", "Base", "Basic")
+ZERO = Decimal("0.00")
+
+
+def build(fig: MonthFigures) -> Built:
+    rows, warnings = [], []
+    due = ZERO
+    for e in fig.rows:
+        owed = e.levy + e.employer_levy
+        due += owed
+        pin = safe_text(e.kra_pin)
+        if not pin:
+            warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "kra_pin_missing", owed))
+            continue
+        rows.append([safe_text(e.id_number), safe_text(e.full_name), pin, e.base, e.basic])
+    return Built(COLUMNS, rows, warnings, len(fig.rows), due)
+
+
+def render(built: Built) -> bytes:
+    return csv_bytes(built.rows)

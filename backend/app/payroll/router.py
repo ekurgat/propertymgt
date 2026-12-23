@@ -14,6 +14,7 @@ from app.errors import DomainError
 from app.hr.deps import require_hr
 from app.models import Company, EmailOutbox, Employee
 from app.payroll import payments, payslip_pdf, reports, runs
+from app.payroll.returns import service as returns_service
 from app.payroll.schemas import (
     ItemPatch,
     LineAddIn,
@@ -220,3 +221,26 @@ def payment_list(payroll_run_id: int, ctx: PayView, method: Literal["mpesa", "ba
 @router.post("/runs/{payroll_run_id}/mark-paid")
 def mark_paid(payroll_run_id: int, body: MarkPaidIn, ctx: PayApprove) -> dict:
     return payments.mark_paid(ctx, payroll_run_id, body.method, body.line_ids, body.reference)
+
+
+# --- statutory returns -----------------------------------------------------------------------
+
+Year = Annotated[int, Query(ge=2000, le=2100)]
+Month = Annotated[int, Query(ge=1, le=12)]
+
+
+@router.get("/returns")
+def returns_overview(ctx: PayView, year: Year, month: Month) -> dict:
+    """What can be filed for the month: per return the headcount, amount due and file rows."""
+    return returns_service.overview(ctx.db, ctx.db.get(Company, ctx.company_id), year, month)
+
+
+@router.get("/returns/{key}/file")
+def return_file(key: str, ctx: PayView, year: Year, month: Month) -> Response:
+    content, name, media = returns_service.build_file(
+        ctx.db, ctx.db.get(Company, ctx.company_id), key, year, month)
+    write_audit(ctx.db, company_id=ctx.company_id, actor_user_id=ctx.user.id,
+                action="payroll.return.downloaded", entity_type="payroll_return", entity_id=None,
+                data={"year": year, "month": month, "key": key})
+    return Response(content, media_type=media,
+                    headers={"Content-Disposition": f'attachment; filename="{name}"'})
