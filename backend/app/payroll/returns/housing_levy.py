@@ -15,8 +15,11 @@ ZERO = Decimal("0.00")
 
 def build(fig: MonthFigures) -> Built:
     rows, warnings = [], []
-    due = ZERO
+    employees, due = 0, ZERO
     for e in fig.rows:
+        if e.base <= 0:
+            continue
+        employees += 1
         owed = e.levy + e.employer_levy
         due += owed
         pin = safe_text(e.kra_pin)
@@ -24,7 +27,7 @@ def build(fig: MonthFigures) -> Built:
             warnings.append(Warning(KEY, e.employee_id, e.number, e.full_name, "kra_pin_missing", owed))
             continue
         rows.append([safe_text(e.id_number), safe_text(e.full_name), pin, e.base, e.basic])
-    return Built(COLUMNS, rows, warnings, len(fig.rows), due)
+    return Built(COLUMNS, rows, warnings, employees, due)
 
 
 def render(built: Built) -> bytes:

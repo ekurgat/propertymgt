@@ -251,3 +251,27 @@ def test_other_company_sees_nothing(admin, owner_engine):
     r = other.get("/api/payroll/returns", params={"year": 2026, "month": 11})
     assert r.status_code == 404 and r.json()["detail"] == "no_approved_payroll"
     assert _nssf(other).status_code == 404
+
+
+def _zero_base_figures():
+    from datetime import datetime
+
+    from app.payroll.returns.figures import EmployeeMonth, MonthFigures
+    z = D("0.00")
+
+    def emp(i, base):
+        return EmployeeMonth(
+            employee_id=i, number=f"E{i}", full_name=f"Person {i}", kra_pin=f"A00000000{i}B",
+            id_number=f"1000000{i}", nssf_number=f"12345678{i}", sha_number=None,
+            disability_exempt=False, secondary_employment=False, basic=base, base=base, gross=base,
+            taxable=base, paye=z, nssf=z, shif=z, levy=z, employer_nssf=z, employer_levy=z,
+            pension=z, personal_relief=z, insurance_relief=z)
+    return MonthFigures(2026, 11, (emp(1, D("30000.00")), emp(2, z)), datetime(2026, 12, 1), False, 1)
+
+
+def test_zero_base_employee_is_left_out_of_both_returns():
+    from app.payroll.returns import housing_levy
+    fig = _zero_base_figures()
+    for mod in (nssf, housing_levy):
+        built = mod.build(fig)
+        assert len(built.rows) == 1 and built.employees == 1 and built.warnings == [], mod.KEY
