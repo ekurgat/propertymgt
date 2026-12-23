@@ -95,6 +95,10 @@ export interface Company {
   /** Cash on hand as at `opening_cash_date`, for the cashflow statement; both set or both null. */
   opening_cash_balance: string | null
   opening_cash_date: string | null
+  /** Statutory numbers for the HR returns (HR & Payroll only). */
+  kra_pin: string | null
+  nssf_employer_number: string | null
+  sha_employer_code: string | null
 }
 
 export interface StaffMember {

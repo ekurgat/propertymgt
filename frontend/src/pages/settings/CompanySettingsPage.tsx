@@ -14,6 +14,7 @@ import { formatDate, todayISO } from '../../dates'
 import { ordinal, toMoneyString, toSignedMoneyString } from '../../format'
 import { notifyError, notifyOk } from '../../lib'
 import { PageHeader, SectionCard } from '../../ui'
+import { friendlyError } from '../auth/errors'
 
 /** `{n}` is the only placeholder: it becomes the next number. */
 const formatCheck = (v: string) => {
@@ -89,7 +90,8 @@ export function CompanySettingsPage() {
   const canEdit = can('settings.company')
   const { me } = useAuth()
   // The salary scale is HR & Payroll's: a tab only where the platform switched the module on.
-  const showSalary = Boolean((me && activeMembership(me))?.hr_enabled) && can('hr.view')
+  const hrEnabled = Boolean((me && activeMembership(me))?.hr_enabled)
+  const showSalary = hrEnabled && can('hr.view')
   const [tab, setTab] = useState('company')
   const { data, isLoading, isError } = useQuery({ queryKey: ['company'], queryFn: () => api<Company>('/company') })
   const logoVersion = useQuery({ queryKey: ['company-logo'], queryFn: () => Date.now(), staleTime: Infinity })
@@ -101,6 +103,7 @@ export function CompanySettingsPage() {
       penalty_on: false, late_penalty_rate: '', late_penalty_grace_days: 3 as number | string,
       invoice_number_format: '', account_number_format: '',
       opening_cash_balance: '', opening_cash_date: null as string | null,
+      kra_pin: '', nssf_employer_number: '', sha_employer_code: '',
     },
     validate: {
       name: (v) => (v.trim() ? null : 'Name is required'),
@@ -131,6 +134,7 @@ export function CompanySettingsPage() {
       late_penalty_grace_days: data.late_penalty_grace_days,
       invoice_number_format: data.invoice_number_format, account_number_format: data.account_number_format,
       opening_cash_balance: data.opening_cash_balance ?? '', opening_cash_date: data.opening_cash_date,
+      kra_pin: data.kra_pin ?? '', nssf_employer_number: data.nssf_employer_number ?? '', sha_employer_code: data.sha_employer_code ?? '',
     }
     setValues(v)
     resetDirty(v)
@@ -150,6 +154,10 @@ export function CompanySettingsPage() {
           // Both or neither: clearing both removes the opening balance.
           opening_cash_balance: v.opening_cash_balance.trim() ? toSignedMoneyString(v.opening_cash_balance) : null,
           opening_cash_date: v.opening_cash_balance.trim() ? v.opening_cash_date : null,
+          // Only HR companies show these fields; for the rest the stored values go back unchanged.
+          kra_pin: v.kra_pin.trim().toUpperCase() || null,
+          nssf_employer_number: v.nssf_employer_number.trim() || null,
+          sha_employer_code: v.sha_employer_code.trim() || null,
         },
       }),
     onSuccess: (c) => {
@@ -158,7 +166,10 @@ export function CompanySettingsPage() {
       void qc.invalidateQueries({ queryKey: ['reports'] })
       notifyOk('Settings saved')
     },
-    onError: notifyError,
+    onError: (e) => {
+      if ((e as { code?: string }).code === 'invalid_kra_pin') form.setFieldError('kra_pin', friendlyError(e))
+      else notifyError(e)
+    },
   })
 
   const header = (
@@ -296,6 +307,15 @@ export function CompanySettingsPage() {
                 <DateInput label="At the start of" description="Cash in hand and at the bank at the start of this day, before that day's receipts and payments." valueFormat="D MMM YYYY" maxDate={todayISO()} clearable disabled={ro} {...form.getInputProps('opening_cash_date')} />
               </SimpleGrid>
             </SectionCard>
+            {hrEnabled && (
+              <SectionCard title="Statutory numbers" description="Printed on the PAYE, Housing Levy, NSSF and SHIF return files.">
+                <SimpleGrid cols={{ base: 1, sm: 3 }} spacing="md">
+                  <TextInput label="KRA PIN" description="11 characters, like A123456789Z" disabled={ro} {...form.getInputProps('kra_pin')} />
+                  <TextInput label="NSSF employer number" disabled={ro} {...form.getInputProps('nssf_employer_number')} />
+                  <TextInput label="SHA employer code" disabled={ro} {...form.getInputProps('sha_employer_code')} />
+                </SimpleGrid>
+              </SectionCard>
+            )}
             {canEdit && (
               <Group justify="flex-end">
                 <Button type="submit" loading={save.isPending}>

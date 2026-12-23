@@ -11,7 +11,8 @@ import { CompanySettingsPage } from './CompanySettingsPage'
 
 vi.mock('../../api/client', async (orig) => ({ ...(await orig<typeof import('../../api/client')>()), api: vi.fn() }))
 let role: MembershipRole = 'company_staff'
-vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe(role) }) }))
+let hr = false
+vi.mock('../../auth/AuthProvider', () => ({ useAuth: () => ({ me: makeMe(role, false, hr) }) }))
 
 const mocked = vi.mocked(api)
 const company = {
@@ -22,6 +23,7 @@ const company = {
 }
 
 beforeEach(() => {
+  hr = false
   mocked.mockReset()
   mocked.mockImplementation(async (path: string) => (path === '/company' ? company : undefined))
   globalThis.fetch = vi.fn().mockResolvedValue(new Response(null, { status: 404 }))
@@ -217,6 +219,52 @@ describe('CompanySettingsPage', () => {
 
     it('the server code opening_cash_incomplete has the same sentence', async () => {
       expect(friendlyError({ code: 'opening_cash_incomplete' })).toBe('Enter both the balance and its date')
+    })
+  })
+
+  describe('statutory numbers', () => {
+    beforeEach(() => {
+      role = 'company_admin'
+    })
+
+    it('saves statutory numbers', async () => {
+      hr = true
+      mocked.mockImplementation(async (path: string) => (path === '/company' ? { ...company, kra_pin: 'P051234567Q', nssf_employer_number: null, sha_employer_code: null } : undefined))
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      const pin = await screen.findByLabelText(/kra pin/i)
+      expect(pin).toHaveValue('P051234567Q')
+      await user.clear(pin)
+      await user.type(pin, 'a123456789z')
+      await user.type(screen.getByLabelText(/nssf employer number/i), '12345')
+      await user.type(screen.getByLabelText(/sha employer code/i), 'SHA-9')
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      await waitFor(() =>
+        expect(mocked).toHaveBeenCalledWith('/company', {
+          method: 'PUT',
+          json: expect.objectContaining({ kra_pin: 'A123456789Z', nssf_employer_number: '12345', sha_employer_code: 'SHA-9' }),
+        }),
+      )
+    })
+
+    it('shows an invalid KRA PIN on the field', async () => {
+      hr = true
+      const { ApiError } = await import('../../api/client')
+      mocked.mockImplementation(async (path: string, init?: { method?: string }) => {
+        if (path === '/company' && init?.method === 'PUT') throw new ApiError(422, 'invalid_kra_pin')
+        return path === '/company' ? company : undefined
+      })
+      const user = userEvent.setup()
+      renderPage(<CompanySettingsPage />)
+      await user.type(await screen.findByLabelText(/kra pin/i), 'bad')
+      await user.click(screen.getByRole('button', { name: /save/i }))
+      expect(await screen.findByText('The KRA PIN must be 11 characters, like A123456789Z.')).toBeInTheDocument()
+    })
+
+    it('hides the group when HR is off', async () => {
+      renderPage(<CompanySettingsPage />)
+      await screen.findByLabelText(/company name/i)
+      expect(screen.queryByLabelText(/kra pin/i)).not.toBeInTheDocument()
     })
   })
 

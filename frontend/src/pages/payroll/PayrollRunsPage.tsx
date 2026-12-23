@@ -1,14 +1,16 @@
-import { Alert, Button, Group, Modal, NumberInput, Select, Stack } from '@mantine/core'
+import { Alert, Button, Group, Modal, NumberInput, Select, Stack, Tabs } from '@mantine/core'
 import { IconCalendarPlus, IconReceipt2 } from '@tabler/icons-react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { api } from '../../api/client'
 import type { PayrollRun, PayrollRunIn, PayrollRunKind } from '../../api/types'
 import { usePermissions } from '../../auth/permissions'
 import { todayISO } from '../../dates'
 import { DataTable, EmptyState, Money, PageHeader, RowKey, SectionCard, StatusBadge, TableSkeleton, type DataColumn } from '../../ui'
 import { confirmAction } from '../../ui/confirm'
+import { P9Tab } from './P9Tab'
+import { ReturnsTab } from './ReturnsTab'
 import { invalidateRuns, kindLabel, MONTH_OPTIONS, monthLabel, payrollError, runsQuery } from './payrollQueries'
 
 function NewRunModal({ onClose }: { onClose: () => void }) {
@@ -79,8 +81,24 @@ function NewRunModal({ onClose }: { onClose: () => void }) {
   )
 }
 
+const TABS = ['runs', 'returns', 'p9'] as const
+type PayrollTab = (typeof TABS)[number]
+
 export function PayrollRunsPage() {
   const { can } = usePermissions()
+  const [params, setParams] = useSearchParams()
+  const requested = params.get('tab')
+  const tab: PayrollTab = TABS.find((t) => t === requested) ?? 'runs'
+  const setTab = (v: string | null) =>
+    setParams(
+      (prev) => {
+        const next = new URLSearchParams(prev)
+        if (v && v !== 'runs') next.set('tab', v)
+        else next.delete('tab')
+        return next
+      },
+      { replace: true },
+    )
   const [adding, setAdding] = useState(false)
   const { data, isLoading, isError } = useQuery(runsQuery())
 
@@ -105,16 +123,31 @@ export function PayrollRunsPage() {
           )
         }
       />
-      <SectionCard flush>
-        {isLoading && <TableSkeleton cols={5} />}
-        {isError && (
-          <Alert color="red" variant="light" m="md">
-            Could not load payroll runs.
-          </Alert>
-        )}
-        {data && data.length === 0 && <EmptyState icon={<IconReceipt2 size={20} stroke={1.75} />} title="No payroll runs yet" description="Start a payroll for a month once your employees and their pay are set up." />}
-        {data && data.length > 0 && <DataTable caption="Payroll runs" minWidth={640} rows={data} rowKey={(r) => r.id} columns={columns} />}
-      </SectionCard>
+      <Tabs value={tab} onChange={setTab} keepMounted={false}>
+        <Tabs.List mb="md">
+          <Tabs.Tab value="runs">Runs</Tabs.Tab>
+          <Tabs.Tab value="returns">Returns</Tabs.Tab>
+          <Tabs.Tab value="p9">P9</Tabs.Tab>
+        </Tabs.List>
+        <Tabs.Panel value="runs">
+        <SectionCard flush>
+          {isLoading && <TableSkeleton cols={5} />}
+          {isError && (
+            <Alert color="red" variant="light" m="md">
+              Could not load payroll runs.
+            </Alert>
+          )}
+          {data && data.length === 0 && <EmptyState icon={<IconReceipt2 size={20} stroke={1.75} />} title="No payroll runs yet" description="Start a payroll for a month once your employees and their pay are set up." />}
+          {data && data.length > 0 && <DataTable caption="Payroll runs" minWidth={640} rows={data} rowKey={(r) => r.id} columns={columns} />}
+        </SectionCard>
+        </Tabs.Panel>
+        <Tabs.Panel value="returns">
+          <ReturnsTab />
+        </Tabs.Panel>
+        <Tabs.Panel value="p9">
+          <P9Tab />
+        </Tabs.Panel>
+      </Tabs>
       {adding && <NewRunModal onClose={() => setAdding(false)} />}
     </>
   )

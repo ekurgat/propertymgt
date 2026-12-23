@@ -73,3 +73,20 @@ describe('PayrollRunsPage', () => {
   })
 })
 
+
+describe('PayrollRunsPage tabs', () => {
+  it('keeps the tab in the URL', async () => {
+    const user = userEvent.setup()
+    renderPage(<PayrollRunsPage />, '/payroll?tab=p9')
+    expect(await screen.findByRole('tab', { name: 'P9' })).toHaveAttribute('aria-selected', 'true')
+    expect(screen.queryByRole('link', { name: 'December 2026' })).not.toBeInTheDocument()
+    await user.click(screen.getByRole('tab', { name: 'Runs' }))
+    expect(await screen.findByRole('link', { name: 'December 2026' })).toBeInTheDocument()
+    expect(screen.getByRole('tab', { name: 'Runs' })).toHaveAttribute('aria-selected', 'true')
+  })
+
+  it('opens the Returns tab from the URL', async () => {
+    renderPage(<PayrollRunsPage />, '/payroll?tab=returns')
+    expect(await screen.findByRole('tab', { name: 'Returns' })).toHaveAttribute('aria-selected', 'true')
+  })
+})
